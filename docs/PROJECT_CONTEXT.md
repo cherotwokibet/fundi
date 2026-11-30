@@ -64,7 +64,7 @@ portals (an owner with drivers under them, like a garage with its people).
   counts and a server search (with a fallback while the migration is not applied).
 Database: `20261126000000_admin_directory.sql` (`admin_directory`, `admin_directory_counts`,
 `admin_link_garage`, a guard on `garage_id`), own SQL test `admin_directory_test.sql`.
-**Not yet applied live; apply it before deploying,** or Mechanics & garages will not load.
+Applied live 30 Nov 2026 and checked there (admin sees the 4 live listings, non-admins refused).
 77 Flutter tests, 14 SQL test files.
 
 ## Unanswered requests sent on by the server (30 Nov 2026)
@@ -75,7 +75,7 @@ next best free mechanic, with the usual text to them. Same rules as the owner's 
 screen (at most 3 re-sends, stays put when nobody else fits, last 24 hours only), which
 still works and now uses the same function. This closes the gap where a request sat
 with a silent mechanic once the owner closed the app. Runs with pg_cron (switched on by
-the migration; job `fundi-resend-unanswered`). **Not yet applied live.** 13 SQL test files.
+the migration; job `fundi-resend-unanswered`). Applied live 30 Nov 2026; the job runs every minute and its runs succeed. 13 SQL test files.
 
 ## Trade sign-in redesigned (25 Nov 2026)
 
