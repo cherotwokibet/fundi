@@ -36,6 +36,16 @@ Every screen is tested against one question: does this make the owner do more?
 
 Gates: 90 verified providers live before Phase 2; 300 paid jobs in the pilot before Phase 3.
 
+## Unanswered requests sent on by the server (30 Nov 2026)
+
+`20261125000000_server_no_answer.sql` (own SQL test `server_no_answer_test.sql`): every
+minute the server sends on any request a mechanic has not answered in 5 minutes, to the
+next best free mechanic, with the usual text to them. Same rules as the owner's waiting
+screen (at most 3 re-sends, stays put when nobody else fits, last 24 hours only), which
+still works and now uses the same function. This closes the gap where a request sat
+with a silent mechanic once the owner closed the app. Runs with pg_cron (switched on by
+the migration; job `fundi-resend-unanswered`). **Not yet applied live.** 13 SQL test files.
+
 ## Trade sign-in redesigned (25 Nov 2026)
 
 The sign-in for /admin, /garage and /parts (owners never see it). Laptop: a forest panel
@@ -256,8 +266,7 @@ application, document upload to private storage, admin approval.
 voice-note playback on a real phone, any Android or iOS build, and real owners using it
 outdoors.
 
-**Known gaps:** a no-answer request is only sent on while the owner's waiting screen is
-open (no server timer yet). Owners give no phone number, so the mechanic waits for the
+**Known gaps:** Owners give no phone number, so the mechanic waits for the
 owner's call.
 
 **Parts marketplace gaps:** no in-app payment or delivery. SMS alerts are queued but nothing
