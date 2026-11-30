@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../data/account_repository.dart';
-import '../data/admin_repository.dart';
 import '../models/admin_request.dart';
+import '../models/directory.dart';
 import '../models/trade.dart';
 import 'admin_overview.dart';
 import 'admin_requests.dart';
@@ -16,13 +16,17 @@ class AdminSearchResults extends StatelessWidget {
     super.key,
     required this.query,
     required this.data,
+    required this.listingHits,
     required this.onListing,
     required this.onShop,
     required this.onRequest,
   });
   final String query;
   final Future<AdminSnapshot> data;
-  final ValueChanged<AdminListing> onListing;
+
+  /// Mechanics and garages matching the search, from the server.
+  final Future<DirectoryPage> listingHits;
+  final ValueChanged<DirectoryRow> onListing;
   final ValueChanged<PartsShop> onShop;
   final ValueChanged<AdminRequest> onRequest;
 
@@ -30,8 +34,9 @@ class AdminSearchResults extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<AdminSnapshot>(
-      future: data,
+    return FutureBuilder<(AdminSnapshot, DirectoryPage)>(
+      future: Future.wait([data, listingHits])
+          .then((r) => (r[0] as AdminSnapshot, r[1] as DirectoryPage)),
       builder: (context, snap) {
         if (snap.hasError) {
           return const AdminEmpty(
@@ -40,17 +45,11 @@ class AdminSearchResults extends StatelessWidget {
             body: 'Check the connection and try again.',
           );
         }
-        final s = snap.data;
-        if (s == null) return const Center(child: CircularProgressIndicator());
-        final listings = [
-          for (final l in [...s.waiting, ...s.live, ...s.paused])
-            if (adminSearchMatches(
-              query,
-              texts: [l.name, l.area],
-              phones: [l.phone],
-            ))
-              l,
-        ];
+        if (snap.data == null) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final (s, hits) = snap.data!;
+        final listings = hits.rows;
         final shops = [
           for (final p in s.shops)
             if (adminSearchMatches(
@@ -77,7 +76,7 @@ class AdminSearchResults extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
           children: [
             if (listings.isNotEmpty)
-              _Group('Mechanics and garages', listings.length, [
+              _Group('Mechanics and garages', hits.total, [
                 for (final l in listings.take(_limit))
                   _Hit(
                     key: Key('hit-listing-${l.id}'),

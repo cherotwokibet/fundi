@@ -22,6 +22,15 @@ class SampleListingRecord {
   final Map<DocumentKind, String> documents = {};
   Availability availability = Availability.offline;
   DateTime? availableUntil;
+
+  /// The garage a mobile mechanic works with.
+  String? garageId;
+
+  /// Newer listings get later times, so "newest first" means something.
+  final DateTime createdAt = DateTime.now().add(
+    Duration(microseconds: _added++),
+  );
+  static int _added = 0;
 }
 
 class SampleShopRecord {
@@ -113,6 +122,16 @@ class SampleDirectory {
       status: ListingStatus.approved,
     );
     d.listings.firstWhere((l) => l.id == live).checks.add(CheckKind.identity);
+    // A garage with a team: a helper who signs in, and a mobile mechanic who
+    // works with it.
+    d.listings.firstWhere((l) => l.id == live).garageId = 'p2';
+    d._member(
+      OrgKind.provider,
+      'p2',
+      '+254700000013',
+      MemberRole.worker,
+      name: 'Sample: Akinyi (helper)',
+    );
 
     final shop = d.addShop(
       name: 'Sample: Kirinyaga Road Spares',

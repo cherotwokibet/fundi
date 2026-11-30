@@ -36,6 +36,37 @@ Every screen is tested against one question: does this make the owner do more?
 
 Gates: 90 verified providers live before Phase 2; 300 paid jobs in the pilot before Phase 3.
 
+## Mechanics & garages rebuilt for 1,000+ (30 Nov 2026)
+
+Modelled on Shopify's product list and Stripe Connect's accounts list (tabs with
+counts, filters above a dense table, a detail pane, pages), and on Bolt and Uber's fleet
+portals (an owner with drivers under them, like a garage with its people).
+- **Directory:** status tabs with counts (Waiting, Live, Paused, All); search by name,
+  phone in any form, area, or the name or number of anyone on a team; filters for
+  garages or mobile, area, "ID not checked"; sort (newest, waiting longest, name, best
+  rated). 50 a page, "1–50 of 1,243". All done on the server, so it stays quick: about
+  10 ms a page with 5,000 listings in the test database.
+- **Laptop:** table (name, team, available now, jobs and rating, status, checks), the
+  chosen listing open beside it. **Phone:** cards, filters in a sheet, a tap opens the
+  listing on its own page, which closes after approving or pausing.
+- **One listing:** a header (now, jobs done, rating, team) and two tabs: Checks &
+  documents (as before) and Team.
+- **Garages and their mechanics:** a garage has people who sign in (owner and helpers,
+  who all see its jobs) and can have mobile mechanics who work with it. A mobile
+  mechanic keeps their own listing and can be linked to one garage (`providers.garage_id`,
+  there since the first migration). The garage's Team tab lists both; the mechanic's
+  Team tab shows the garage with a Change button (search and pick, or "On their own").
+- **Add form:** four numbered sections (what, what owners see, who signs in, where),
+  type as two cards, car makes as chips, a garage's helpers added in the same form, a
+  mobile mechanic's garage picked in the same form. On laptops a live preview of what
+  owners will see and what happens next sits beside it.
+- The overview, sidebar counts and search no longer load every listing; they use
+  counts and a server search (with a fallback while the migration is not applied).
+Database: `20261126000000_admin_directory.sql` (`admin_directory`, `admin_directory_counts`,
+`admin_link_garage`, a guard on `garage_id`), own SQL test `admin_directory_test.sql`.
+**Not yet applied live; apply it before deploying,** or Mechanics & garages will not load.
+77 Flutter tests, 14 SQL test files.
+
 ## Unanswered requests sent on by the server (30 Nov 2026)
 
 `20261125000000_server_no_answer.sql` (own SQL test `server_no_answer_test.sql`): every

@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/admin_request.dart';
 import '../models/complaint.dart';
+import '../models/directory.dart';
 import '../models/service_provider.dart';
 import '../models/trade.dart';
 import 'account_repository.dart';
@@ -147,6 +148,16 @@ abstract class AdminRepository {
 
   /// Every open request, plus the ones from the last [days] days.
   Future<List<AdminRequest>> requests({int days = 7});
+
+  /// One page of mechanics and garages, filtered, searched and sorted on the
+  /// server, with the total and the count per status.
+  Future<DirectoryPage> listingsPage(DirectoryFilter filter);
+
+  /// One listing with its checks and documents, for the detail view.
+  Future<AdminListing?> listing(String id);
+
+  /// A mobile mechanic works with [garageId], or on their own (null).
+  Future<void> linkGarage(String mechanicId, String? garageId);
 }
 
 class SupabaseAdminRepository implements AdminRepository {
@@ -398,6 +409,101 @@ class SupabaseAdminRepository implements AdminRepository {
       for (final r in rows) AdminRequest.fromRow(r as Map<String, dynamic>),
     ];
   }
+
+  @override
+  Future<DirectoryPage> listingsPage(DirectoryFilter f) async {
+    String? type(ProviderType? t) => t == null
+        ? null
+        : t == ProviderType.garage
+        ? 'garage'
+        : 'mobile_mechanic';
+    final search = f.search.trim().isEmpty ? null : f.search.trim();
+    final results = await Future.wait([
+      _guard(
+        () => _client.rpc(
+          'admin_directory',
+          params: {
+            'p_status': f.status?.name,
+            'p_type': type(f.type),
+            'p_area': f.area,
+            'p_search': search,
+            'p_missing_id': f.missingId,
+            'p_garage': f.garageId,
+            'p_sort': f.sort.code,
+            'p_limit': f.pageSize,
+            'p_offset': f.offset,
+          },
+        ),
+      ),
+      if (f.garageId == null)
+        _guard(
+          () => _client.rpc(
+            'admin_directory_counts',
+            params: {
+              'p_type': type(f.type),
+              'p_area': f.area,
+              'p_search': search,
+            },
+          ),
+        ),
+    ]);
+    final rows = [
+      for (final r in results[0] as List)
+        DirectoryRow.fromRow(r as Map<String, dynamic>),
+    ];
+    final first = (results[0] as List).cast<Map<String, dynamic>>();
+    return DirectoryPage(
+      rows: rows,
+      total: first.isEmpty ? 0 : (first.first['total_count'] as num).toInt(),
+      counts: {
+        if (results.length > 1)
+          for (final c in results[1] as List)
+            ListingStatus.values.byName(c['status'] as String): (c['n'] as num)
+                .toInt(),
+      },
+    );
+  }
+
+  @override
+  Future<AdminListing?> listing(String id) async {
+    final r = await _client
+        .from('providers')
+        .select(
+          'id, type, display_name, business_phone, area, status, '
+          'verification_checks(kind, status), provider_documents(kind, storage_path)',
+        )
+        .eq('id', id)
+        .maybeSingle();
+    if (r == null) return null;
+    return AdminListing(
+      id: r['id'] as String,
+      name: r['display_name'] as String,
+      type: r['type'] == 'garage'
+          ? ProviderType.garage
+          : ProviderType.mobileMechanic,
+      phone: r['business_phone'] as String,
+      area: r['area'] as String,
+      status: ListingStatus.values.byName(r['status'] as String),
+      checksPassed: {
+        for (final c in (r['verification_checks'] as List? ?? const []))
+          if (c['status'] == 'passed')
+            ...CheckKind.values.where((k) => k.name == c['kind']),
+      },
+      documents: {
+        for (final d in (r['provider_documents'] as List? ?? const []))
+          for (final k in DocumentKind.values.where((k) => k.code == d['kind']))
+            k: d['storage_path'] as String,
+      },
+    );
+  }
+
+  @override
+  Future<void> linkGarage(String mechanicId, String? garageId) => _guard(
+    () => _client.rpc(
+      'admin_link_garage',
+      params: {'p_mechanic': mechanicId, 'p_garage': garageId},
+    ),
+  );
 
   Future<dynamic> _guard(Future<dynamic> Function() call) async {
     try {
@@ -701,4 +807,112 @@ class SampleAdminRepository implements AdminRepository {
           DateTime.now().difference(r.createdAt) < Duration(days: days))
         r,
   ];
+
+  @override
+  Future<DirectoryPage> listingsPage(DirectoryFilter f) async {
+    final q = f.search.trim();
+    bool matches(SampleListingRecord l) =>
+        (f.type == null || l.type == f.type) &&
+        (f.area == null || l.area == f.area) &&
+        (f.garageId == null || l.garageId == f.garageId) &&
+        (q.isEmpty ||
+            adminSearchMatches(
+              q,
+              texts: [
+                l.name,
+                l.area,
+                for (final m in directory.members)
+                  if (m.kind == OrgKind.provider && m.orgId == l.id) m.name,
+              ],
+              phones: [
+                l.phone,
+                for (final m in directory.members)
+                  if (m.kind == OrgKind.provider && m.orgId == l.id) m.phone,
+              ],
+            ));
+    final pool = directory.listings.where(matches).toList();
+    final counts = {
+      for (final s in ListingStatus.values)
+        s: pool.where((l) => l.status == s).length,
+    };
+    final list = [
+      for (final l in pool)
+        if ((f.status == null || l.status == f.status) &&
+            (!f.missingId || !l.checks.contains(CheckKind.identity)))
+          _row(l),
+    ];
+    list.sort(
+      (a, b) => switch (f.sort) {
+        DirectorySort.name => a.name.toLowerCase().compareTo(
+          b.name.toLowerCase(),
+        ),
+        DirectorySort.oldest => a.createdAt.compareTo(b.createdAt),
+        DirectorySort.rating => b.ratingAvg.compareTo(a.ratingAvg),
+        DirectorySort.newest => b.createdAt.compareTo(a.createdAt),
+      },
+    );
+    return DirectoryPage(
+      rows: list.skip(f.offset).take(f.pageSize).toList(),
+      total: list.length,
+      counts: counts,
+    );
+  }
+
+  DirectoryRow _row(SampleListingRecord l) {
+    final needed = l.type == ProviderType.garage ? 4 : 3;
+    final garage = l.garageId == null
+        ? null
+        : directory.listings.where((g) => g.id == l.garageId).firstOrNull;
+    return DirectoryRow(
+      id: l.id,
+      type: l.type,
+      name: l.name,
+      phone: l.phone,
+      area: l.area,
+      status: l.status,
+      createdAt: l.createdAt,
+      checksPassed: l.checks.length.clamp(0, needed),
+      checksNeeded: needed,
+      identityPassed: l.checks.contains(CheckKind.identity),
+      garageId: garage?.id,
+      garageName: garage?.name,
+      people: directory.members
+          .where(
+            (m) => m.kind == OrgKind.provider && m.orgId == l.id && m.active,
+          )
+          .length,
+      linkedMechanics: directory.listings
+          .where((x) => x.garageId == l.id)
+          .length,
+      availability: l.availability,
+    );
+  }
+
+  @override
+  Future<AdminListing?> listing(String id) async {
+    final l = directory.listings.where((l) => l.id == id).firstOrNull;
+    if (l == null) return null;
+    return AdminListing(
+      id: l.id,
+      name: l.name,
+      type: l.type,
+      phone: l.phone,
+      area: l.area,
+      status: l.status,
+      checksPassed: {...l.checks},
+      documents: {...l.documents},
+    );
+  }
+
+  @override
+  Future<void> linkGarage(String mechanicId, String? garageId) async {
+    final m = _listing(mechanicId);
+    if (m.type != ProviderType.mobileMechanic) {
+      throw AccountException('Only a mobile mechanic can work with a garage');
+    }
+    if (garageId != null && _listing(garageId).type != ProviderType.garage) {
+      throw AccountException('Pick a garage');
+    }
+    m.garageId = garageId;
+  }
 }

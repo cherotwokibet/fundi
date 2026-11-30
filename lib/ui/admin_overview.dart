@@ -5,6 +5,7 @@ import '../data/account_repository.dart';
 import '../data/admin_repository.dart';
 import '../models/admin_request.dart';
 import '../models/complaint.dart';
+import '../models/directory.dart';
 import '../models/trade.dart';
 import '../state/app_state.dart';
 import 'admin_requests.dart';
@@ -19,16 +20,23 @@ const phase2Gate = 90;
 /// Everything the overview shows, loaded in one go.
 class AdminSnapshot {
   const AdminSnapshot({
-    required this.waiting,
-    required this.live,
-    required this.paused,
+    required this.waitingCount,
+    required this.liveCount,
+    required this.pausedCount,
+    required this.nextWaiting,
     required this.shops,
     required this.complaints,
     required this.requests,
   });
-  final List<AdminListing> waiting;
-  final List<AdminListing> live;
-  final List<AdminListing> paused;
+
+  /// How many mechanics and garages are in each state. Counts only: the
+  /// directory pages through the listings themselves.
+  final int waitingCount;
+  final int liveCount;
+  final int pausedCount;
+
+  /// The one waiting longest for checks, if any.
+  final String? nextWaiting;
   final List<PartsShop> shops;
   final List<Complaint> complaints;
   final List<AdminRequest> requests;
@@ -48,23 +56,63 @@ class AdminSnapshot {
   int get refundsDueKes => refundsDue.fold(0, (sum, c) => sum + c.refundKes);
   int get liveShops => shops.where((s) => s.active).length;
 
+  /// The counts, from the paged directory. Falls back to loading the lists
+  /// while the directory function is not on the database yet.
+  static Future<DirectoryPage> _listingCounts(AdminRepository admin) async {
+    try {
+      return await admin.listingsPage(
+        const DirectoryFilter(
+          status: ListingStatus.pending,
+          sort: DirectorySort.oldest,
+          pageSize: 1,
+        ),
+      );
+    } catch (_) {
+      final lists = await Future.wait([
+        for (final st in ListingStatus.values) admin.listings(st),
+      ]);
+      final waiting = lists[ListingStatus.pending.index];
+      return DirectoryPage(
+        rows: [
+          for (final l in waiting.take(1))
+            DirectoryRow(
+              id: l.id,
+              type: l.type,
+              name: l.name,
+              phone: l.phone,
+              area: l.area,
+              status: l.status,
+              createdAt: DateTime.now(),
+              checksPassed: l.checksPassed.length,
+              checksNeeded: l.applicableChecks.length,
+              identityPassed: l.canApprove,
+            ),
+        ],
+        total: waiting.length,
+        counts: {
+          for (final st in ListingStatus.values) st: lists[st.index].length,
+        },
+      );
+    }
+  }
+
   static Future<AdminSnapshot> load(AdminRepository admin) async {
     final results = await Future.wait<Object>([
-      admin.listings(ListingStatus.pending),
-      admin.listings(ListingStatus.approved),
-      admin.listings(ListingStatus.suspended),
+      _listingCounts(admin),
       admin.shops(),
       admin.complaints(),
       // Live requests are extra: the overview still loads without them.
       admin.requests().catchError((_) => <AdminRequest>[]),
     ]);
+    final page = results[0] as DirectoryPage;
     return AdminSnapshot(
-      waiting: results[0] as List<AdminListing>,
-      live: results[1] as List<AdminListing>,
-      paused: results[2] as List<AdminListing>,
-      shops: results[3] as List<PartsShop>,
-      complaints: results[4] as List<Complaint>,
-      requests: results[5] as List<AdminRequest>,
+      waitingCount: page.counts[ListingStatus.pending] ?? 0,
+      liveCount: page.counts[ListingStatus.approved] ?? 0,
+      pausedCount: page.counts[ListingStatus.suspended] ?? 0,
+      nextWaiting: page.rows.firstOrNull?.name,
+      shops: results[1] as List<PartsShop>,
+      complaints: results[2] as List<Complaint>,
+      requests: results[3] as List<AdminRequest>,
     );
   }
 }
@@ -161,7 +209,7 @@ class _Kpis extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final live = s.live.length;
+    final live = s.liveCount;
     final tiles = [
       _Kpi(
         key: const Key('kpi-live'),
@@ -174,8 +222,8 @@ class _Kpis extends StatelessWidget {
       _Kpi(
         key: const Key('kpi-waiting'),
         label: 'Waiting for checks',
-        value: '${s.waiting.length}',
-        note: s.paused.isEmpty ? 'None paused' : '${s.paused.length} paused',
+        value: '${s.waitingCount}',
+        note: s.pausedCount == 0 ? 'None paused' : '${s.pausedCount} paused',
       ),
       _Kpi(
         key: const Key('kpi-shops'),
@@ -301,16 +349,16 @@ class _NeedsYou extends StatelessWidget {
   final ValueChanged<AdminSection> onGo;
 
   List<_Task> get tasks => [
-    if (s.waiting.isNotEmpty)
+    if (s.waitingCount > 0)
       (
         key: 'task-checks',
         icon: Icons.verified_user_outlined,
         fill: infoFill,
         ink: infoInk,
-        title: s.waiting.length == 1
+        title: s.waitingCount == 1
             ? '1 mechanic or garage waiting for checks'
-            : '${s.waiting.length} mechanics and garages waiting for checks',
-        detail: 'Next: ${s.waiting.first.name}',
+            : '${s.waitingCount} mechanics and garages waiting for checks',
+        detail: 'Next: ${s.nextWaiting ?? ''}',
         action: 'Review',
         go: AdminSection.listings,
       ),

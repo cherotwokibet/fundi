@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../data/account_repository.dart';
 import '../data/admin_repository.dart';
@@ -10,6 +9,8 @@ import '../models/complaint.dart';
 import '../models/service_provider.dart';
 import '../models/trade.dart';
 import '../state/app_state.dart';
+import '../models/directory.dart';
+import 'admin_directory.dart';
 import 'admin_overview.dart';
 import 'admin_requests.dart';
 import 'admin_search.dart';
@@ -78,6 +79,25 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
     });
   }
 
+  /// The add form; the new listing's id once one is added.
+  Future<String?> _addListing() async {
+    final id = await Navigator.of(
+      context,
+    ).push<String>(MaterialPageRoute(builder: (_) => const AddListingScreen()));
+    if (id != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Added. Tick the checks, then approve to go live.'),
+        ),
+      );
+      final next = _counts();
+      setState(() {
+        counts = next;
+      });
+    }
+    return id;
+  }
+
   Future<void> _signOut() async {
     await ref.read(accountProvider).signOut();
     ref.read(accountVersionProvider.notifier).bump();
@@ -113,12 +133,24 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
     ),
   };
 
+  /// Listing matches for the search, fetched once per query.
+  Future<DirectoryPage>? hits;
+  String? hitsFor;
+
   Widget _body() {
-    if (search.text.trim().isNotEmpty) {
+    final q = search.text.trim();
+    if (q.isNotEmpty) {
+      if (hitsFor != q) {
+        hitsFor = q;
+        hits = ref
+            .read(adminProvider)
+            .listingsPage(DirectoryFilter(search: q, pageSize: 8));
+      }
       return AdminSearchResults(
         key: const ValueKey('search'),
         query: search.text,
         data: counts,
+        listingHits: hits!,
         onListing: (l) =>
             _go(AdminSection.listings, focus: l.id, status: l.status),
         onShop: (_) => _go(AdminSection.shops),
@@ -134,10 +166,11 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
       onGo: _go,
       onOpenRequest: (id) => _go(AdminSection.requests, focus: id),
     ),
-    AdminSection.listings => _ListingsTab(
+    AdminSection.listings => AdminDirectory(
       key: ValueKey('listings-$focus'),
       focusId: focus,
       focusStatus: focusStatus,
+      onAdd: _addListing,
     ),
     AdminSection.shops => const _ShopsTab(key: ValueKey('shops')),
     AdminSection.requests => AdminRequestsView(
@@ -304,7 +337,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                 key: const Key('admin-tab-listings'),
                 icon: badged(
                   Icons.verified_user_outlined,
-                  s?.waiting.length ?? 0,
+                  s?.waitingCount ?? 0,
                 ),
                 label: 'Mechanics',
               ),
@@ -486,7 +519,7 @@ class _Sidebar extends StatelessWidget {
                 Icons.verified_user_outlined,
                 'Mechanics & garages',
                 to: AdminSection.listings,
-                count: s?.waiting.length ?? 0,
+                count: s?.waitingCount ?? 0,
               ),
               item(
                 'admin-tab-shops',
@@ -523,466 +556,6 @@ class _Sidebar extends StatelessWidget {
                 onTap: onSignOut,
               ),
             ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-/// Check each listing, then approve or pause it.
-class _ListingsTab extends ConsumerStatefulWidget {
-  const _ListingsTab({super.key, this.focusId, this.focusStatus});
-
-  /// A listing to open straight away (from search).
-  final String? focusId;
-  final ListingStatus? focusStatus;
-
-  @override
-  ConsumerState<_ListingsTab> createState() => _State();
-}
-
-class _State extends ConsumerState<_ListingsTab> {
-  late ListingStatus tab = widget.focusStatus ?? ListingStatus.pending;
-  late Future<List<AdminListing>> rows = _load();
-
-  /// The listing open beside the list on a laptop.
-  late String? selected = widget.focusId;
-
-  Future<List<AdminListing>> _load() => ref.read(adminProvider).listings(tab);
-
-  void _reload() {
-    final next = _load();
-    setState(() {
-      rows = next;
-    });
-  }
-
-  Future<void> _do(Future<void> Function() action) async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      await action();
-      // Owners see approvals at once.
-      ref.invalidate(nearbyProvider);
-    } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(_friendly(e))));
-    }
-    if (mounted) _reload();
-  }
-
-  Future<void> _view(String path) async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final url = await ref.read(adminProvider).documentUrl(path);
-      if (url.isEmpty) {
-        messenger.showSnackBar(
-          const SnackBar(
-            content: Text('Sample mode: there is no real file to open.'),
-          ),
-        );
-        return;
-      }
-      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-    } catch (_) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Could not open the document.')),
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.topLeft,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1180),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _Toolbar(
-              filter: SegmentedButton<ListingStatus>(
-                segments: const [
-                  ButtonSegment(
-                    value: ListingStatus.pending,
-                    label: Text('Waiting'),
-                  ),
-                  ButtonSegment(
-                    value: ListingStatus.approved,
-                    label: Text('Live'),
-                  ),
-                  ButtonSegment(
-                    value: ListingStatus.suspended,
-                    label: Text('Paused'),
-                  ),
-                ],
-                selected: {tab},
-                onSelectionChanged: (s) {
-                  tab = s.first;
-                  _reload();
-                },
-              ),
-              action: FilledButton.icon(
-                key: const Key('admin-add-listing'),
-                onPressed: _add,
-                icon: const Icon(Icons.person_add_alt_1),
-                label: const Text('Add a mechanic or garage'),
-              ),
-            ),
-            Expanded(
-              child: FutureBuilder<List<AdminListing>>(
-                future: rows,
-                builder: (context, snap) {
-                  if (snap.connectionState != ConnectionState.done) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  if (snap.hasError) {
-                    return Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Text('Could not load applications.'),
-                          const SizedBox(height: 12),
-                          FilledButton(
-                            onPressed: _reload,
-                            child: const Text('Try again'),
-                          ),
-                        ],
-                      ),
-                    );
-                  }
-                  final list = snap.data!;
-                  if (list.isEmpty) {
-                    return switch (tab) {
-                      ListingStatus.pending => const AdminEmpty(
-                        icon: Icons.verified_user_outlined,
-                        title: 'Nobody is waiting for checks',
-                        body: 'When you add a mechanic or garage, they wait here until the ID check is done.',
-                      ),
-                      ListingStatus.approved => const AdminEmpty(
-                        icon: Icons.build_outlined,
-                        title: 'No providers are live yet',
-                        body: 'Approved mechanics and garages show here.',
-                      ),
-                      ListingStatus.suspended => const AdminEmpty(
-                        icon: Icons.pause_circle_outline,
-                        title: 'No providers are paused',
-                        body: 'Paused listings are hidden from owners.',
-                      ),
-                    };
-                  }
-                  return LayoutBuilder(
-                    builder: (context, c) {
-                      if (c.maxWidth < 860) {
-                        return ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-                          itemCount: list.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 12),
-                          itemBuilder: (_, i) => _card(list[i]),
-                        );
-                      }
-                      // Laptop: the queue on the left, one listing open
-                      // beside it.
-                      final pick = list.where((l) => l.id == selected);
-                      final current = pick.isEmpty ? list.first : pick.first;
-                      return Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SizedBox(
-                              width: 340,
-                              child: _Queue(
-                                list,
-                                selectedId: current.id,
-                                onTap: (l) => setState(() => selected = l.id),
-                              ),
-                            ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: SingleChildScrollView(
-                                child: KeyedSubtree(
-                                  key: ValueKey('listing-detail-${current.id}'),
-                                  child: _card(current),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _add() async {
-    final added = await Navigator.of(
-      context,
-    ).push<bool>(MaterialPageRoute(builder: (_) => const AddListingScreen()));
-    if (added == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Added. Tick the checks, then approve to go live.'),
-        ),
-      );
-      tab = ListingStatus.pending;
-      _reload();
-    }
-  }
-
-  Future<void> _uploadDoc(AdminListing l) async {
-    final kind = await showModalBottomSheet<DocumentKind>(
-      context: context,
-      constraints: sheetConstraints,
-      showDragHandle: true,
-      builder: (sheet) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final k in DocumentKind.forType(l.type))
-              ListTile(
-                key: Key('admin-doc-kind-${k.code}'),
-                leading: const Icon(Icons.photo_camera_outlined),
-                title: Text(k.label),
-                onTap: () => Navigator.pop(sheet, k),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (kind == null) return;
-    final photo = await ref.read(photoPickerProvider)(camera: true);
-    if (photo == null) return;
-    await _do(
-      () => ref
-          .read(adminProvider)
-          .uploadDocument(l.id, kind, photo.bytes, photo.mime),
-    );
-  }
-
-  Widget _card(AdminListing l) {
-    final admin = ref.read(adminProvider);
-    final grey = Theme.of(context).colorScheme.onSurfaceVariant;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                AdminAvatar(l.name),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        l.name,
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(
-                        '${l.type.name == 'garage' ? 'Garage' : 'Mobile mechanic'} · ${l.area} · ${l.phone}',
-                        style: TextStyle(color: grey, fontSize: 13),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                AdminPill(
-                  '${l.applicableChecks.where(l.checksPassed.contains).length} of ${l.applicableChecks.length} checks',
-                  fill: l.canApprove ? const Color(0xFFDCEFE2) : warnFill,
-                  ink: l.canApprove ? const Color(0xFF135C37) : warnInk,
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            const Text(
-              'Documents',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-            if (l.documents.isEmpty)
-              Text('Nothing uploaded yet.', style: TextStyle(color: grey)),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                for (final d in l.documents.entries)
-                  ActionChip(
-                    avatar: const Icon(Icons.description_outlined, size: 18),
-                    label: Text(d.key.label),
-                    onPressed: () => _view(d.value),
-                  ),
-                ActionChip(
-                  key: Key('admin-doc-${l.id}'),
-                  avatar: const Icon(Icons.add_a_photo_outlined, size: 18),
-                  label: const Text('Add a document'),
-                  onPressed: () => _uploadDoc(l),
-                ),
-              ],
-            ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                key: Key('people-${l.id}'),
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => MembersScreen(
-                      kind: OrgKind.provider,
-                      orgId: l.id,
-                      orgName: l.name,
-                    ),
-                  ),
-                ),
-                icon: const Icon(Icons.group_outlined),
-                label: const Text('People who can sign in'),
-              ),
-            ),
-            const SizedBox(height: 6),
-            const Text('Checks', style: TextStyle(fontWeight: FontWeight.w600)),
-            for (final k in l.applicableChecks)
-              CheckboxListTile(
-                key: Key('check-${l.id}-${k.name}'),
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                title: Text(k.title),
-                subtitle: Text(k.explanation),
-                value: l.checksPassed.contains(k),
-                onChanged: (v) =>
-                    _do(() => admin.setCheck(l.id, k, v ?? false)),
-              ),
-            const SizedBox(height: 8),
-            if (l.status != ListingStatus.approved) ...[
-              FilledButton(
-                key: Key('approve-${l.id}'),
-                onPressed: l.canApprove
-                    ? () => _do(
-                        () => admin.setStatus(l.id, ListingStatus.approved),
-                      )
-                    : null,
-                child: const Text('Approve and go live'),
-              ),
-              if (!l.canApprove)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(
-                    'Pass the identity check first.',
-                    style: TextStyle(color: grey, fontSize: 13),
-                  ),
-                ),
-            ] else
-              OutlinedButton(
-                key: Key('pause-${l.id}'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Theme.of(context).colorScheme.error,
-                  minimumSize: const Size.fromHeight(48),
-                ),
-                onPressed: () =>
-                    _do(() => admin.setStatus(l.id, ListingStatus.suspended)),
-                child: const Text('Pause this listing'),
-              ),
-            if (l.status == ListingStatus.suspended)
-              const Padding(
-                padding: EdgeInsets.only(top: 6),
-                child: Text(
-                  'Paused listings are hidden from owners.',
-                  style: TextStyle(fontSize: 13, color: brandGreen),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Laptop: the listings as a compact list; the chosen one is open beside it.
-class _Queue extends StatelessWidget {
-  const _Queue(this.list, {required this.selectedId, required this.onTap});
-  final List<AdminListing> list;
-  final String selectedId;
-  final ValueChanged<AdminListing> onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: hairline),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: ListView.builder(
-        shrinkWrap: true,
-        itemCount: list.length,
-        itemBuilder: (_, i) {
-          final l = list[i];
-          final on = l.id == selectedId;
-          final done = l.applicableChecks.where(l.checksPassed.contains).length;
-          return Material(
-            color: on ? const Color(0xFFF1F6EC) : Colors.white,
-            child: InkWell(
-              key: Key('listing-item-${l.id}'),
-              onTap: () => onTap(l),
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(13, 12, 14, 12),
-                decoration: BoxDecoration(
-                  border: Border(
-                    left: BorderSide(
-                      color: on ? forest : Colors.transparent,
-                      width: 3,
-                    ),
-                    top: i == 0
-                        ? BorderSide.none
-                        : const BorderSide(color: Color(0xFFEEF0EC)),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    AdminAvatar(l.name),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          Text(
-                            '${l.area} · ${l.type == ProviderType.garage ? 'garage' : 'mobile'}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 13, color: muted),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    AdminPill(
-                      '$done of ${l.applicableChecks.length}',
-                      fill: l.canApprove ? const Color(0xFFDCEFE2) : warnFill,
-                      ink: l.canApprove ? const Color(0xFF135C37) : warnInk,
-                    ),
-                  ],
-                ),
-              ),
-            ),
           );
         },
       ),
@@ -1250,38 +823,85 @@ class AddListingScreen extends ConsumerStatefulWidget {
 }
 
 class _AddListingState extends ConsumerState<AddListingScreen> {
+  static const commonMakes = [
+    'Toyota',
+    'Nissan',
+    'Subaru',
+    'Mazda',
+    'Mitsubishi',
+    'Honda',
+    'Isuzu',
+    'Volkswagen',
+    'Mercedes-Benz',
+    'BMW',
+  ];
+
   final form = GlobalKey<FormState>();
   final name = TextEditingController();
   final ownerName = TextEditingController();
   final ownerPhone = TextEditingController();
   final businessPhone = TextEditingController();
   final fee = TextEditingController();
-  final makes = TextEditingController();
   final area = TextEditingController();
+  final makes = <String>{};
+
+  /// Garages: helpers who will sign in too (name, phone).
+  final helpers = <(TextEditingController, TextEditingController)>[];
+
+  /// Mobile mechanics: the garage they work with, if any.
+  ({String id, String name})? garage;
   ProviderType type = ProviderType.mobileMechanic;
   double radius = 5;
   ({double lat, double lng, String source})? point;
   bool busy = false;
   String? error;
 
+  bool get isGarage => type == ProviderType.garage;
+
+  @override
+  void initState() {
+    super.initState();
+    // The summary on the right follows what is typed.
+    for (final c in [name, ownerName, fee, area]) {
+      c.addListener(_refresh);
+    }
+  }
+
+  void _refresh() => setState(() {});
+
   @override
   void dispose() {
-    for (final c in [
-      name,
-      ownerName,
-      ownerPhone,
-      businessPhone,
-      fee,
-      makes,
-      area,
-    ]) {
+    for (final c in [name, ownerName, ownerPhone, businessPhone, fee, area]) {
       c.dispose();
+    }
+    for (final (n, p) in helpers) {
+      n.dispose();
+      p.dispose();
     }
     super.dispose();
   }
 
+  Future<void> _pickGarage() async {
+    final picked = await showDialog<(String?,)>(
+      context: context,
+      builder: (_) => const GaragePicker(),
+    );
+    if (picked == null) return;
+    if (picked.$1 == null) {
+      setState(() => garage = null);
+      return;
+    }
+    final l = await ref.read(adminProvider).listing(picked.$1!);
+    if (l != null && mounted) setState(() => garage = (id: l.id, name: l.name));
+  }
+
   Future<void> _submit() async {
-    if (!form.currentState!.validate()) return;
+    if (!form.currentState!.validate()) {
+      setState(
+        () => error = 'Some details need fixing. They are marked above.',
+      );
+      return;
+    }
     if (point == null) {
       setState(() => error = 'Pick where it is.');
       return;
@@ -1290,171 +910,615 @@ class _AddListingState extends ConsumerState<AddListingScreen> {
       busy = true;
       error = null;
     });
+    final admin = ref.read(adminProvider);
     final owner = normalizeKenyanPhone(ownerPhone.text)!;
+    String id;
     try {
-      await ref
-          .read(adminProvider)
-          .createListing(
-            NewListing(
-              type: type,
-              name: name.text.trim(),
-              ownerName: ownerName.text.trim().isEmpty
-                  ? null
-                  : ownerName.text.trim(),
-              ownerPhone: owner,
-              businessPhone: businessPhone.text.trim().isEmpty
-                  ? owner
-                  : normalizeKenyanPhone(businessPhone.text)!,
-              area: area.text.trim(),
-              lat: point!.lat,
-              lng: point!.lng,
-              serviceRadiusKm: radius,
-              calloutFeeKes: int.tryParse(fee.text.trim()),
-              makes: [
-                for (final m in makes.text.split(','))
-                  if (m.trim().isNotEmpty) m.trim(),
+      id = await admin.createListing(
+        NewListing(
+          type: type,
+          name: name.text.trim(),
+          ownerName: ownerName.text.trim().isEmpty
+              ? null
+              : ownerName.text.trim(),
+          ownerPhone: owner,
+          businessPhone: businessPhone.text.trim().isEmpty
+              ? owner
+              : normalizeKenyanPhone(businessPhone.text)!,
+          area: area.text.trim(),
+          lat: point!.lat,
+          lng: point!.lng,
+          serviceRadiusKm: radius,
+          calloutFeeKes: int.tryParse(fee.text.trim()),
+          makes: [...makes],
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          error = _friendly(e);
+          busy = false;
+        });
+      }
+      return;
+    }
+    // The listing exists now. The rest is extra: say so if a piece fails.
+    final missed = <String>[];
+    if (isGarage) {
+      for (final (n, p) in helpers) {
+        final phone = normalizeKenyanPhone(p.text);
+        if (phone == null) continue;
+        try {
+          await admin.addWorker(
+            OrgKind.provider,
+            id,
+            phone,
+            n.text.trim().isEmpty ? null : n.text.trim(),
+          );
+        } catch (_) {
+          missed.add(n.text.trim().isEmpty ? p.text.trim() : n.text.trim());
+        }
+      }
+    } else if (garage != null) {
+      try {
+        await admin.linkGarage(id, garage!.id);
+      } catch (_) {
+        missed.add('the link to ${garage!.name}');
+      }
+    }
+    if (!mounted) return;
+    if (missed.isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Added, but not ${missed.join(', ')}. Add them on the Team tab.',
+          ),
+        ),
+      );
+    }
+    Navigator.pop(context, id);
+  }
+
+  Widget _section(String step, String title, String note, List<Widget> body) =>
+      Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: hairline),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 26,
+                  height: 26,
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(
+                    color: forest,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    step,
+                    style: const TextStyle(
+                      color: lime,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
               ],
             ),
-          );
-      if (mounted) Navigator.pop(context, true);
-    } catch (e) {
-      if (mounted) setState(() => error = _friendly(e));
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
+            Padding(
+              padding: const EdgeInsets.only(left: 36, top: 2, bottom: 14),
+              child: Text(
+                note,
+                style: const TextStyle(fontSize: 13, color: muted, height: 1.4),
+              ),
+            ),
+            ...body,
+          ],
+        ),
+      );
+
+  Widget _typeCard(ProviderType t, IconData icon, String title, String text) {
+    final on = type == t;
+    return Expanded(
+      child: Material(
+        color: on ? const Color(0xFFF1F6EC) : Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: on ? forest : hairline, width: on ? 2 : 1),
+        ),
+        child: InkWell(
+          key: Key('new-type-${t.name}'),
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => setState(() => type = t),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(icon, color: forest),
+                    const Spacer(),
+                    Icon(
+                      on ? Icons.radio_button_checked : Icons.radio_button_off,
+                      color: on ? forest : muted,
+                      size: 20,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  text,
+                  style: const TextStyle(fontSize: 12.5, color: muted),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _sections() => [
+    _section(
+      '1',
+      'What are you adding?',
+      'Pick one. A garage can have helpers; a mobile mechanic can work with a garage.',
+      [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _typeCard(
+              ProviderType.mobileMechanic,
+              Icons.two_wheeler,
+              'Mobile mechanic',
+              'Goes to the car. Works alone or with a garage.',
+            ),
+            const SizedBox(width: 12),
+            _typeCard(
+              ProviderType.garage,
+              Icons.garage_outlined,
+              'Garage',
+              'Owners bring the car. Can have several people.',
+            ),
+          ],
+        ),
+      ],
+    ),
+    _section(
+      '2',
+      'What owners will see',
+      'The name, the number they call, and the price to look at the car.',
+      [
+        TextFormField(
+          key: const Key('new-name'),
+          controller: name,
+          textCapitalization: TextCapitalization.words,
+          decoration: _box(
+            isGarage ? 'Garage name' : 'Name owners will see',
+            hint: isGarage ? 'Quack Auto Garage' : 'Otieno Mobile Mechanic',
+          ),
+          validator: (v) => (v == null || v.trim().length < 3)
+              ? 'Enter the name owners will see'
+              : null,
+        ),
+        const SizedBox(height: 12),
+        TextFormField(
+          key: const Key('new-business-phone'),
+          controller: businessPhone,
+          keyboardType: TextInputType.phone,
+          decoration: _box(
+            'Number owners call (optional)',
+            hint: '0712 345 678',
+            helper: 'Leave empty to use the sign-in number below.',
+          ),
+          validator: (v) =>
+              (v == null || v.trim().isEmpty) ? null : _phoneError(v),
+        ),
+        const SizedBox(height: 12),
+        TextFormField(
+          key: const Key('new-fee'),
+          controller: fee,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          decoration: _box(
+            'Inspection or call-out fee in KES (optional)',
+            hint: '500',
+            helper: 'Owners see this before they call. 0 means free.',
+          ),
+        ),
+        const SizedBox(height: 14),
+        const Text(
+          'Car makes they work on',
+          style: TextStyle(fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          makes.isEmpty
+              ? 'All makes. Tap to narrow it down.'
+              : '${makes.length} picked.',
+          style: const TextStyle(fontSize: 12.5, color: muted),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final m in commonMakes)
+              FilterChip(
+                key: Key('new-make-$m'),
+                label: Text(m),
+                selected: makes.contains(m),
+                selectedColor: const Color(0xFFF1F6EC),
+                onSelected: (on) =>
+                    setState(() => on ? makes.add(m) : makes.remove(m)),
+              ),
+          ],
+        ),
+      ],
+    ),
+    _section(
+      '3',
+      isGarage ? 'Who runs it' : 'The mechanic',
+      isGarage
+          ? 'The owner or manager signs in with this number. Add helpers below: each signs in with their own number and sees the garage\'s jobs.'
+          : 'They sign in with this number to get jobs. Only this number can open the listing.',
+      [
+        TextFormField(
+          key: const Key('new-owner-name'),
+          controller: ownerName,
+          textCapitalization: TextCapitalization.words,
+          decoration: _box(
+            isGarage ? 'Owner or manager\'s name' : 'Mechanic\'s full name',
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextFormField(
+          key: const Key('new-owner-phone'),
+          controller: ownerPhone,
+          keyboardType: TextInputType.phone,
+          decoration: _box('Number they sign in with', hint: '0712 345 678'),
+          validator: _phoneError,
+        ),
+        if (isGarage) ...[
+          const SizedBox(height: 18),
+          const Text(
+            'Helpers at the garage (optional)',
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
+          for (final (i, (n, p)) in helpers.indexed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      key: Key('new-helper-name-$i'),
+                      controller: n,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: _box('Name'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextFormField(
+                      key: Key('new-helper-phone-$i'),
+                      controller: p,
+                      keyboardType: TextInputType.phone,
+                      decoration: _box('Phone', hint: '0712 345 678'),
+                      validator: _phoneError,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Remove',
+                    onPressed: () => setState(() {
+                      helpers.removeAt(i);
+                      n.dispose();
+                      p.dispose();
+                    }),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('new-add-helper'),
+              onPressed: () => setState(
+                () => helpers.add((
+                  TextEditingController(),
+                  TextEditingController(),
+                )),
+              ),
+              icon: const Icon(Icons.person_add_alt_1),
+              label: const Text('Add a helper'),
+            ),
+          ),
+        ] else ...[
+          const SizedBox(height: 18),
+          const Text(
+            'Works with a garage (optional)',
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  garage?.name ?? 'On their own.',
+                  style: TextStyle(
+                    fontWeight: garage == null
+                        ? FontWeight.w400
+                        : FontWeight.w600,
+                    color: garage == null ? muted : ink,
+                  ),
+                ),
+              ),
+              OutlinedButton(
+                key: const Key('new-pick-garage'),
+                onPressed: _pickGarage,
+                child: Text(garage == null ? 'Pick a garage' : 'Change'),
+              ),
+            ],
+          ),
+        ],
+      ],
+    ),
+    _section(
+      '4',
+      'Where',
+      isGarage
+          ? 'Where owners bring the car.'
+          : 'Where they start from, and how far they travel.',
+      [
+        _PlacePicker(
+          area: area,
+          point: point,
+          onPoint: (p) => setState(() => point = p),
+        ),
+        if (!isGarage) ...[
+          const SizedBox(height: 12),
+          Text(
+            'How far they travel: ${radius.round()} km',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          Slider(
+            value: radius,
+            min: 2,
+            max: 20,
+            divisions: 18,
+            label: '${radius.round()} km',
+            onChanged: (v) => setState(() => radius = v),
+          ),
+        ],
+      ],
+    ),
+  ];
+
+  Widget _submitBar() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (error != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Text(error!, style: const TextStyle(color: danger)),
+        ),
+      FilledButton(
+        key: const Key('new-submit'),
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+        onPressed: busy ? null : _submit,
+        child: busy
+            ? const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  color: Colors.white,
+                ),
+              )
+            : const Text('Add, then do the checks'),
+      ),
+      const SizedBox(height: 8),
+      const Text(
+        'They wait under Waiting and are hidden from owners until the ID check is done and you approve.',
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 12.5, color: muted),
+      ),
+    ],
+  );
+
+  /// Laptop: what owners will see, and what happens next.
+  Widget _summary() {
+    final fee = int.tryParse(this.fee.text.trim());
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Owners will see',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: muted,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              AdminAvatar(name.text.trim().isEmpty ? '?' : name.text.trim()),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name.text.trim().isEmpty ? 'Name' : name.text.trim(),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                    Text(
+                      '${isGarage ? 'Garage' : 'Mobile mechanic'}'
+                      '${area.text.trim().isEmpty ? '' : ' · ${area.text.trim()}'}',
+                      style: const TextStyle(fontSize: 13, color: muted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            fee == null
+                ? 'No fee given'
+                : (fee == 0
+                      ? 'Free to look at the car'
+                      : 'Call-out fee ${kes(fee)}'),
+            style: const TextStyle(fontSize: 13),
+          ),
+          Text(
+            makes.isEmpty ? 'All makes' : makes.join(', '),
+            style: const TextStyle(fontSize: 13, color: muted),
+          ),
+          if (!isGarage)
+            Text(
+              garage == null
+                  ? 'Travels ${radius.round()} km'
+                  : 'Travels ${radius.round()} km · with ${garage!.name}',
+              style: const TextStyle(fontSize: 13, color: muted),
+            ),
+          if (isGarage)
+            Text(
+              '${1 + helpers.length} ${helpers.isEmpty ? 'person signs' : 'people sign'} in',
+              style: const TextStyle(fontSize: 13, color: muted),
+            ),
+          const Divider(height: 32, color: hairline),
+          const Text(
+            'What happens next',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: muted,
+            ),
+          ),
+          const SizedBox(height: 10),
+          for (final (i, t) in const [
+            'Added, waiting for checks',
+            'Photograph their ID and documents',
+            'Tick the checks',
+            'Approve: owners can find them',
+          ].indexed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  Container(
+                    width: 22,
+                    height: 22,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: tint,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: Text(
+                      '${i + 1}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: forest,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(t, style: const TextStyle(fontSize: 13)),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final garage = type == ProviderType.garage;
+    final wide = MediaQuery.sizeOf(context).width >= 1000;
+    final formColumn = ListView(
+      key: const Key('new-form'),
+      padding: EdgeInsets.fromLTRB(16, 8, 16, wide ? 32 : 24),
+      children: [..._sections(), if (!wide) _submitBar()],
+    );
     return Scaffold(
-      appBar: AppBar(title: const Text('Add a mechanic or garage')),
-      body: ContentWidth(
-        child: Form(
-          key: form,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            children: [
-              SegmentedButton<ProviderType>(
-                segments: const [
-                  ButtonSegment(
-                    value: ProviderType.mobileMechanic,
-                    label: Text('Mobile mechanic'),
-                    icon: Icon(Icons.build_outlined),
+      backgroundColor: consolePage,
+      appBar: AppBar(
+        backgroundColor: consolePage,
+        title: const Text('Add a mechanic or garage'),
+      ),
+      body: Form(
+        key: form,
+        child: wide
+            ? Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1100),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: 3, child: formColumn),
+                      SizedBox(
+                        width: 360,
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(8, 8, 16, 24),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _summary(),
+                              const SizedBox(height: 16),
+                              _submitBar(),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  ButtonSegment(
-                    value: ProviderType.garage,
-                    label: Text('Garage'),
-                    icon: Icon(Icons.garage_outlined),
-                  ),
-                ],
-                selected: {type},
-                onSelectionChanged: (s) => setState(() => type = s.first),
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                key: const Key('new-name'),
-                controller: name,
-                textCapitalization: TextCapitalization.words,
-                decoration: _box(
-                  garage ? 'Garage name' : 'Name owners will see',
                 ),
-                validator: (v) => (v == null || v.trim().length < 3)
-                    ? 'Enter the name owners will see'
-                    : null,
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                key: const Key('new-owner-name'),
-                controller: ownerName,
-                textCapitalization: TextCapitalization.words,
-                decoration: _box(
-                  garage ? 'Owner or manager\'s name' : 'Mechanic\'s full name',
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                key: const Key('new-owner-phone'),
-                controller: ownerPhone,
-                keyboardType: TextInputType.phone,
-                decoration: _box(
-                  'Number they sign in with',
-                  hint: '0712 345 678',
-                  helper: 'Only this number can open the listing. Add helpers later under People.',
-                ),
-                validator: _phoneError,
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                key: const Key('new-business-phone'),
-                controller: businessPhone,
-                keyboardType: TextInputType.phone,
-                decoration: _box(
-                  'Number owners call (optional)',
-                  helper: 'Leave empty to use the sign-in number.',
-                ),
-                validator: (v) =>
-                    (v == null || v.trim().isEmpty) ? null : _phoneError(v),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                key: const Key('new-fee'),
-                controller: fee,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: _box(
-                  'Inspection or call-out fee in KES (optional)',
-                  helper: 'Owners see this before they call. 0 means free.',
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: makes,
-                textCapitalization: TextCapitalization.words,
-                decoration: _box(
-                  'Car makes they work on (optional)',
-                  hint: 'Toyota, Nissan, Subaru',
-                  helper: 'Leave empty for all makes.',
-                ),
-              ),
-              const SizedBox(height: 16),
-              _PlacePicker(
-                area: area,
-                point: point,
-                onPoint: (p) => setState(() => point = p),
-              ),
-              if (!garage) ...[
-                const SizedBox(height: 12),
-                Text(
-                  'How far they travel: ${radius.round()} km',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                Slider(
-                  value: radius,
-                  min: 2,
-                  max: 20,
-                  divisions: 18,
-                  label: '${radius.round()} km',
-                  onChanged: (v) => setState(() => radius = v),
-                ),
-              ],
-              if (error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(error!, style: const TextStyle(color: danger)),
-                ),
-              const SizedBox(height: 16),
-              FilledButton(
-                key: const Key('new-submit'),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(52),
-                ),
-                onPressed: busy ? null : _submit,
-                child: const Text('Add, then do the checks'),
-              ),
-            ],
-          ),
-        ),
+              )
+            : formColumn,
       ),
     );
   }
@@ -2024,8 +2088,7 @@ class _ComplaintCardState extends ConsumerState<_ComplaintCard> {
 /// A filter on the left and the section's main action on the right; they
 /// stack on a phone.
 class _Toolbar extends StatelessWidget {
-  const _Toolbar({this.filter, required this.action});
-  final Widget? filter;
+  const _Toolbar({required this.action});
   final Widget action;
 
   @override
@@ -2036,7 +2099,7 @@ class _Toolbar extends StatelessWidget {
       runSpacing: 10,
       alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.center,
-      children: [?filter, action],
+      children: [action],
     ),
   );
 }

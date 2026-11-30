@@ -15,6 +15,7 @@ import 'package:fundi/data/voice_recorder.dart';
 import 'package:fundi/data/zones.dart';
 import 'package:fundi/main.dart';
 import 'package:fundi/models/admin_request.dart';
+import 'package:fundi/models/directory.dart';
 import 'package:fundi/models/portal.dart';
 import 'package:fundi/models/quote.dart';
 import 'package:fundi/models/service_provider.dart';
@@ -752,23 +753,45 @@ void main() {
         find.byKey(const Key('new-name')),
         'Baraka Mobile Mechanic',
       );
+      await tester.enterText(find.byKey(const Key('new-fee')), '400');
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('new-owner-phone')),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('new-form')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       await tester.enterText(
         find.byKey(const Key('new-owner-phone')),
         '0712 345 678',
       );
-      await tester.enterText(find.byKey(const Key('new-fee')), '400');
       await tester.scrollUntilVisible(
         find.byKey(const Key('zone-0')),
         200,
-        scrollable: find.byType(Scrollable).last,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('new-form')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
       );
       await tester.tap(find.byKey(const Key('zone-0')));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.byKey(const Key('new-submit')),
         200,
-        scrollable: find.byType(Scrollable).last,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('new-form')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
       );
+      await tester.ensureVisible(find.byKey(const Key('new-submit')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('new-submit')));
       await tester.pumpAndSettle();
 
@@ -1348,6 +1371,9 @@ void main() {
       await tester.tap(find.byKey(const Key('task-checks')));
       await tester.pumpAndSettle();
       expect(find.text('Mwangi Mobile Mechanic'), findsOneWidget);
+      // On a phone the listing opens on its own page.
+      await tester.tap(find.byKey(const Key('listing-item-p1')));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(const Key('check-p1-identity')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('check-p1-identity')));
@@ -1408,8 +1434,11 @@ void main() {
     expect(shortAge(const Duration(minutes: 130)), '2h 10m');
   });
 
-  Future<List<String>> pumpLaptopAdmin(WidgetTester tester) async {
-    final account = SampleAccountRepository();
+  Future<List<String>> pumpLaptopAdmin(
+    WidgetTester tester, {
+    SampleAccountRepository? with_,
+  }) async {
+    final account = with_ ?? SampleAccountRepository();
     await account.verifyCode(
       SampleAccountRepository.adminPhone,
       SampleAccountRepository.sampleCode,
@@ -1560,6 +1589,215 @@ void main() {
     await tester.enterText(find.byKey(const Key('admin-search')), 'eastlands');
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('hit-listing-p2')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('directory: pages of 50, search by a helper\'s phone, counts and '
+      'garage links', () async {
+    final admin = SampleAdminRepository();
+    for (var i = 0; i < 120; i++) {
+      admin.directory.addListing(
+        type: ProviderType.mobileMechanic,
+        name: 'Sample: Bulk $i',
+        phone: '+2547100${i.toString().padLeft(5, '0')}',
+        area: 'Testville',
+        ownerPhone: '+2547100${i.toString().padLeft(5, '0')}',
+        status: ListingStatus.approved,
+      );
+    }
+    const area = DirectoryFilter(area: 'Testville');
+    final first = await admin.listingsPage(area);
+    expect(first.rows, hasLength(50));
+    expect(first.total, 120);
+    expect(first.rows.first.name, 'Sample: Bulk 119'); // newest first
+    final last = await admin.listingsPage(area.copyWith(page: 2));
+    expect(last.rows, hasLength(20));
+    // A garage is found by its helper's number, in any form.
+    final byHelper = await admin.listingsPage(
+      const DirectoryFilter(search: '0700 000 013'),
+    );
+    expect(byHelper.rows.single.id, 'p2');
+    expect(byHelper.rows.single.people, 2);
+    expect(byHelper.rows.single.linkedMechanics, 1);
+    // Counts per status ignore the status tab but follow the other filters.
+    final garages = await admin.listingsPage(
+      const DirectoryFilter(type: ProviderType.garage),
+    );
+    expect(garages.counts[ListingStatus.pending], 1);
+    expect(garages.rows.every((r) => r.isGarage), isTrue);
+    // Only a mobile mechanic can work with a garage.
+    expect(
+      () => admin.linkGarage('p2', 'p2'),
+      throwsA(isA<AccountException>()),
+    );
+    expect(
+      () => admin.linkGarage('p1', 'p1'),
+      throwsA(isA<AccountException>()),
+    );
+    await admin.linkGarage('p1', 'p2');
+    final mwangi = (await admin.listingsPage(
+      const DirectoryFilter(search: 'Mwangi'),
+    )).rows.single;
+    expect(mwangi.teamText, 'With Eastlands Auto Garage');
+    await admin.linkGarage('p1', null);
+    expect(
+      (await admin.listingsPage(const DirectoryFilter(search: 'Mwangi')))
+          .rows
+          .single
+          .teamText,
+      'On their own',
+    );
+  });
+
+  testWidgets('admin on a laptop: 1,000+ listings come in pages of 50', (
+    tester,
+  ) async {
+    final account = SampleAccountRepository();
+    for (var i = 0; i < 1050; i++) {
+      account.directory.addListing(
+        type: i.isEven ? ProviderType.mobileMechanic : ProviderType.garage,
+        name: 'Sample: Bulk $i',
+        phone: '+2547200${i.toString().padLeft(5, '0')}',
+        area: 'Testville',
+        ownerPhone: '+2547200${i.toString().padLeft(5, '0')}',
+        status: ListingStatus.approved,
+      );
+    }
+    await pumpLaptopAdmin(tester, with_: account);
+    await tester.tap(find.byKey(const Key('admin-tab-listings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('dir-tab-approved')));
+    await tester.pumpAndSettle();
+    expect(find.text('Live · 1,051'), findsOneWidget);
+    expect(find.text('1–50 of 1,051'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('dir-next')));
+    await tester.pumpAndSettle();
+    expect(find.text('51–100 of 1,051'), findsOneWidget);
+    // Filter to garages: back to page one, the count follows.
+    await tester.tap(find.byKey(const Key('dir-type')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Garages').last);
+    await tester.pumpAndSettle();
+    expect(find.text('1–50 of 525'), findsOneWidget);
+    // Search waits for typing to stop, then asks the server.
+    await tester.enterText(find.byKey(const Key('dir-search')), 'Bulk 1001');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.text('1–1 of 1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('admin on a laptop: a garage\'s team, and a mobile mechanic '
+      'linked to a garage', (tester) async {
+    await pumpLaptopAdmin(tester);
+    await tester.tap(find.byKey(const Key('admin-tab-listings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('dir-tab-all')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('listing-item-p2')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('listing-detail-p2')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('detail-tab-team')));
+    await tester.pumpAndSettle();
+    expect(find.text('Sample: Akinyi (helper)'), findsOneWidget);
+    await tester.drag(
+      find.text('Mobile mechanics who work with this garage'),
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
+    final baraka = find.byWidgetPredicate(
+      (w) =>
+          w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('team-mechanic-'),
+    );
+    expect(baraka, findsOneWidget);
+    await tester.tap(baraka);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('detail-tab-team')));
+    await tester.pumpAndSettle();
+    expect(find.text('Eastlands Auto Garage'), findsWidgets);
+    // Unlink: on their own.
+    await tester.tap(
+      find.byWidgetPredicate(
+        (w) =>
+            w.key is ValueKey<String> &&
+            (w.key! as ValueKey<String>).value.startsWith('link-garage-'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('garage-none')));
+    await tester.pumpAndSettle();
+    expect(find.text('On their own.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('admin adds a garage with a helper in one go', (tester) async {
+    final account = SampleAccountRepository();
+    await pumpLaptopAdmin(tester, with_: account);
+    await tester.tap(find.byKey(const Key('admin-tab-listings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('admin-add-listing')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('new-type-garage')));
+    await tester.pumpAndSettle();
+    // Brings a field of the long form into view.
+    Future<void> show(String key) async {
+      await tester.scrollUntilVisible(
+        find.byKey(Key(key)),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('new-form')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.ensureVisible(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.enterText(
+      find.byKey(const Key('new-name')),
+      'Sample: Juja Garage',
+    );
+    await show('new-make-Toyota');
+    await tester.tap(find.byKey(const Key('new-make-Toyota')));
+    await tester.enterText(
+      find.byKey(const Key('new-owner-phone')),
+      '0733 100 200',
+    );
+    await show('new-add-helper');
+    await tester.tap(find.byKey(const Key('new-add-helper')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('new-helper-name-0')),
+      'Sample: Wafula',
+    );
+    await tester.enterText(
+      find.byKey(const Key('new-helper-phone-0')),
+      '0733 100 201',
+    );
+    await show('zone-0');
+    await tester.tap(find.byKey(const Key('zone-0')));
+    await tester.pumpAndSettle();
+    // The summary on the right follows the form.
+    expect(find.text('2 people sign in'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('new-submit')));
+    await tester.pumpAndSettle();
+    final added = account.directory.listings.last;
+    expect(added.name, 'Sample: Juja Garage');
+    expect(added.type, ProviderType.garage);
+    expect(
+      account.directory.members
+          .where((m) => m.orgId == added.id)
+          .map((m) => (m.phone, m.role)),
+      containsAll([
+        ('+254733100200', MemberRole.owner),
+        ('+254733100201', MemberRole.worker),
+      ]),
+    );
+    // It opens beside the list, waiting for checks.
+    expect(find.byKey(ValueKey('listing-detail-${added.id}')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
