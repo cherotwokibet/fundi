@@ -46,7 +46,7 @@ the mechanic can change; the line keeps which store part it is. The owner sees
 **Order the store parts for this job**: a cart already filled (one store per order),
 straight to checkout, and the order is tied to the job; the job then lists what was
 ordered and where it stands. Rules in the database (`20261129000000_quote_parts.sql`,
-own SQL test `quote_parts_test.sql`): a store part only on a Part line and only from an
+own SQL test `quote_parts_test.sql`; applied live 7 Dec 2026): a store part only on a Part line and only from an
 open store; an order for a job only for one this garage or mechanic has taken.
 Also fixed: a mechanic's job screen now re-checks the quote on opening and every 30
 seconds, so an owner's approval shows without restarting the app.
