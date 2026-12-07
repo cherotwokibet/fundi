@@ -60,6 +60,8 @@ across everything, detail beside the list, visible tabs on phones):
 - **Navigation:** the signed-in number and Sign out at the foot of the sidebar; on
   phones four tabs (Overview, Mechanics, Requests, Complaints) and More (Parts shops,
   Activity, Parts catalogue, who is signed in).
+Audit migration applied live 7 Dec 2026 and checked there. Deploy the app with it: the
+old app cannot pause a listing now (no reason box).
 Not taken: staff roles (owner, manager, field agent) — worth doing once more than a
 couple of people run the console; the DPA data-request page — before launch.
 80 Flutter tests, 15 SQL test files.
