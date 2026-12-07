@@ -6,9 +6,9 @@ import '../models/trade.dart';
 import 'account_repository.dart';
 import 'sample_directory.dart';
 
-/// The trade-only spare parts marketplace. The database refuses every call
-/// from anyone who is not at an approved garage or mechanic listing, at an
-/// active parts shop, or an admin.
+/// The trade-only parts stores. Only people at approved garages and mobile
+/// mechanics (and admins) shop; a parts shop's people run their own store.
+/// The database refuses everyone else.
 abstract class PartsRepository {
   /// Parts in stock, nearest shop first.
   Future<List<PartListing>> search({String? query, String? make});
@@ -30,12 +30,39 @@ abstract class PartsRepository {
   Future<String> photoUrl(String path);
 
   /// Orders parts for a garage or mechanic listing. All [lines] must be
-  /// from one shop; the database refuses anything else.
+  /// from one shop; the database refuses anything else. Delivery needs a
+  /// store that delivers and a place; its fee is added to the total.
   Future<String> placeOrder({
     required String buyerId,
     required List<OrderLine> lines,
     String? note,
+    Fulfilment fulfilment = Fulfilment.pickup,
+    String? deliveryPlace,
   });
+
+  /// Every open store, nearest first.
+  Future<List<Store>> stores({String? query});
+
+  /// One store by its address, or null when there is none to show.
+  Future<Store?> storeBySlug(String slug);
+
+  /// A store's own details, for its people (by id).
+  Future<Store?> myStore(String shopId);
+
+  /// A store's parts, a page at a time: in stock first.
+  Future<StorePartsPage> storeParts(String shopId, StoreQuery query);
+
+  /// How many parts in each aisle.
+  Future<Map<PartCategory, int>> storeCategories(String shopId);
+
+  /// The store's owner changes the storefront's details.
+  Future<void> updateMyStore(String shopId, StoreSettings settings);
+
+  /// The numbers on the store admin's home.
+  Future<StoreSummary> storeSummary(String shopId);
+
+  /// The garages and mechanics who buy from the store.
+  Future<List<StoreCustomer>> storeCustomers(String shopId);
 
   /// Orders placed for these garage or mechanic listings, newest first.
   Future<List<PartsOrder>> buyerOrders(List<String> buyerIds);
@@ -52,9 +79,10 @@ class SupabasePartsRepository implements PartsRepository {
 
   static const _orderColumns =
       'id, shop_id, status, note, total_kes, created_at, '
+      'fulfilment, delivery_place, delivery_fee_kes, '
       'parts_shops(name, business_phone), '
       'providers(display_name, business_phone), '
-      'parts_order_items(title, unit_price_kes, qty)';
+      'parts_order_items(title, unit_price_kes, qty, listing_id)';
 
   Future<T> _guard<T>(Future<T> Function() call) async {
     try {
@@ -133,6 +161,8 @@ class SupabasePartsRepository implements PartsRepository {
     required String buyerId,
     required List<OrderLine> lines,
     String? note,
+    Fulfilment fulfilment = Fulfilment.pickup,
+    String? deliveryPlace,
   }) async {
     final id = await _guard(
       () => _client.rpc(
@@ -143,10 +173,115 @@ class SupabasePartsRepository implements PartsRepository {
             for (final l in lines) {'listing_id': l.partId, 'qty': l.qty},
           ],
           'p_note': note,
+          'p_fulfilment': fulfilment.name,
+          'p_delivery_place': deliveryPlace,
         },
       ),
     );
     return id as String;
+  }
+
+  @override
+  Future<List<Store>> stores({String? query}) async {
+    final rows = await _guard(
+      () => _client.rpc('stores_list', params: {'p_query': query}),
+    ) as List;
+    return [for (final r in rows) Store.fromRow(r as Map<String, dynamic>)];
+  }
+
+  @override
+  Future<Store?> storeBySlug(String slug) async {
+    final rows = await _guard(
+      () => _client.rpc('store_by_slug', params: {'p_slug': slug}),
+    ) as List;
+    return rows.isEmpty
+        ? null
+        : Store.fromRow(rows.first as Map<String, dynamic>);
+  }
+
+  @override
+  Future<Store?> myStore(String shopId) async {
+    final r = await _guard(
+      () => _client
+          .from('parts_shops')
+          .select(
+            'id, name, slug, area, business_phone, about, hours, pickup_note, '
+            'delivers, delivery_fee_kes, delivery_note, status',
+          )
+          .eq('id', shopId)
+          .maybeSingle(),
+    );
+    return r == null ? null : Store.fromRow({...r, 'is_mine': true});
+  }
+
+  @override
+  Future<StorePartsPage> storeParts(String shopId, StoreQuery q) async {
+    final rows = await _guard(
+      () => _client.rpc(
+        'store_parts',
+        params: {
+          'p_shop': shopId,
+          'p_query': q.search.trim().isEmpty ? null : q.search.trim(),
+          'p_category': q.category?.code,
+          'p_make': q.car?.make,
+          'p_year': q.car?.year,
+          'p_sort': q.sort.code,
+          'p_limit': q.pageSize,
+          'p_offset': q.page * q.pageSize,
+        },
+      ),
+    ) as List;
+    final list = rows.cast<Map<String, dynamic>>();
+    return StorePartsPage([
+      for (final r in list) PartListing.fromRow({...r, 'shop_id': shopId}),
+    ], list.isEmpty ? 0 : (list.first['total_count'] as num).toInt());
+  }
+
+  @override
+  Future<Map<PartCategory, int>> storeCategories(String shopId) async {
+    final rows = await _guard(
+      () => _client.rpc('store_categories', params: {'p_shop': shopId}),
+    ) as List;
+    return {
+      for (final r in rows.cast<Map<String, dynamic>>())
+        PartCategory.fromCode(r['category'] as String): (r['n'] as num).toInt(),
+    };
+  }
+
+  @override
+  Future<void> updateMyStore(String shopId, StoreSettings s) => _guard(
+    () => _client.rpc(
+      'update_my_store',
+      params: {
+        'p_shop': shopId,
+        'p_about': s.about,
+        'p_hours': s.hours,
+        'p_pickup_note': s.pickupNote,
+        'p_delivers': s.delivers,
+        'p_delivery_fee_kes': s.deliveryFeeKes,
+        'p_delivery_note': s.deliveryNote,
+      },
+    ),
+  );
+
+  @override
+  Future<StoreSummary> storeSummary(String shopId) async {
+    final rows = await _guard(
+      () => _client.rpc('my_store_summary', params: {'p_shop': shopId}),
+    ) as List;
+    return rows.isEmpty
+        ? const StoreSummary()
+        : StoreSummary.fromRow(rows.first as Map<String, dynamic>);
+  }
+
+  @override
+  Future<List<StoreCustomer>> storeCustomers(String shopId) async {
+    final rows = await _guard(
+      () => _client.rpc('my_store_customers', params: {'p_shop': shopId}),
+    ) as List;
+    return [
+      for (final r in rows) StoreCustomer.fromRow(r as Map<String, dynamic>),
+    ];
   }
 
   PartsOrder _order(Map<String, dynamic> r) {
@@ -162,6 +297,11 @@ class SupabasePartsRepository implements PartsRepository {
       status: OrderStatus.fromName(r['status'] as String?),
       totalKes: r['total_kes'] as int,
       note: r['note'] as String?,
+      fulfilment: r['fulfilment'] == 'delivery'
+          ? Fulfilment.delivery
+          : Fulfilment.pickup,
+      deliveryPlace: r['delivery_place'] as String?,
+      deliveryFeeKes: (r['delivery_fee_kes'] as num?)?.toInt() ?? 0,
       createdAt: DateTime.parse(r['created_at'] as String).toLocal(),
       items: [
         for (final i in (r['parts_order_items'] as List? ?? const []))
@@ -169,6 +309,7 @@ class SupabasePartsRepository implements PartsRepository {
             title: i['title'] as String,
             unitPriceKes: i['unit_price_kes'] as int,
             qty: i['qty'] as int,
+            partId: i['listing_id'] as String?,
           ),
       ],
     );
@@ -216,46 +357,36 @@ class SamplePartsRepository implements PartsRepository {
 
   bool get _isAdmin => phone() == SampleAccountRepository.adminPhone;
 
-  void _requireTrade() {
+  /// Only people at approved garages and mechanics (and admins) shop.
+  bool get _isBuyer {
     final p = phone();
-    final ok =
-        _isAdmin ||
-        (p != null && directory.membershipsFor(p).any((m) => m.isLive));
-    if (!ok) {
-      throw AccountException(
-        'The parts marketplace is for registered garages, mechanics and parts shops',
-      );
+    return _isAdmin ||
+        (p != null &&
+            directory
+                .membershipsFor(p)
+                .any((m) => m.kind == OrgKind.provider && m.isLive));
+  }
+
+  void _requireBuyer() {
+    if (!_isBuyer) {
+      throw AccountException('Parts are for registered garages and mechanics');
     }
   }
+
+  bool _isStaff(String shopId) =>
+      _isAdmin || directory.isMember(phone(), OrgKind.shop, shopId);
 
   SampleShopRecord _shop(String id) =>
       directory.shops.firstWhere((s) => s.id == id);
 
   PartListing _withShop(PartListing l) {
     final s = _shop(l.shopId);
-    return PartListing(
-      id: l.id,
-      shopId: l.shopId,
-      title: l.title,
-      partNumber: l.partNumber,
-      makes: l.makes,
-      models: l.models,
-      yearFrom: l.yearFrom,
-      yearTo: l.yearTo,
-      condition: l.condition,
-      priceKes: l.priceKes,
-      stockQty: l.stockQty,
-      photoPath: l.photoPath,
-      active: l.active,
-      shopName: s.name,
-      shopPhone: s.phone,
-      shopArea: s.area,
-    );
+    return l.copyWith(shopName: s.name, shopPhone: s.phone, shopArea: s.area);
   }
 
   @override
   Future<List<PartListing>> search({String? query, String? make}) async {
-    _requireTrade();
+    _requireBuyer();
     final q = query?.trim().toLowerCase() ?? '';
     final mk = make?.trim().toLowerCase() ?? '';
     return [
@@ -306,6 +437,7 @@ class SamplePartsRepository implements PartsRepository {
       priceKes: d.priceKes,
       stockQty: d.stockQty,
       active: d.active,
+      category: d.category,
     );
     final i = directory.parts.indexWhere((l) => l.id == id);
     i < 0 ? directory.parts.add(listing) : directory.parts[i] = listing;
@@ -328,6 +460,8 @@ class SamplePartsRepository implements PartsRepository {
     required String buyerId,
     required List<OrderLine> lines,
     String? note,
+    Fulfilment fulfilment = Fulfilment.pickup,
+    String? deliveryPlace,
   }) async {
     if (!directory.isMember(phone(), OrgKind.provider, buyerId)) {
       throw AccountException(
@@ -354,7 +488,18 @@ class SamplePartsRepository implements PartsRepository {
         throw AccountException('Only ${l.stockQty} left of ${l.title}');
       }
     }
-    var total = 0;
+    final store = _shop(parts.first.shopId);
+    var fee = 0;
+    if (fulfilment == Fulfilment.delivery) {
+      if (!store.delivers) {
+        throw AccountException('This store does not deliver. Choose pickup');
+      }
+      if ((deliveryPlace ?? '').trim().length < 3) {
+        throw AccountException('Say where to deliver');
+      }
+      fee = store.deliveryFeeKes;
+    }
+    var total = fee;
     for (var i = 0; i < lines.length; i++) {
       final at = directory.parts.indexWhere((l) => l.id == lines[i].partId);
       final l = directory.parts[at];
@@ -378,12 +523,18 @@ class SamplePartsRepository implements PartsRepository {
           totalKes: total,
           createdAt: DateTime.now(),
           note: note,
+          fulfilment: fulfilment,
+          deliveryPlace: fulfilment == Fulfilment.delivery
+              ? deliveryPlace!.trim()
+              : null,
+          deliveryFeeKes: fee,
           items: [
             for (var i = 0; i < lines.length; i++)
               OrderItem(
                 title: parts[i].title,
                 unitPriceKes: parts[i].priceKes,
                 qty: lines[i].qty,
+                partId: parts[i].id,
               ),
           ],
         ),
@@ -394,21 +545,236 @@ class SamplePartsRepository implements PartsRepository {
     return id;
   }
 
-  PartListing _withStock(PartListing l, int stock) => PartListing(
-    id: l.id,
-    shopId: l.shopId,
-    title: l.title,
-    partNumber: l.partNumber,
-    makes: l.makes,
-    models: l.models,
-    yearFrom: l.yearFrom,
-    yearTo: l.yearTo,
-    condition: l.condition,
-    priceKes: l.priceKes,
-    stockQty: stock,
-    photoPath: l.photoPath,
-    active: l.active,
+  PartListing _withStock(PartListing l, int stock) =>
+      l.copyWith(stockQty: stock);
+
+  Store _store(SampleShopRecord s) => Store(
+    id: s.id,
+    name: s.name,
+    slug: s.slug,
+    area: s.area,
+    phone: s.phone,
+    about: s.about,
+    hours: s.hours,
+    pickupNote: s.pickupNote,
+    delivers: s.delivers,
+    deliveryFeeKes: s.deliveryFeeKes,
+    deliveryNote: s.deliveryNote,
+    partsCount: directory.parts
+        .where((l) => l.shopId == s.id && l.active && l.stockQty > 0)
+        .length,
+    isMine: directory.isMember(phone(), OrgKind.shop, s.id),
+    active: s.active,
   );
+
+  @override
+  Future<List<Store>> stores({String? query}) async {
+    _requireBuyer();
+    final q = query?.trim().toLowerCase() ?? '';
+    return [
+      for (final s in directory.shops)
+        if (s.active &&
+            (q.isEmpty ||
+                s.name.toLowerCase().contains(q) ||
+                s.area.toLowerCase().contains(q)))
+          _store(s),
+    ];
+  }
+
+  @override
+  Future<Store?> storeBySlug(String slug) async {
+    final s = directory.shops
+        .where((x) => x.slug == slug.trim().toLowerCase())
+        .firstOrNull;
+    final mine = s != null && directory.isMember(phone(), OrgKind.shop, s.id);
+    if (!_isBuyer && !mine) {
+      throw AccountException('Stores are for registered garages and mechanics');
+    }
+    if (s == null || (!s.active && !mine && !_isAdmin)) return null;
+    return _store(s);
+  }
+
+  @override
+  Future<Store?> myStore(String shopId) async {
+    if (!_isStaff(shopId)) {
+      throw AccountException('Only the store\'s people can see this');
+    }
+    return _store(_shop(shopId));
+  }
+
+  int _sold(String partId) {
+    final since = DateTime.now().subtract(const Duration(days: 30));
+    var n = 0;
+    for (final o in directory.orders) {
+      if (o.order.status == OrderStatus.cancelled ||
+          o.order.createdAt.isBefore(since)) {
+        continue;
+      }
+      for (final l in o.lines) {
+        if (l.partId == partId) n += l.qty;
+      }
+    }
+    return n;
+  }
+
+  void _requireStoreReader(String shopId) {
+    if (!_isBuyer && !_isStaff(shopId)) {
+      throw AccountException('Stores are for registered garages and mechanics');
+    }
+  }
+
+  @override
+  Future<StorePartsPage> storeParts(String shopId, StoreQuery q) async {
+    _requireStoreReader(shopId);
+    final s = _shop(shopId);
+    if (!s.active && !_isStaff(shopId)) return const StorePartsPage([], 0);
+    final text = q.search.trim().toLowerCase();
+    final car = q.car;
+    final all = [
+      for (final l in directory.parts)
+        if (l.shopId == shopId &&
+            l.active &&
+            (q.category == null || l.category == q.category) &&
+            (text.isEmpty ||
+                l.title.toLowerCase().contains(text) ||
+                (l.partNumber ?? '').toLowerCase().contains(text) ||
+                (l.models ?? '').toLowerCase().contains(text)) &&
+            (car == null || l.fits(car)))
+          _withShop(l).copyWith(soldRecently: _sold(l.id)),
+    ];
+    int by(PartListing a, PartListing b) => switch (q.sort) {
+      StoreSort.priceLow => a.priceKes.compareTo(b.priceKes),
+      StoreSort.priceHigh => b.priceKes.compareTo(a.priceKes),
+      StoreSort.newest => 0,
+      StoreSort.popular => b.soldRecently.compareTo(a.soldRecently),
+    };
+    all.sort((a, b) {
+      final stock = (b.stockQty > 0 ? 1 : 0) - (a.stockQty > 0 ? 1 : 0);
+      if (stock != 0) return stock;
+      final c = by(a, b);
+      return c != 0 ? c : a.title.compareTo(b.title);
+    });
+    return StorePartsPage(
+      all.skip(q.page * q.pageSize).take(q.pageSize).toList(),
+      all.length,
+    );
+  }
+
+  @override
+  Future<Map<PartCategory, int>> storeCategories(String shopId) async {
+    _requireStoreReader(shopId);
+    final out = <PartCategory, int>{};
+    for (final l in directory.parts) {
+      if (l.shopId == shopId && l.active) {
+        out[l.category] = (out[l.category] ?? 0) + 1;
+      }
+    }
+    return out;
+  }
+
+  @override
+  Future<void> updateMyStore(String shopId, StoreSettings v) async {
+    final owner = directory.members.any(
+      (m) =>
+          m.kind == OrgKind.shop &&
+          m.orgId == shopId &&
+          m.role == MemberRole.owner &&
+          m.active &&
+          m.signedIn &&
+          m.phone == phone(),
+    );
+    if (!_isAdmin && !owner) {
+      throw AccountException('Only the store\'s owner can change its details');
+    }
+    if (v.deliveryFeeKes < 0 || v.deliveryFeeKes > 5000) {
+      throw AccountException(
+        'The delivery fee must be between KES 0 and 5,000',
+      );
+    }
+    String? t(String? x) => x == null || x.trim().isEmpty ? null : x.trim();
+    _shop(shopId)
+      ..about = t(v.about)
+      ..hours = t(v.hours)
+      ..pickupNote = t(v.pickupNote)
+      ..delivers = v.delivers
+      ..deliveryFeeKes = v.delivers ? v.deliveryFeeKes : 0
+      ..deliveryNote = t(v.deliveryNote);
+  }
+
+  @override
+  Future<StoreSummary> storeSummary(String shopId) async {
+    if (!_isStaff(shopId)) {
+      throw AccountException('Only the store\'s people can see this');
+    }
+    final now = DateTime.now();
+    final orders = [
+      for (final o in directory.orders)
+        if (o.order.shopId == shopId) o,
+    ];
+    int count(OrderStatus st) =>
+        orders.where((o) => o.order.status == st).length;
+    int sales(int days) => orders
+        .where(
+          (o) =>
+              o.order.status == OrderStatus.collected &&
+              now.difference(o.order.createdAt).inDays < days,
+        )
+        .fold(0, (a, o) => a + o.order.totalKes);
+    final recent = orders.where(
+      (o) =>
+          o.order.status != OrderStatus.cancelled &&
+          now.difference(o.order.createdAt).inDays < 30,
+    );
+    final parts = directory.parts.where((l) => l.shopId == shopId && l.active);
+    return StoreSummary(
+      newOrders: count(OrderStatus.placed),
+      toPrepare: count(OrderStatus.confirmed),
+      waitingPickup: count(OrderStatus.ready),
+      sales7dKes: sales(7),
+      sales30dKes: sales(30),
+      orders30d: recent.length,
+      customers30d: recent.map((o) => o.buyerId).toSet().length,
+      lowStock: parts.where((l) => l.stockQty <= 2).length,
+      partsLive: parts.where((l) => l.stockQty > 0).length,
+    );
+  }
+
+  @override
+  Future<List<StoreCustomer>> storeCustomers(String shopId) async {
+    if (!_isStaff(shopId)) {
+      throw AccountException('Only the store\'s people can see this');
+    }
+    final by = <String, List<SampleOrderRecord>>{};
+    for (final o in directory.orders) {
+      if (o.order.shopId == shopId && o.order.status != OrderStatus.cancelled) {
+        (by[o.buyerId] ??= []).add(o);
+      }
+    }
+    final out = [
+      for (final e in by.entries)
+        () {
+          final p = directory.listings.firstWhere((l) => l.id == e.key);
+          return StoreCustomer(
+            id: p.id,
+            name: p.name,
+            phone: p.phone,
+            area: p.area,
+            orders: e.value.length,
+            spentKes: e.value
+                .where((o) => o.order.status == OrderStatus.collected)
+                .fold(0, (a, o) => a + o.order.totalKes),
+            lastOrderAt: e.value
+                .map((o) => o.order.createdAt)
+                .reduce((a, b) => a.isAfter(b) ? a : b),
+          );
+        }(),
+    ];
+    out.sort((a, b) {
+      final c = b.spentKes.compareTo(a.spentKes);
+      return c != 0 ? c : b.lastOrderAt.compareTo(a.lastOrderAt);
+    });
+    return out;
+  }
 
   @override
   Future<List<PartsOrder>> buyerOrders(List<String> buyerIds) async => [

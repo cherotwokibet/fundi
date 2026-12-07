@@ -13,6 +13,7 @@ import 'admin_screen.dart';
 import 'garage_screen.dart';
 import 'parts_screen.dart';
 import 'shop_screen.dart';
+import 'store_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -46,6 +47,13 @@ class ProviderArea extends ConsumerWidget {
                   ? const AdminScreen()
                   : _WrongPortalScreen(portal, access);
             }
+            // The parts stores: only people at approved garages and
+            // mechanics (and admins). Parts shop staff use their own store.
+            if (portal == Portal.store) {
+              return access.canSeeParts
+                  ? StoreApp(access: access, slug: storeSlugOf(Uri.base))
+                  : _WrongPortalScreen(portal, access);
+            }
             final mine = [
               for (final m in access.memberships)
                 if (portalFor(m) == portal) m,
@@ -73,6 +81,7 @@ String _portalName(Portal p) => switch (p) {
   Portal.admin => 'admin portal',
   Portal.garage => 'portal for mechanics and garages',
   Portal.parts => 'portal for parts shops',
+  Portal.store => 'parts stores for mechanics and garages',
   Portal.owner => 'car owner app',
 };
 
@@ -315,6 +324,7 @@ String _friendly(Object e) => e is AccountException
 String _signInTitle(Portal p) => switch (p) {
   Portal.admin => 'Fundi admin',
   Portal.parts => 'Parts shops',
+  Portal.store => 'Parts stores',
   _ => 'Mechanics and garages',
 };
 
@@ -361,6 +371,24 @@ class _SignInScreen extends ConsumerStatefulWidget {
       ),
       (Icons.inventory_2_outlined, 'Confirm, get it ready, hand it over'),
       (Icons.notifications_none, 'New orders show at once, with a count'),
+    ],
+  ),
+  Portal.store => (
+    badge: 'Stores',
+    headline: 'Parts from checked shops, for your jobs.',
+    points: [
+      (
+        Icons.storefront_outlined,
+        'Every parts shop Fundi has checked, in one place',
+      ),
+      (
+        Icons.directions_car_outlined,
+        'Set the car once: only parts that fit show',
+      ),
+      (
+        Icons.local_shipping_outlined,
+        'Pick up, or have it delivered where the store delivers',
+      ),
     ],
   ),
   _ => (

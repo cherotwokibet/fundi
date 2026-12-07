@@ -4,7 +4,10 @@ enum Portal {
   owner('/', 'Fundi'),
   admin('/admin', 'Fundi admin'),
   garage('/garage', 'Fundi for mechanics and garages'),
-  parts('/parts', 'Fundi parts shops');
+  parts('/parts', 'Fundi parts shops'),
+
+  /// The parts stores, for mechanics and garages: /store and `/store/<name>`.
+  store('/store', 'Fundi parts stores');
 
   const Portal(this.path, this.title);
 
@@ -24,6 +27,7 @@ enum Portal {
       'admin' => Portal.admin,
       'garage' || 'mechanic' || 'mechanics' => Portal.garage,
       'parts' || 'shop' => Portal.parts,
+      'store' || 'stores' => Portal.store,
       _ => Portal.owner,
     };
   }

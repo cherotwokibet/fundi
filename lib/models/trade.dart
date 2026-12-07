@@ -58,8 +58,9 @@ class TradeAccess {
       if (m.kind == OrgKind.shop) m,
   ];
 
-  bool get canSeeParts =>
-      isAdmin || buyers.isNotEmpty || shops.any((s) => s.isLive);
+  /// Only garage and mechanic people (and admins) shop for parts. Parts shop
+  /// staff see their own store only.
+  bool get canSeeParts => isAdmin || buyers.isNotEmpty;
 }
 
 class PartsShop {
@@ -69,12 +70,249 @@ class PartsShop {
     required this.phone,
     required this.area,
     required this.active,
+    this.slug,
   });
   final String id;
   final String name;
   final String phone;
   final String area;
   final bool active;
+
+  /// The store's own address: `<site>/store/<slug>`.
+  final String? slug;
+}
+
+/// The aisles of a store.
+enum PartCategory {
+  engine('engine', 'Engine'),
+  brakes('brakes', 'Brakes'),
+  suspension('suspension', 'Suspension & steering'),
+  electrical('electrical', 'Electrical & battery'),
+  filters('filters', 'Filters & oils'),
+  cooling('cooling', 'Cooling'),
+  transmission('transmission', 'Clutch & gearbox'),
+  body('body', 'Body & lights'),
+  tyres('tyres', 'Tyres & wheels'),
+  other('other', 'Other');
+
+  const PartCategory(this.code, this.label);
+  final String code;
+  final String label;
+
+  static PartCategory fromCode(String? c) =>
+      values.firstWhere((v) => v.code == c, orElse: () => other);
+}
+
+/// A store as garages and mechanics see it, and as its owner sets it up.
+class Store {
+  const Store({
+    required this.id,
+    required this.name,
+    required this.slug,
+    required this.area,
+    required this.phone,
+    this.about,
+    this.hours,
+    this.pickupNote,
+    this.delivers = false,
+    this.deliveryFeeKes = 0,
+    this.deliveryNote,
+    this.partsCount = 0,
+    this.distanceKm,
+    this.isMine = false,
+    this.active = true,
+  });
+  final String id;
+  final String name;
+  final String slug;
+  final String area;
+  final String phone;
+  final String? about;
+  final String? hours;
+
+  /// Where to collect: "Opposite Total, Kenyatta Ave".
+  final String? pickupNote;
+  final bool delivers;
+  final int deliveryFeeKes;
+  final String? deliveryNote;
+
+  /// Parts in stock.
+  final int partsCount;
+  final double? distanceKm;
+
+  /// The signed-in person works here (a preview of their own storefront).
+  final bool isMine;
+  final bool active;
+
+  /// "/store/nakuru-spares"
+  String get path => '/store/$slug';
+
+  String get deliveryText => !delivers
+      ? 'Pickup only'
+      : deliveryFeeKes == 0
+      ? 'Free delivery'
+      : 'Delivery ${kes(deliveryFeeKes)}';
+
+  factory Store.fromRow(Map<String, dynamic> r) => Store(
+    id: r['id'] as String,
+    name: r['name'] as String,
+    slug: r['slug'] as String,
+    area: r['area'] as String? ?? '',
+    phone: r['business_phone'] as String? ?? '',
+    about: r['about'] as String?,
+    hours: r['hours'] as String?,
+    pickupNote: r['pickup_note'] as String?,
+    delivers: r['delivers'] as bool? ?? false,
+    deliveryFeeKes: (r['delivery_fee_kes'] as num?)?.toInt() ?? 0,
+    deliveryNote: r['delivery_note'] as String?,
+    partsCount: (r['parts_count'] as num?)?.toInt() ?? 0,
+    distanceKm: (r['distance_km'] as num?)?.toDouble(),
+    isMine: r['is_mine'] as bool? ?? false,
+    active: (r['status'] as String? ?? 'active') == 'active',
+  );
+}
+
+/// What the store's owner can change about the storefront.
+class StoreSettings {
+  const StoreSettings({
+    this.about,
+    this.hours,
+    this.pickupNote,
+    this.delivers = false,
+    this.deliveryFeeKes = 0,
+    this.deliveryNote,
+  });
+  final String? about;
+  final String? hours;
+  final String? pickupNote;
+  final bool delivers;
+  final int deliveryFeeKes;
+  final String? deliveryNote;
+
+  factory StoreSettings.of(Store s) => StoreSettings(
+    about: s.about,
+    hours: s.hours,
+    pickupNote: s.pickupNote,
+    delivers: s.delivers,
+    deliveryFeeKes: s.deliveryFeeKes,
+    deliveryNote: s.deliveryNote,
+  );
+}
+
+enum StoreSort {
+  popular('popular', 'Popular'),
+  priceLow('price_low', 'Price: low to high'),
+  priceHigh('price_high', 'Price: high to low'),
+  newest('newest', 'Newest');
+
+  const StoreSort(this.code, this.label);
+  final String code;
+  final String label;
+}
+
+/// The car a mechanic is shopping for: only parts that fit it show.
+class MyCar {
+  const MyCar(this.make, {this.model, this.year});
+  final String make;
+  final String? model;
+  final int? year;
+
+  String get label => [make, ?model, if (year != null) '$year'].join(' ');
+}
+
+/// What a buyer is looking at in one store. One page at a time.
+class StoreQuery {
+  const StoreQuery({
+    this.search = '',
+    this.category,
+    this.car,
+    this.sort = StoreSort.popular,
+    this.page = 0,
+    this.pageSize = 40,
+  });
+  final String search;
+  final PartCategory? category;
+  final MyCar? car;
+  final StoreSort sort;
+  final int page;
+  final int pageSize;
+}
+
+class StorePartsPage {
+  const StorePartsPage(this.rows, this.total);
+  final List<PartListing> rows;
+  final int total;
+}
+
+/// The numbers on a store admin's home.
+class StoreSummary {
+  const StoreSummary({
+    this.newOrders = 0,
+    this.toPrepare = 0,
+    this.waitingPickup = 0,
+    this.sales7dKes = 0,
+    this.sales30dKes = 0,
+    this.orders30d = 0,
+    this.customers30d = 0,
+    this.lowStock = 0,
+    this.partsLive = 0,
+  });
+  final int newOrders;
+  final int toPrepare;
+  final int waitingPickup;
+  final int sales7dKes;
+  final int sales30dKes;
+  final int orders30d;
+  final int customers30d;
+  final int lowStock;
+  final int partsLive;
+
+  factory StoreSummary.fromRow(Map<String, dynamic> r) {
+    int n(String k) => (r[k] as num?)?.toInt() ?? 0;
+    return StoreSummary(
+      newOrders: n('new_orders'),
+      toPrepare: n('to_prepare'),
+      waitingPickup: n('waiting_pickup'),
+      sales7dKes: n('sales_7d_kes'),
+      sales30dKes: n('sales_30d_kes'),
+      orders30d: n('orders_30d'),
+      customers30d: n('customers_30d'),
+      lowStock: n('low_stock'),
+      partsLive: n('parts_live'),
+    );
+  }
+}
+
+/// A garage or mechanic who buys from a store.
+class StoreCustomer {
+  const StoreCustomer({
+    required this.id,
+    required this.name,
+    required this.phone,
+    required this.area,
+    required this.orders,
+    required this.spentKes,
+    required this.lastOrderAt,
+  });
+  final String id;
+  final String name;
+  final String phone;
+  final String area;
+  final int orders;
+
+  /// Paid for and collected.
+  final int spentKes;
+  final DateTime lastOrderAt;
+
+  factory StoreCustomer.fromRow(Map<String, dynamic> r) => StoreCustomer(
+    id: r['provider_id'] as String,
+    name: r['name'] as String,
+    phone: r['phone'] as String? ?? '',
+    area: r['area'] as String? ?? '',
+    orders: (r['orders'] as num).toInt(),
+    spentKes: (r['spent_kes'] as num).toInt(),
+    lastOrderAt: DateTime.parse(r['last_order_at'] as String).toLocal(),
+  );
 }
 
 /// A person on a business's list, as the admin sees them.
@@ -131,10 +369,16 @@ class PartListing {
     this.shopPhone = '',
     this.shopArea = '',
     this.distanceKm,
+    this.category = PartCategory.other,
+    this.soldRecently = 0,
   });
   final String id;
   final String shopId;
   final String title;
+  final PartCategory category;
+
+  /// Sold in the last 30 days (store pages only).
+  final int soldRecently;
   final String? partNumber;
 
   /// Empty means it fits all makes.
@@ -187,6 +431,50 @@ class PartListing {
     shopPhone: r['shop_phone'] as String? ?? '',
     shopArea: r['shop_area'] as String? ?? '',
     distanceKm: (r['distance_km'] as num?)?.toDouble(),
+    category: PartCategory.fromCode(r['category'] as String?),
+    soldRecently: (r['sold_30d'] as num?)?.toInt() ?? 0,
+  );
+
+  /// Does it fit [car]? A part with no makes fits every car.
+  bool fits(MyCar car) {
+    if (makes.isNotEmpty &&
+        !makes.any((m) => m.toLowerCase() == car.make.toLowerCase())) {
+      return false;
+    }
+    final y = car.year;
+    if (y != null) {
+      if (yearFrom != null && y < yearFrom!) return false;
+      if (yearTo != null && y > yearTo!) return false;
+    }
+    return true;
+  }
+
+  PartListing copyWith({
+    int? stockQty,
+    String? shopName,
+    String? shopPhone,
+    String? shopArea,
+    int? soldRecently,
+  }) => PartListing(
+    id: id,
+    shopId: shopId,
+    title: title,
+    partNumber: partNumber,
+    makes: makes,
+    models: models,
+    yearFrom: yearFrom,
+    yearTo: yearTo,
+    condition: condition,
+    priceKes: priceKes,
+    stockQty: stockQty ?? this.stockQty,
+    photoPath: photoPath,
+    active: active,
+    shopName: shopName ?? this.shopName,
+    shopPhone: shopPhone ?? this.shopPhone,
+    shopArea: shopArea ?? this.shopArea,
+    distanceKm: distanceKm,
+    category: category,
+    soldRecently: soldRecently ?? this.soldRecently,
   );
 }
 
@@ -205,7 +493,10 @@ class PartDraft {
     this.yearTo,
     this.condition = PartCondition.brandNew,
     this.active = true,
+    this.category = PartCategory.other,
   });
+
+  final PartCategory category;
 
   /// Null for a new part.
   final String? id;
@@ -234,9 +525,11 @@ class PartDraft {
     priceKes: l.priceKes,
     stockQty: l.stockQty,
     active: l.active,
+    category: l.category,
   );
 
   Map<String, dynamic> toRow() => {
+    'category': category.code,
     'shop_id': shopId,
     'title': title,
     'part_number': partNumber,
@@ -250,6 +543,8 @@ class PartDraft {
     'active': active,
   };
 }
+
+enum Fulfilment { pickup, delivery }
 
 enum OrderStatus {
   placed('Waiting for the shop'),
@@ -283,7 +578,11 @@ class OrderItem {
     required this.title,
     required this.unitPriceKes,
     required this.qty,
+    this.partId,
   });
+
+  /// The part it was, so it can be ordered again.
+  final String? partId;
   final String title;
   final int unitPriceKes;
   final int qty;
@@ -302,7 +601,28 @@ class PartsOrder {
     required this.createdAt,
     required this.items,
     this.note,
+    this.fulfilment = Fulfilment.pickup,
+    this.deliveryPlace,
+    this.deliveryFeeKes = 0,
   });
+  final Fulfilment fulfilment;
+  final String? deliveryPlace;
+  final int deliveryFeeKes;
+
+  bool get delivered => fulfilment == Fulfilment.delivery;
+
+  /// A short order number to read out: the first 6 characters of its id.
+  String get ref {
+    final d = id.replaceAll('-', '').toUpperCase();
+    return d.length <= 6 ? d : d.substring(0, 6);
+  }
+
+  /// Where the order stands, in words that fit pickup or delivery.
+  String get statusText => switch (status) {
+    OrderStatus.ready when delivered => 'On the way',
+    OrderStatus.collected when delivered => 'Delivered',
+    _ => status.label,
+  };
   final String id;
   final String shopId;
   final String shopName;
@@ -327,6 +647,9 @@ class PartsOrder {
     createdAt: createdAt,
     items: items,
     note: note,
+    fulfilment: fulfilment,
+    deliveryPlace: deliveryPlace,
+    deliveryFeeKes: deliveryFeeKes,
   );
 }
 

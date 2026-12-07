@@ -34,12 +34,32 @@ class SampleListingRecord {
 }
 
 class SampleShopRecord {
-  SampleShopRecord(this.id, this.name, this.phone, this.area);
+  SampleShopRecord(this.id, this.name, this.phone, this.area, this.slug);
   final String id;
   final String name;
   final String phone;
   final String area;
+
+  /// The store's own address: `/store/<slug>`.
+  final String slug;
   bool active = true;
+  String? about;
+  String? hours;
+  String? pickupNote;
+  bool delivers = false;
+  int deliveryFeeKes = 0;
+  String? deliveryNote;
+}
+
+/// "Sample: Kirinyaga Road Spares" → "sample-kirinyaga-road-spares", as the
+/// database makes store addresses.
+String slugify(String name) {
+  final s = name
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+      .replaceAll(RegExp(r'^-+|-+$'), '');
+  final cut = s.length > 40 ? s.substring(0, 40) : s;
+  return cut.length < 3 ? '$cut-store' : cut;
 }
 
 class SampleMemberRecord {
@@ -139,6 +159,13 @@ class SampleDirectory {
       area: 'Kirinyaga Road, CBD',
       ownerPhone: shopPhone,
     );
+    d.shops.last
+      ..about = 'Sample store: genuine and ex-Japan parts for Japanese cars.'
+      ..hours = 'Mon–Sat 8:00–18:00'
+      ..pickupNote = 'Kirinyaga Road, next to the petrol station'
+      ..delivers = true
+      ..deliveryFeeKes = 300
+      ..deliveryNote = 'Within Nairobi, same day before 3pm';
     d.parts.addAll([
       PartListing(
         id: 'part1',
@@ -151,6 +178,7 @@ class SampleDirectory {
         yearTo: 2022,
         priceKes: 3400,
         stockQty: 6,
+        category: PartCategory.brakes,
       ),
       PartListing(
         id: 'part2',
@@ -163,6 +191,7 @@ class SampleDirectory {
         condition: PartCondition.used,
         priceKes: 9500,
         stockQty: 2,
+        category: PartCategory.electrical,
       ),
       PartListing(
         id: 'part3',
@@ -170,6 +199,7 @@ class SampleDirectory {
         title: 'Engine oil 5W-30, 4 litres',
         priceKes: 4200,
         stockQty: 20,
+        category: PartCategory.filters,
       ),
     ]);
     return d;
@@ -243,7 +273,11 @@ class SampleDirectory {
     String? ownerName,
   }) {
     final id = _id('s');
-    shops.add(SampleShopRecord(id, name, phone, area));
+    var slug = slugify(name);
+    for (var n = 2; shops.any((x) => x.slug == slug); n++) {
+      slug = '${slugify(name)}-$n';
+    }
+    shops.add(SampleShopRecord(id, name, phone, area, slug));
     _member(OrgKind.shop, id, ownerPhone, MemberRole.owner, name: ownerName);
     return id;
   }

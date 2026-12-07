@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/account_repository.dart';
 import '../models/trade.dart';
 import '../state/app_state.dart';
+import 'store_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -165,6 +166,16 @@ class _MarketState extends ConsumerState<PartsMarketScreen> {
         backgroundColor: consolePage,
         title: const Text('Spare parts'),
         actions: [
+          TextButton.icon(
+            key: const Key('parts-stores'),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => StoreApp(access: widget.access),
+              ),
+            ),
+            icon: const Icon(Icons.storefront_outlined),
+            label: const Text('Stores'),
+          ),
           if (buyer != null)
             TextButton.icon(
               key: const Key('parts-my-orders'),
@@ -944,7 +955,7 @@ class OrderCard extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(99),
                 ),
                 child: Text(
-                  o.status.label,
+                  o.statusText,
                   style: const TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 12,
@@ -989,6 +1000,22 @@ class OrderCard extends ConsumerWidget {
               ],
             ),
           ),
+          if (o.delivered) ...[
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                const Icon(Icons.local_shipping_outlined, size: 16, color: forest),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Deliver to ${o.deliveryPlace ?? ''}'
+                    '${o.deliveryFeeKes > 0 ? ' · fee ${kes(o.deliveryFeeKes)}' : ''}',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+          ],
           if (o.note != null) ...[
             const SizedBox(height: 6),
             Text(

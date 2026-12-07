@@ -1120,6 +1120,110 @@ void main() {
       expect(find.textContaining('Engine oil'), findsNothing);
     });
 
+    testWidgets('a mechanic shops a store: sets the car, adds a part, has it '
+        'delivered and can order it again', (tester) async {
+      await pumpApp(tester, portal: Portal.store);
+      await signIn(tester, '0711 000 001');
+      // The list of stores, then one store.
+      const card = Key('store-card-sample-kirinyaga-road-spares');
+      expect(find.byKey(card), findsOneWidget);
+      expect(find.textContaining('Delivery KES 300'), findsOneWidget);
+      await tester.tap(find.byKey(card));
+      await tester.pumpAndSettle();
+      expect(find.text('Sample: Kirinyaga Road Spares'), findsWidgets);
+      expect(find.byKey(const Key('store-cat-brakes')), findsOneWidget);
+      expect(find.textContaining('3 parts'), findsOneWidget);
+
+      // A Nissan: only the oil (fits all makes) shows.
+      await tester.tap(find.byKey(const Key('store-car')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('car-make-Nissan')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('car-save')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('1 part'), findsOneWidget);
+      expect(find.text('Front brake pads'), findsNothing);
+      // A 2016 Toyota: the pads fit, and say so.
+      await tester.tap(find.byKey(const Key('store-car')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('car-make-Toyota')));
+      await tester.enterText(find.byKey(const Key('car-year')), '2016');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('car-save')));
+      await tester.pumpAndSettle();
+      expect(find.text('Front brake pads'), findsOneWidget);
+      expect(find.text('Fits your Toyota'), findsWidgets);
+
+      // Add the pads twice, then review.
+      await tester.ensureVisible(find.byKey(const Key('add-part1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('add-part1')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('plus-part1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('plus-part1')));
+      await tester.pumpAndSettle();
+      expect(find.text('2 parts · KES 6,800'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('cart-review')));
+      await tester.pumpAndSettle();
+
+      // Delivery needs a place; the fee is added.
+      await tester.tap(find.byKey(const Key('fulfil-delivery')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('place-order')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('place-order')));
+      await tester.pumpAndSettle();
+      expect(find.text('Say where to deliver'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('delivery-place')),
+        'Sample Garage, Thika Road near Roysambu',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Send order · KES 7,100'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('place-order')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('place-order')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('order-done')), findsOneWidget);
+      expect(find.text('On the way'), findsOneWidget);
+      final order = account.directory.orders.first.order;
+      expect(order.fulfilment, Fulfilment.delivery);
+      expect(order.totalKes, 7100);
+
+      // Back in the store: the pads are there to order again.
+      await tester.tap(find.byKey(const Key('done-back')));
+      await tester.pumpAndSettle();
+      expect(find.text('Order again'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('again-part1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('cart-bar')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('parts shop staff cannot shop other stores', (tester) async {
+      await pumpApp(tester, portal: Portal.store);
+      await signIn(tester, '0711 000 002');
+      expect(
+        find.byKey(const Key('store-card-sample-kirinyaga-road-spares')),
+        findsNothing,
+      );
+      expect(
+        find.textContaining('This number is not for the parts stores'),
+        findsOneWidget,
+      );
+      // Nor search them from code.
+      final parts = SamplePartsRepository(
+        account.directory,
+        () => SampleDirectory.shopPhone,
+      );
+      expect(() => parts.search(), throwsA(isA<AccountException>()));
+      expect(() => parts.stores(), throwsA(isA<AccountException>()));
+      // Their own store they can preview.
+      final mine = await parts.storeBySlug('sample-kirinyaga-road-spares');
+      expect(mine!.isMine, isTrue);
+    });
+
     testWidgets('a parts shop on a laptop sees orders in columns and what '
         'is running low', (tester) async {
       await pumpApp(tester, portal: Portal.parts);

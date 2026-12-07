@@ -718,7 +718,7 @@ class _DoneList extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    '${o.buyerName}\n${o.status.label}',
+                    '${o.buyerName}\n${o.statusText}',
                     style: const TextStyle(fontSize: 13),
                   ),
                 ),
