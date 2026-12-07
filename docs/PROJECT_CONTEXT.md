@@ -64,7 +64,8 @@ a seller portal that runs the whole store.
   owner edits about, hours, pickup, delivery on/off, fee up to KES 5,000, delivery note;
   workers can see but not change).
 - **Fundi admin:** Parts shops shows each store's address and a Storefront button.
-Database: `20261128000000_stores.sql`, own SQL test `stores_test.sql`. 84 Flutter tests,
+Database: `20261128000000_stores.sql`, own SQL test `stores_test.sql`; applied live 7 Dec 2026
+and checked there (no shops yet, so nothing existing changed). 84 Flutter tests,
 16 SQL test files. Not done yet: photos per part beyond one, saved cars per garage,
 paying in the app (needs the IntaSend keys), delivery tracking beyond the status.
 
