@@ -21,6 +21,8 @@ import 'package:fundi/models/quote.dart';
 import 'package:fundi/models/service_provider.dart';
 import 'package:fundi/models/trade.dart';
 import 'package:fundi/state/app_state.dart';
+import 'package:fundi/ui/admin_overview.dart';
+import 'package:fundi/ui/admin_screen.dart';
 import 'package:fundi/ui/home_screen.dart';
 import 'package:fundi/ui/request_status_screen.dart';
 import 'package:fundi/ui/shop_screen.dart';
@@ -1156,6 +1158,9 @@ void main() {
     ) async {
       await pumpApp(tester, portal: Portal.admin);
       await signIn(tester, '0700 000 000');
+      // On a phone, parts shops are under More.
+      await tester.tap(find.byKey(const Key('admin-more')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('admin-tab-shops')));
       await tester.pumpAndSettle();
       final shop = account.directory.shops.single;
@@ -1669,21 +1674,21 @@ void main() {
     await tester.tap(find.byKey(const Key('dir-tab-approved')));
     await tester.pumpAndSettle();
     expect(find.text('Live · 1,051'), findsOneWidget);
-    expect(find.text('1–50 of 1,051'), findsOneWidget);
+    expect(find.textContaining('1–50 of 1,051 · Page 1 of 22'), findsOneWidget);
     await tester.tap(find.byKey(const Key('dir-next')));
     await tester.pumpAndSettle();
-    expect(find.text('51–100 of 1,051'), findsOneWidget);
+    expect(find.textContaining('51–100 of 1,051'), findsOneWidget);
     // Filter to garages: back to page one, the count follows.
     await tester.tap(find.byKey(const Key('dir-type')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Garages').last);
     await tester.pumpAndSettle();
-    expect(find.text('1–50 of 525'), findsOneWidget);
+    expect(find.textContaining('1–50 of 525'), findsOneWidget);
     // Search waits for typing to stop, then asks the server.
     await tester.enterText(find.byKey(const Key('dir-search')), 'Bulk 1001');
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
-    expect(find.text('1–1 of 1'), findsOneWidget);
+    expect(find.textContaining('1–1 of 1'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -1700,9 +1705,20 @@ void main() {
     await tester.tap(find.byKey(const Key('detail-tab-team')));
     await tester.pumpAndSettle();
     expect(find.text('Sample: Akinyi (helper)'), findsOneWidget);
-    await tester.drag(
-      find.text('Mobile mechanics who work with this garage'),
-      const Offset(0, -300),
+    final baraka0 = find.byWidgetPredicate(
+      (w) =>
+          w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('team-mechanic-'),
+    );
+    await tester.scrollUntilVisible(
+      baraka0,
+      150,
+      scrollable: find
+          .ancestor(
+            of: find.text('People who can sign in'),
+            matching: find.byType(Scrollable),
+          )
+          .first,
     );
     await tester.pumpAndSettle();
     final baraka = find.byWidgetPredicate(
@@ -1798,6 +1814,130 @@ void main() {
     );
     // It opens beside the list, waiting for checks.
     expect(find.byKey(ValueKey('listing-detail-${added.id}')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('admin sections have their own addresses', () {
+    expect(adminPathOf(AdminSection.overview), '/admin');
+    expect(adminPathOf(AdminSection.requests), '/admin/requests');
+    expect(
+      adminPathOf(AdminSection.listings, status: ListingStatus.pending),
+      '/admin/mechanics?status=pending',
+    );
+    expect(
+      adminRouteOf(Uri.parse('https://x.app/admin/activity')).$1,
+      AdminSection.activity,
+    );
+    final (s, st) = adminRouteOf(
+      Uri.parse('https://x.app/admin/mechanics?status=suspended'),
+    );
+    expect(s, AdminSection.listings);
+    expect(st, ListingStatus.suspended);
+    // Anything unknown opens the overview.
+    expect(
+      adminRouteOf(Uri.parse('https://x.app/admin/nope')).$1,
+      AdminSection.overview,
+    );
+    expect(
+      adminRouteOf(Uri.parse('https://x.app/garage')).$1,
+      AdminSection.overview,
+    );
+  });
+
+  testWidgets('admin on a laptop: overview tiles open the list behind them, '
+      'pausing asks why, and Activity shows it', (tester) async {
+    await pumpLaptopAdmin(tester);
+    expect(find.byKey(const Key('requests-chart')), findsOneWidget);
+    expect(find.byKey(const Key('recent-activity')), findsOneWidget);
+    // The Live tile opens Mechanics & garages on the Live tab.
+    await tester.tap(find.byKey(const Key('kpi-live')));
+    await tester.pumpAndSettle();
+    final live = tester.widget<ChoiceChip>(
+      find.byKey(const Key('dir-tab-approved')),
+    );
+    expect(live.selected, isTrue);
+    // Pause the live sample mechanic: a reason is needed.
+    final row = find.byWidgetPredicate(
+      (w) =>
+          w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('listing-item-'),
+    );
+    await tester.tap(row.first);
+    await tester.pumpAndSettle();
+    final pause = find.byWidgetPredicate(
+      (w) =>
+          w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('pause-'),
+    );
+    await tester.scrollUntilVisible(
+      pause,
+      150,
+      scrollable: find
+          .ancestor(
+            of: find.text('Documents'),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(pause);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reason-confirm')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Write a few words'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('reason')),
+      'Two owners said he never came',
+    );
+    await tester.tap(find.byKey(const Key('reason-confirm')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('reason')), findsNothing);
+    // The listing's own History tab has it.
+    await tester.tap(find.byKey(const Key('detail-tab-history')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Paused Sample: Baraka'), findsOneWidget);
+    expect(find.text('"Two owners said he never came"'), findsOneWidget);
+    // And so does Activity, from the sidebar.
+    await tester.tap(find.byKey(const Key('admin-tab-activity')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Paused Sample: Baraka'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('activity-kind-complaint')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Paused Sample: Baraka'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('admin on a phone: four tabs and More with Activity', (
+    tester,
+  ) async {
+    final account = SampleAccountRepository();
+    await account.verifyCode(
+      SampleAccountRepository.adminPhone,
+      SampleAccountRepository.sampleCode,
+    );
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          accountProvider.overrideWithValue(account),
+          gpsLookupProvider.overrideWithValue(() async => null),
+        ],
+        child: const FundiApp(portal: Portal.admin),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationDestination), findsNWidgets(5));
+    await tester.tap(find.byKey(const Key('admin-more')));
+    await tester.pumpAndSettle();
+    // Who is signed in, with Sign out.
+    expect(find.text('+254700000000'), findsOneWidget);
+    expect(find.byKey(const Key('admin-sign-out')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('admin-tab-activity')));
+    await tester.pumpAndSettle();
+    expect(find.text('Activity'), findsWidgets);
+    expect(find.text('Nothing yet'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

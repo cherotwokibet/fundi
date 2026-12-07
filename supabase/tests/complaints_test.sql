@@ -219,5 +219,14 @@ select pg_temp.refused($$ select public.raise_complaint('e7300000-0000-0000-0000
                           'Complaining far too late about this') $$, 'complained after 14 days');
 reset role;
 
+reset role;
+-- The audit log (migration 20261127000000) has the decision and the refund.
+select pg_temp.check((select count(*) >= 1 from public.admin_audit
+                       where action = 'complaint.decided' and target_name = 'W1' and to_value like 'upheld%'),
+  'complaint decision not in the audit log');
+select pg_temp.check((select count(*) >= 1 from public.admin_audit
+                       where action = 'refund.paid' and target_name = 'W1' and to_value like 'paid · %'),
+  'refund not in the audit log');
+
 \o
 \echo 'complaints and refunds: all checks passed'

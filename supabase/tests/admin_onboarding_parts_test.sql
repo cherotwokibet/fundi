@@ -326,5 +326,10 @@ select pg_temp.check((select owner_user_id = '00000000-0000-0000-0000-00000000a0
                        where id = (select id from ids where name = 'mech')), 'owner not restored');
 reset role;
 
+reset role;
+-- The audit log (migration 20261127000000) has the shops added.
+select pg_temp.check((select count(*) >= 2 from public.admin_audit where action = 'shop.added'),
+  'shops added not in the audit log');
+
 \o
 \echo 'admin onboarding and parts: all checks passed'

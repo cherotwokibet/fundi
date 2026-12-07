@@ -3,16 +3,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/account_repository.dart';
 import '../data/admin_repository.dart';
+import '../models/activity.dart';
 import '../models/admin_request.dart';
 import '../models/complaint.dart';
 import '../models/directory.dart';
 import '../models/trade.dart';
 import '../state/app_state.dart';
+import 'admin_activity.dart';
 import 'admin_requests.dart';
+import 'admin_screen.dart';
 import 'theme.dart';
 
 /// Where the admin console can go. The overview links into the others.
-enum AdminSection { overview, listings, shops, requests, complaints }
+enum AdminSection { overview, listings, shops, requests, complaints, activity }
+
+/// Opens a section, with Mechanics & garages on one status tab.
+typedef AdminGo = void Function(AdminSection to, {ListingStatus? status});
 
 /// Verified providers needed before Phase 2 opens (see PROJECT_CONTEXT.md).
 const phase2Gate = 90;
@@ -27,6 +33,8 @@ class AdminSnapshot {
     required this.shops,
     required this.complaints,
     required this.requests,
+    this.byDay = const [],
+    this.recent = const [],
   });
 
   /// How many mechanics and garages are in each state. Counts only: the
@@ -40,6 +48,14 @@ class AdminSnapshot {
   final List<PartsShop> shops;
   final List<Complaint> complaints;
   final List<AdminRequest> requests;
+
+  /// Requests sent and taken each day, the last 14 days, today last.
+  final List<DayCount> byDay;
+
+  /// The newest lines of the activity log.
+  final List<ActivityEntry> recent;
+
+  DayCount? get today => byDay.isEmpty ? null : byDay.last;
 
   /// Nobody has them, or nobody is answering.
   List<AdminRequest> get stuckRequests =>
@@ -103,6 +119,9 @@ class AdminSnapshot {
       admin.complaints(),
       // Live requests are extra: the overview still loads without them.
       admin.requests().catchError((_) => <AdminRequest>[]),
+      // So are the chart and the activity: they need the audit migration.
+      admin.requestsByDay().catchError((_) => <DayCount>[]),
+      admin.activity(pageSize: 6).catchError((_) => const ActivityPage([], 0)),
     ]);
     final page = results[0] as DirectoryPage;
     return AdminSnapshot(
@@ -113,6 +132,8 @@ class AdminSnapshot {
       shops: results[1] as List<PartsShop>,
       complaints: results[2] as List<Complaint>,
       requests: results[3] as List<AdminRequest>,
+      byDay: results[4] as List<DayCount>,
+      recent: (results[5] as ActivityPage).rows,
     );
   }
 }
@@ -123,8 +144,12 @@ class AdminOverview extends ConsumerStatefulWidget {
     super.key,
     required this.onGo,
     required this.onOpenRequest,
+    this.onOpenListing,
   });
-  final ValueChanged<AdminSection> onGo;
+  final AdminGo onGo;
+
+  /// Opens one listing (from Recent activity).
+  final ValueChanged<String>? onOpenListing;
 
   /// Opens Live requests on one request, or the whole list (null).
   final ValueChanged<String?> onOpenRequest;
@@ -172,24 +197,49 @@ class _AdminOverviewState extends ConsumerState<AdminOverview> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
             children: [
-              _Kpis(s),
-              const SizedBox(height: 20),
+              _Kpis(s, onGo: widget.onGo),
+              const SizedBox(height: 16),
               LayoutBuilder(
                 builder: (context, c) {
                   final needs = _NeedsYou(s, onGo: widget.onGo);
-                  // The table needs room; phones get the stuck ones as tasks.
-                  if (c.maxWidth < 1000) return needs;
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  final chart = _RequestsChart(
+                    s.byDay,
+                    onOpen: () => widget.onGo(AdminSection.requests),
+                  );
+                  final recent = _RecentActivity(
+                    s.recent,
+                    onAll: () => widget.onGo(AdminSection.activity),
+                    onOpenListing: widget.onOpenListing,
+                  );
+                  const gap = SizedBox(height: 16, width: 16);
+                  // Phones: what needs doing first, then how things are going.
+                  if (c.maxWidth < 1000) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [needs, gap, chart, gap, recent],
+                    );
+                  }
+                  Widget pair(Widget a, Widget b) => IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(flex: 3, child: a),
+                        gap,
+                        Expanded(flex: 2, child: b),
+                      ],
+                    ),
+                  );
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(flex: 2, child: needs),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        flex: 3,
-                        child: LiveRequestsCard(
+                      pair(chart, needs),
+                      gap,
+                      pair(
+                        LiveRequestsCard(
                           s.requests,
                           onOpen: widget.onOpenRequest,
                         ),
+                        recent,
                       ),
                     ],
                   );
@@ -204,32 +254,44 @@ class _AdminOverviewState extends ConsumerState<AdminOverview> {
 }
 
 class _Kpis extends StatelessWidget {
-  const _Kpis(this.s);
+  const _Kpis(this.s, {required this.onGo});
   final AdminSnapshot s;
+  final AdminGo onGo;
 
   @override
   Widget build(BuildContext context) {
     final live = s.liveCount;
+    final today = s.today;
     final tiles = [
       _Kpi(
         key: const Key('kpi-live'),
         label: 'Verified and live',
-        value: '$live',
+        value: thousands(live),
         suffix: ' / $phase2Gate',
         progress: (live / phase2Gate).clamp(0, 1).toDouble(),
         note: 'Needed before Phase 2',
+        onTap: () =>
+            onGo(AdminSection.listings, status: ListingStatus.approved),
       ),
       _Kpi(
         key: const Key('kpi-waiting'),
         label: 'Waiting for checks',
-        value: '${s.waitingCount}',
+        value: thousands(s.waitingCount),
+        alert: s.waitingCount > 0,
         note: s.pausedCount == 0 ? 'None paused' : '${s.pausedCount} paused',
+        onTap: () => onGo(AdminSection.listings, status: ListingStatus.pending),
       ),
       _Kpi(
-        key: const Key('kpi-shops'),
-        label: 'Parts shops open',
-        value: '${s.liveShops}',
-        note: '${s.shops.length} added in total',
+        key: const Key('kpi-requests'),
+        label: 'Requests today',
+        value: today == null ? '–' : '${today.sent}',
+        alert: s.stuckRequests.isNotEmpty,
+        note: today == null
+            ? '${s.requests.where((r) => r.stage.open).length} open now'
+            : s.stuckRequests.isEmpty
+            ? '${today.taken} taken'
+            : '${today.taken} taken · ${s.stuckRequests.length} need a look',
+        onTap: () => onGo(AdminSection.requests),
       ),
       _Kpi(
         key: const Key('kpi-complaints'),
@@ -239,6 +301,7 @@ class _Kpis extends StatelessWidget {
         note: s.refundsDue.isEmpty
             ? 'No refunds due'
             : '${s.refundsDue.length} refund due · ${kes(s.refundsDueKes)}',
+        onTap: () => onGo(AdminSection.complaints),
       ),
     ];
     return LayoutBuilder(
@@ -256,12 +319,15 @@ class _Kpis extends StatelessWidget {
   }
 }
 
+/// One headline number: what it is, the number, what it means. A tap opens
+/// the list behind it, already filtered.
 class _Kpi extends StatelessWidget {
   const _Kpi({
     super.key,
     required this.label,
     required this.value,
     required this.note,
+    required this.onTap,
     this.suffix,
     this.progress,
     this.alert = false,
@@ -271,64 +337,348 @@ class _Kpi extends StatelessWidget {
   final String? suffix;
   final String note;
   final double? progress;
+  final VoidCallback onTap;
+
+  /// Something is waiting on the admin: the number takes the alert colour.
   final bool alert;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      // Same height in a row, with or without the progress bar.
-      constraints: const BoxConstraints(minHeight: 134),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: hairline),
+        side: const BorderSide(color: hairline),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: const TextStyle(fontSize: 13, color: muted)),
-          const SizedBox(height: 6),
-          Text.rich(
-            TextSpan(
-              text: value,
-              style: TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.w700,
-                color: alert ? alertInk : ink,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-              children: [
-                if (suffix != null)
-                  TextSpan(
-                    text: suffix,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      color: muted,
-                      fontWeight: FontWeight.w600,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          // Same height in a row, with or without the progress bar.
+          constraints: const BoxConstraints(minHeight: 134),
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: const TextStyle(fontSize: 13, color: muted),
                     ),
                   ),
-              ],
-            ),
-          ),
-          if (progress != null) ...[
-            const SizedBox(height: 8),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(99),
-              child: LinearProgressIndicator(
-                value: progress,
-                minHeight: 8,
-                color: forest,
-                backgroundColor: tint,
+                  const Icon(Icons.arrow_forward, size: 16, color: muted),
+                ],
               ),
-            ),
-          ],
-          const SizedBox(height: 6),
-          Text(note, style: const TextStyle(fontSize: 12, color: muted)),
-        ],
+              const SizedBox(height: 6),
+              Text.rich(
+                TextSpan(
+                  text: value,
+                  style: TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w700,
+                    color: alert ? alertInk : ink,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                  children: [
+                    if (suffix != null)
+                      TextSpan(
+                        text: suffix,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          color: muted,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (progress != null) ...[
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 8,
+                    color: forest,
+                    backgroundColor: tint,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 6),
+              Text(note, style: const TextStyle(fontSize: 12, color: muted)),
+            ],
+          ),
+        ),
       ),
     );
   }
+}
+
+/// A white card with a heading and an optional link on the right.
+class _Panel extends StatelessWidget {
+  const _Panel({
+    required this.title,
+    required this.child,
+    this.subtitle,
+    this.action,
+    this.panelKey,
+  });
+  final String title;
+  final String? subtitle;
+  final Widget? action;
+  final Widget child;
+  final Key? panelKey;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: panelKey,
+    padding: const EdgeInsets.fromLTRB(16, 12, 8, 16),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: hairline),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (subtitle != null)
+                    Text(
+                      subtitle!,
+                      style: const TextStyle(fontSize: 12.5, color: muted),
+                    ),
+                ],
+              ),
+            ),
+            ?action,
+          ],
+        ),
+        const SizedBox(height: 10),
+        Padding(padding: const EdgeInsets.only(right: 8), child: child),
+      ],
+    ),
+  );
+}
+
+/// Requests per day: sent (light) with taken (forest) inside each bar.
+/// Hover or long-press a day for its numbers. Two series, so a small key.
+class _RequestsChart extends StatelessWidget {
+  const _RequestsChart(this.days, {required this.onOpen});
+  final List<DayCount> days;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final sent = days.fold(0, (a, d) => a + d.sent);
+    final taken = days.fold(0, (a, d) => a + d.taken);
+    final top = days.fold(0, (a, d) => d.sent > a ? d.sent : a);
+    const plot = 150.0;
+    const light = Color(0xFFCFE0D6);
+    Widget key(Color c, String t) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(
+            color: c,
+            borderRadius: BorderRadius.circular(3),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text(t, style: const TextStyle(fontSize: 12, color: muted)),
+      ],
+    );
+    return _Panel(
+      panelKey: const Key('requests-chart'),
+      title: 'Requests per day',
+      subtitle: days.isEmpty
+          ? 'Shows once the activity update is on the database'
+          : 'Last ${days.length} days · ${thousands(sent)} sent · '
+                '${sent == 0 ? 0 : (taken * 100 / sent).round()}% taken',
+      action: TextButton(onPressed: onOpen, child: const Text('Live requests')),
+      child: days.isEmpty
+          ? const SizedBox(
+              height: 80,
+              child: Center(
+                child: Text('No numbers yet.', style: TextStyle(color: muted)),
+              ),
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 14,
+                  children: [key(light, 'Sent'), key(forest, 'Taken')],
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: plot + 24,
+                  child: Stack(
+                    children: [
+                      if (top > 0)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          top: 0,
+                          child: Row(
+                            children: [
+                              const Expanded(
+                                child: Divider(height: 1, color: hairline),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                '$top',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      const Positioned(
+                        left: 0,
+                        right: 0,
+                        top: plot,
+                        child: Divider(height: 1, color: Color(0xFFB9C4BD)),
+                      ),
+                      Positioned.fill(
+                        right: 24,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            for (final (i, d) in days.indexed)
+                              Expanded(
+                                child: Tooltip(
+                                  message:
+                                      '${d.day.day}/${d.day.month}: ${d.sent} sent, ${d.taken} taken',
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    children: [
+                                      Container(
+                                        constraints: const BoxConstraints(
+                                          maxWidth: 22,
+                                        ),
+                                        margin: const EdgeInsets.symmetric(
+                                          horizontal: 3,
+                                        ),
+                                        height: top == 0 || d.sent == 0
+                                            ? 2
+                                            : ((plot - 4) * d.sent / top).clamp(
+                                                4.0,
+                                                plot,
+                                              ),
+                                        decoration: BoxDecoration(
+                                          color: d.sent == 0 ? hairline : light,
+                                          borderRadius:
+                                              const BorderRadius.vertical(
+                                                top: Radius.circular(4),
+                                              ),
+                                        ),
+                                        alignment: Alignment.bottomCenter,
+                                        child: d.taken == 0 || top == 0
+                                            ? null
+                                            : Container(
+                                                height:
+                                                    ((plot - 4) * d.taken / top)
+                                                        .clamp(3.0, plot),
+                                                decoration: const BoxDecoration(
+                                                  color: forest,
+                                                  borderRadius:
+                                                      BorderRadius.vertical(
+                                                        top: Radius.circular(4),
+                                                      ),
+                                                ),
+                                              ),
+                                      ),
+                                      SizedBox(
+                                        height: 24,
+                                        child: Center(
+                                          child: Text(
+                                            '${d.day.day}',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              color: i == days.length - 1
+                                                  ? ink
+                                                  : muted,
+                                              fontWeight: i == days.length - 1
+                                                  ? FontWeight.w700
+                                                  : FontWeight.w400,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+/// The newest lines of the activity log.
+class _RecentActivity extends StatelessWidget {
+  const _RecentActivity(this.recent, {required this.onAll, this.onOpenListing});
+  final List<ActivityEntry> recent;
+  final VoidCallback onAll;
+  final ValueChanged<String>? onOpenListing;
+
+  @override
+  Widget build(BuildContext context) => _Panel(
+    panelKey: const Key('recent-activity'),
+    title: 'Recent activity',
+    subtitle: 'Who did what, and why',
+    action: TextButton(
+      key: const Key('recent-activity-all'),
+      onPressed: onAll,
+      child: const Text('All activity'),
+    ),
+    child: recent.isEmpty
+        ? const Padding(
+            padding: EdgeInsets.symmetric(vertical: 20),
+            child: Text(
+              'Nothing yet. Checks, approvals, pauses and refunds show here.',
+              style: TextStyle(color: muted, height: 1.4),
+            ),
+          )
+        : Column(
+            children: [
+              for (final e in recent)
+                ActivityTile(
+                  e,
+                  onOpen:
+                      e.targetKind == 'listing' &&
+                          e.targetId != null &&
+                          onOpenListing != null
+                      ? () => onOpenListing!(e.targetId!)
+                      : null,
+                ),
+            ],
+          ),
+  );
 }
 
 /// One thing waiting on the admin, with the button that deals with it.

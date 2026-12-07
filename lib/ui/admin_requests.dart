@@ -517,7 +517,6 @@ class RequestDetail extends ConsumerWidget {
         Text(value, style: const TextStyle(fontSize: 14)),
       ],
     );
-    final dial = ref.read(dialerProvider);
     final advice = _advice;
     final handedOn = r.rematchCount == 0
         ? null
@@ -636,11 +635,9 @@ class RequestDetail extends ConsumerWidget {
                 ),
               ),
               if (r.providerPhone != null)
-                OutlinedButton.icon(
-                  key: const Key('request-call-mechanic'),
-                  onPressed: () => dial(r.providerPhone!),
-                  icon: const Icon(Icons.call, size: 18),
-                  label: const Text('Call'),
+                PhoneActions(
+                  r.providerPhone!,
+                  callKey: const Key('request-call-mechanic'),
                 ),
             ],
           ),
@@ -657,11 +654,9 @@ class RequestDetail extends ConsumerWidget {
                 ),
               ),
               if (r.ownerPhone != null)
-                OutlinedButton.icon(
-                  key: const Key('request-call-owner'),
-                  onPressed: () => dial(r.ownerPhone!),
-                  icon: const Icon(Icons.call, size: 18),
-                  label: const Text('Call'),
+                PhoneActions(
+                  r.ownerPhone!,
+                  callKey: const Key('request-call-owner'),
                 ),
             ],
           ),

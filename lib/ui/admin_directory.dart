@@ -11,6 +11,7 @@ import '../models/directory.dart';
 import '../models/service_provider.dart';
 import '../models/trade.dart';
 import '../state/app_state.dart';
+import 'admin_activity.dart';
 import 'admin_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -65,7 +66,9 @@ class AdminDirectory extends ConsumerStatefulWidget {
 
 class _DirectoryState extends ConsumerState<AdminDirectory> {
   late DirectoryFilter filter = DirectoryFilter(
-    status: widget.focusId == null ? ListingStatus.pending : widget.focusStatus,
+    status:
+        widget.focusStatus ??
+        (widget.focusId == null ? ListingStatus.pending : null),
   );
   DirectoryPage? page;
   bool failed = false;
@@ -510,14 +513,21 @@ class _DirectoryState extends ConsumerState<AdminDirectory> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (loading) const LinearProgressIndicator(minHeight: 2),
-        Expanded(child: list),
+        // Rows stay on screen, dimmed, while the next page loads.
+        Expanded(
+          child: AnimatedOpacity(
+            opacity: loading ? 0.55 : 1,
+            duration: const Duration(milliseconds: 120),
+            child: list,
+          ),
+        ),
         if (p.total > 0)
-          _Pager(
-            p,
-            filter,
-            onPage: (n) {
-              _set(filter.copyWith(page: n));
-            },
+          AdminPager(
+            page: filter.page,
+            pageSize: filter.pageSize,
+            shown: p.rows.length,
+            total: p.total,
+            onPage: (n) => _set(filter.copyWith(page: n)),
           ),
       ],
     );
@@ -545,48 +555,6 @@ class _DirectoryState extends ConsumerState<AdminDirectory> {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// "1–50 of 1,243" with previous and next.
-class _Pager extends StatelessWidget {
-  const _Pager(this.p, this.f, {required this.onPage});
-  final DirectoryPage p;
-  final DirectoryFilter f;
-  final ValueChanged<int> onPage;
-
-  @override
-  Widget build(BuildContext context) {
-    final from = f.offset + 1;
-    final to = f.offset + p.rows.length;
-    final last = (p.total - 1) ~/ f.pageSize;
-    return Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              '${_count(from)}–${_count(to)} of ${_count(p.total)}',
-              key: const Key('dir-range'),
-              style: const TextStyle(color: muted, fontSize: 13),
-            ),
-          ),
-          IconButton.outlined(
-            key: const Key('dir-prev'),
-            tooltip: 'Previous page',
-            onPressed: f.page > 0 ? () => onPage(f.page - 1) : null,
-            icon: const Icon(Icons.chevron_left),
-          ),
-          const SizedBox(width: 6),
-          IconButton.outlined(
-            key: const Key('dir-next'),
-            tooltip: 'Next page',
-            onPressed: f.page < last ? () => onPage(f.page + 1) : null,
-            icon: const Icon(Icons.chevron_right),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -950,6 +918,31 @@ class _ListingDetailState extends ConsumerState<ListingDetail> {
     if (mounted) _reload();
   }
 
+  Future<void> _pause(AdminListing l) async {
+    final nav = Navigator.of(context);
+    final paused = await showDialog<bool>(
+      context: context,
+      builder: (_) => AdminReasonDialog(
+        title: 'Pause ${l.name}?',
+        body:
+            'Owners stop seeing it at once and it gets no new requests. '
+            'You can put it live again later.',
+        action: 'Pause',
+        run: (reason) => ref
+            .read(adminProvider)
+            .setStatus(l.id, ListingStatus.suspended, reason: reason),
+      ),
+    );
+    if (paused != true || !mounted) return;
+    ref.invalidate(nearbyProvider);
+    widget.onChanged();
+    if (widget.closeOnDecision) {
+      nav.pop();
+      return;
+    }
+    _reload();
+  }
+
   Future<void> _view(String path) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
@@ -1036,7 +1029,7 @@ class _ListingDetailState extends ConsumerState<ListingDetail> {
         final d = snap.data;
         if (d == null) return const Center(child: CircularProgressIndicator());
         return DefaultTabController(
-          length: 2,
+          length: 3,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1051,11 +1044,18 @@ class _ListingDetailState extends ConsumerState<ListingDetail> {
                     text: 'Checks & documents',
                   ),
                   Tab(key: Key('detail-tab-team'), text: 'Team'),
+                  Tab(key: Key('detail-tab-history'), text: 'History'),
                 ],
               ),
               const Divider(height: 1, color: hairline),
               Expanded(
-                child: TabBarView(children: [_checks(d.listing), _team(d)]),
+                child: TabBarView(
+                  children: [
+                    _checks(d.listing),
+                    _team(d),
+                    ListingHistory(d.listing.id),
+                  ],
+                ),
               ),
             ],
           ),
@@ -1098,6 +1098,8 @@ class _ListingDetailState extends ConsumerState<ListingDetail> {
               AdminPill(_statusLabel(l.status), fill: sf, ink: si),
             ],
           ),
+          const SizedBox(height: 10),
+          PhoneActions(l.phone, callKey: Key('listing-call-${l.id}')),
           if (r != null) ...[
             const SizedBox(height: 12),
             Wrap(
@@ -1188,10 +1190,7 @@ class _ListingDetailState extends ConsumerState<ListingDetail> {
               foregroundColor: Theme.of(context).colorScheme.error,
               minimumSize: const Size.fromHeight(48),
             ),
-            onPressed: () => _do(
-              () => admin.setStatus(l.id, ListingStatus.suspended),
-              decision: true,
-            ),
+            onPressed: () => _pause(l),
             child: const Text('Pause this listing'),
           ),
         if (l.status == ListingStatus.suspended)
@@ -1238,6 +1237,7 @@ class _ListingDetailState extends ConsumerState<ListingDetail> {
               size: 36,
             ),
             title: Text(m.name ?? m.phone),
+            trailing: PhoneActions(m.phone, compact: true),
             subtitle: Text(
               '${m.role == MemberRole.owner ? 'Owner' : 'Helper'} · ${m.phone}'
               '${m.active ? '' : ' · switched off'}'

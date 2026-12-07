@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../data/account_repository.dart';
 import '../data/admin_repository.dart';
@@ -10,6 +12,7 @@ import '../models/service_provider.dart';
 import '../models/trade.dart';
 import '../state/app_state.dart';
 import '../models/directory.dart';
+import 'admin_activity.dart';
 import 'admin_directory.dart';
 import 'admin_overview.dart';
 import 'admin_requests.dart';
@@ -34,13 +37,65 @@ class AdminScreen extends ConsumerStatefulWidget {
   ConsumerState<AdminScreen> createState() => _AdminScreenState();
 }
 
+/// Each section's own address under /admin, so it can be bookmarked,
+/// shared and refreshed: /admin/mechanics?status=pending, /admin/requests.
+const adminSlugs = {
+  AdminSection.overview: '',
+  AdminSection.listings: 'mechanics',
+  AdminSection.shops: 'shops',
+  AdminSection.requests: 'requests',
+  AdminSection.complaints: 'complaints',
+  AdminSection.activity: 'activity',
+};
+
+/// The section and Mechanics tab an address opens, e.g. from a bookmark.
+(AdminSection, ListingStatus?) adminRouteOf(Uri uri) {
+  final parts = uri.pathSegments.where((p) => p.isNotEmpty).toList();
+  if (parts.isEmpty || parts.first != 'admin' || parts.length < 2) {
+    return (AdminSection.overview, null);
+  }
+  final section = adminSlugs.entries
+      .where((e) => e.value == parts[1])
+      .map((e) => e.key)
+      .firstOrNull;
+  final status = ListingStatus.values
+      .where((s) => s.name == uri.queryParameters['status'])
+      .firstOrNull;
+  return (section ?? AdminSection.overview, status);
+}
+
+/// The address for a section (and Mechanics tab).
+String adminPathOf(AdminSection s, {ListingStatus? status}) {
+  final slug = adminSlugs[s]!;
+  final path = slug.isEmpty ? '/admin' : '/admin/$slug';
+  return status == null || s != AdminSection.listings
+      ? path
+      : '$path?status=${status.name}';
+}
+
 class _AdminScreenState extends ConsumerState<AdminScreen> {
-  AdminSection section = AdminSection.overview;
+  late AdminSection section = adminRouteOf(Uri.base).$1;
   late Future<AdminSnapshot> counts = _counts();
 
   /// What to open in the section: a listing or request id.
   String? focus;
-  ListingStatus? focusStatus;
+  late ListingStatus? focusStatus = adminRouteOf(Uri.base).$2;
+
+  @override
+  void initState() {
+    super.initState();
+    // After the first frame, so it wins over the portal's own address.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showAddress());
+  }
+
+  /// Puts the section's address in the browser's address bar.
+  void _showAddress() {
+    if (!kIsWeb || !mounted) return;
+    SystemNavigator.routeInformationUpdated(
+      uri: Uri.parse(adminPathOf(section, status: focusStatus)),
+      replace: true,
+    );
+  }
 
   /// The search box. While it has words, results replace the section.
   final search = TextEditingController();
@@ -67,6 +122,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
       searchOpen = false;
       wasSearching = false;
     });
+    _showAddress();
   }
 
   void _searchChanged(String v) {
@@ -127,6 +183,10 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
       'Live requests',
       'Every open request, who has it and where it stands. Refreshes every 30 seconds.',
     ),
+    AdminSection.activity: (
+      'Activity',
+      'Everything admins did: checks, approvals, pauses, people, complaints and refunds. Written by the database, so nothing is missing.',
+    ),
     AdminSection.complaints: (
       'Complaints',
       'Decide with a note both sides can read. Refunds are capped at what the job cost.',
@@ -165,9 +225,14 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
       key: const ValueKey('overview'),
       onGo: _go,
       onOpenRequest: (id) => _go(AdminSection.requests, focus: id),
+      onOpenListing: (id) => _go(AdminSection.listings, focus: id),
+    ),
+    AdminSection.activity => AdminActivityView(
+      key: const ValueKey('activity'),
+      onOpenListing: (id) => _go(AdminSection.listings, focus: id),
     ),
     AdminSection.listings => AdminDirectory(
-      key: ValueKey('listings-$focus'),
+      key: ValueKey('listings-$focus-$focusStatus'),
       focusId: focus,
       focusStatus: focusStatus,
       onAdd: _addListing,
@@ -302,11 +367,6 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
               }
             }),
           ),
-          TextButton(
-            key: const Key('admin-parts'),
-            onPressed: _openParts,
-            child: const Text('Parts'),
-          ),
           TextButton(onPressed: _signOut, child: const Text('Sign out')),
         ],
       ),
@@ -322,11 +382,20 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
             textColor: forest,
             child: Icon(icon),
           );
+          // The four used most are always in view (a hidden menu is used
+          // far less); the rest sit under More.
+          const tabs = [
+            AdminSection.overview,
+            AdminSection.listings,
+            AdminSection.requests,
+            AdminSection.complaints,
+          ];
+          final at = tabs.indexOf(section);
           return NavigationBar(
-            selectedIndex: section.index,
+            selectedIndex: at < 0 ? 4 : at,
             backgroundColor: Colors.white,
             indicatorColor: lime,
-            onDestinationSelected: (i) => _go(AdminSection.values[i]),
+            onDestinationSelected: (i) => i < 4 ? _go(tabs[i]) : _more(),
             destinations: [
               const NavigationDestination(
                 key: Key('admin-tab-overview'),
@@ -340,11 +409,6 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                   s?.waitingCount ?? 0,
                 ),
                 label: 'Mechanics',
-              ),
-              const NavigationDestination(
-                key: Key('admin-tab-shops'),
-                icon: Icon(Icons.storefront_outlined),
-                label: 'Shops',
               ),
               NavigationDestination(
                 key: const Key('admin-tab-requests'),
@@ -362,9 +426,109 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                 ),
                 label: 'Complaints',
               ),
+              const NavigationDestination(
+                key: Key('admin-more'),
+                icon: Icon(Icons.menu),
+                label: 'More',
+              ),
             ],
           );
         },
+      ),
+    );
+  }
+
+  /// Phone: the sections that are not on the bottom bar, and who is signed in.
+  Future<void> _more() => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    constraints: sheetConstraints,
+    builder: (sheet) {
+      void go(VoidCallback f) {
+        Navigator.pop(sheet);
+        f();
+      }
+
+      return SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const Key('admin-tab-shops'),
+              leading: const Icon(Icons.storefront_outlined),
+              title: const Text('Parts shops'),
+              onTap: () => go(() => _go(AdminSection.shops)),
+            ),
+            ListTile(
+              key: const Key('admin-tab-activity'),
+              leading: const Icon(Icons.history),
+              title: const Text('Activity'),
+              subtitle: const Text('Who did what, and why'),
+              onTap: () => go(() => _go(AdminSection.activity)),
+            ),
+            ListTile(
+              leading: const Icon(Icons.inventory_2_outlined),
+              title: const Text('Parts catalogue'),
+              onTap: () => go(_openParts),
+            ),
+            const Divider(height: 1),
+            _Who(onSignOut: () => go(_signOut)),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+/// The signed-in admin: their number, and Sign out beside it.
+class _Who extends ConsumerWidget {
+  const _Who({required this.onSignOut, this.dark = false});
+  final VoidCallback onSignOut;
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final phone = ref.read(accountProvider).signedInPhone;
+    final fg = dark ? Colors.white : ink;
+    final sub = dark ? const Color(0xFF8FA59A) : muted;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 17,
+            backgroundColor: lime,
+            child: const Icon(Icons.person, size: 18, color: forest),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  phone ?? 'Signed in',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: fg,
+                  ),
+                ),
+                Text('Admin', style: TextStyle(fontSize: 12, color: sub)),
+              ],
+            ),
+          ),
+          IconButton(
+            key: const Key('admin-sign-out'),
+            tooltip: 'Sign out',
+            onPressed: onSignOut,
+            icon: Icon(
+              Icons.logout,
+              color: dark ? const Color(0xFFCFDCD4) : ink,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -548,13 +712,16 @@ class _Sidebar extends StatelessWidget {
                 'Parts catalogue',
                 onTap: onParts,
               ),
-              const Spacer(),
+              group('Insights'),
               item(
-                'admin-sign-out',
-                Icons.logout,
-                'Sign out',
-                onTap: onSignOut,
+                'admin-tab-activity',
+                Icons.history,
+                'Activity',
+                to: AdminSection.activity,
               ),
+              const Spacer(),
+              const Divider(color: Color(0x22FFFFFF), height: 1),
+              _Who(onSignOut: onSignOut, dark: true),
             ],
           );
         },
@@ -1977,6 +2144,14 @@ class _ComplaintCardState extends ConsumerState<_ComplaintCard> {
                 Chip(label: Text(status), visualDensity: VisualDensity.compact),
               ],
             ),
+            if (c.providerPhone != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 4, bottom: 4),
+                  child: PhoneActions(c.providerPhone!, compact: true),
+                ),
+              ),
             Text(
               '${c.providerPhone ?? ''} · ${clockText(c.createdAt)} · '
               'job cost ${kes(c.jobCostKes ?? 0)}',
@@ -2102,6 +2277,281 @@ class _Toolbar extends StatelessWidget {
       children: [action],
     ),
   );
+}
+
+/// A careful action that needs a reason (pausing a listing, say). It runs
+/// [run] itself: the button shows a spinner and the dialog cannot be closed
+/// until the server answers; it then closes with true, or shows why it was
+/// refused so the admin can try again. The reason goes in the activity log.
+class AdminReasonDialog extends StatefulWidget {
+  const AdminReasonDialog({
+    super.key,
+    required this.title,
+    required this.body,
+    required this.action,
+    required this.run,
+    this.label = 'Why? This goes in the activity log',
+    this.danger = true,
+  });
+  final String title;
+  final String body;
+  final String action;
+  final String label;
+  final bool danger;
+  final Future<void> Function(String reason) run;
+
+  @override
+  State<AdminReasonDialog> createState() => _AdminReasonDialogState();
+}
+
+class _AdminReasonDialogState extends State<AdminReasonDialog> {
+  final reason = TextEditingController();
+  bool busy = false;
+  String? error;
+
+  @override
+  void dispose() {
+    reason.dispose();
+    super.dispose();
+  }
+
+  Future<void> _go() async {
+    if (reason.text.trim().length < 3) {
+      setState(() => error = 'Write a few words so others know why.');
+      return;
+    }
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await widget.run(reason.text.trim());
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          error = _friendly(e);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !busy,
+    child: AlertDialog(
+      title: Text(widget.title),
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              widget.body,
+              style: const TextStyle(color: muted, height: 1.4),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              key: const Key('reason'),
+              controller: reason,
+              autofocus: true,
+              enabled: !busy,
+              maxLength: 300,
+              maxLines: 3,
+              minLines: 2,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: InputDecoration(
+                labelText: widget.label,
+                errorText: error,
+                errorMaxLines: 3,
+                border: const OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: busy ? null : () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('reason-confirm'),
+          style: widget.danger
+              ? FilledButton.styleFrom(
+                  backgroundColor: alertInk,
+                  minimumSize: const Size(0, 44),
+                )
+              : FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+          onPressed: busy ? null : _go,
+          child: busy
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : Text(widget.action),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Call and WhatsApp for a number, side by side. Most people in Kenya
+/// answer WhatsApp faster than a call, and it leaves a written record.
+class PhoneActions extends ConsumerWidget {
+  const PhoneActions(
+    this.phone, {
+    super.key,
+    this.callKey,
+    this.compact = false,
+  });
+
+  /// +2547XXXXXXXX
+  final String phone;
+  final Key? callKey;
+
+  /// Icons only (in tight rows).
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final digits = phone.replaceAll(RegExp(r'\D'), '');
+    final call = ref.read(dialerProvider);
+    final whatsApp = IconButton.outlined(
+      key: callKey == null
+          ? null
+          : Key('${(callKey! as ValueKey).value}-whatsapp'),
+      tooltip: 'WhatsApp $phone',
+      onPressed: () => launchUrl(
+        Uri.https('wa.me', '/$digits'),
+        mode: LaunchMode.externalApplication,
+      ),
+      icon: const Icon(Icons.chat_outlined, size: 18, color: Color(0xFF128C4A)),
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (compact)
+          IconButton.outlined(
+            key: callKey,
+            tooltip: 'Call $phone',
+            onPressed: () => call(phone),
+            icon: const Icon(Icons.call, size: 18),
+          )
+        else
+          OutlinedButton.icon(
+            key: callKey,
+            onPressed: () => call(phone),
+            icon: const Icon(Icons.call, size: 18),
+            label: const Text('Call'),
+          ),
+        const SizedBox(width: 6),
+        whatsApp,
+      ],
+    );
+  }
+}
+
+/// 1243 → "1,243".
+String thousands(int n) {
+  final s = n.toString();
+  final b = StringBuffer();
+  for (var i = 0; i < s.length; i++) {
+    if (i > 0 && (s.length - i) % 3 == 0) b.write(',');
+    b.write(s[i]);
+  }
+  return b.toString();
+}
+
+/// "51–100 of 1,243 · Page 2 of 25" with first, previous, next and last.
+class AdminPager extends StatelessWidget {
+  const AdminPager({
+    super.key,
+    required this.page,
+    required this.pageSize,
+    required this.shown,
+    required this.total,
+    required this.onPage,
+  });
+  final int page;
+  final int pageSize;
+
+  /// Rows on this page.
+  final int shown;
+  final int total;
+  final ValueChanged<int> onPage;
+
+  @override
+  Widget build(BuildContext context) {
+    final from = page * pageSize + 1;
+    final to = page * pageSize + shown;
+    final pages = total == 0 ? 1 : (total - 1) ~/ pageSize + 1;
+    final last = pages - 1;
+    Widget button(String key, String tip, IconData icon, VoidCallback? on) =>
+        IconButton(
+          key: Key(key),
+          tooltip: tip,
+          visualDensity: VisualDensity.compact,
+          onPressed: on,
+          icon: Icon(icon),
+        );
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                text:
+                    '${thousands(from)}–${thousands(to)} of ${thousands(total)}',
+                children: [
+                  if (pages > 1)
+                    TextSpan(
+                      text: ' · Page ${page + 1} of ${thousands(pages)}',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                ],
+              ),
+              key: const Key('dir-range'),
+              style: const TextStyle(color: muted, fontSize: 13),
+            ),
+          ),
+          if (pages > 1) ...[
+            button(
+              'page-first',
+              'First page',
+              Icons.first_page,
+              page > 0 ? () => onPage(0) : null,
+            ),
+            button(
+              'dir-prev',
+              'Previous page',
+              Icons.chevron_left,
+              page > 0 ? () => onPage(page - 1) : null,
+            ),
+            button(
+              'dir-next',
+              'Next page',
+              Icons.chevron_right,
+              page < last ? () => onPage(page + 1) : null,
+            ),
+            button(
+              'page-last',
+              'Last page',
+              Icons.last_page,
+              page < last ? () => onPage(last) : null,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 /// Initials in a forest circle.

@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/activity.dart';
 import '../models/admin_request.dart';
 import '../models/complaint.dart';
 import '../models/directory.dart';
@@ -101,7 +102,13 @@ class NewShop {
 abstract class AdminRepository {
   Future<List<AdminListing>> listings(ListingStatus status);
   Future<void> setCheck(String providerId, CheckKind kind, bool passed);
-  Future<void> setStatus(String providerId, ListingStatus status);
+
+  /// Approve or pause. Pausing needs a [reason]; it goes in the audit log.
+  Future<void> setStatus(
+    String providerId,
+    ListingStatus status, {
+    String? reason,
+  });
 
   /// A short-lived link to view a private document.
   Future<String> documentUrl(String storagePath);
@@ -158,6 +165,17 @@ abstract class AdminRepository {
 
   /// A mobile mechanic works with [garageId], or on their own (null).
   Future<void> linkGarage(String mechanicId, String? garageId);
+
+  /// The audit log, newest first. [kind]: listing, shop, person, complaint.
+  Future<ActivityPage> activity({
+    String? kind,
+    String? targetId,
+    int page = 0,
+    int pageSize = 50,
+  });
+
+  /// Requests sent and taken each day for the last [days] days, today last.
+  Future<List<DayCount>> requestsByDay({int days = 14});
 }
 
 class SupabaseAdminRepository implements AdminRepository {
@@ -215,10 +233,18 @@ class SupabaseAdminRepository implements AdminRepository {
       );
 
   @override
-  Future<void> setStatus(String providerId, ListingStatus status) => _guard(
+  Future<void> setStatus(
+    String providerId,
+    ListingStatus status, {
+    String? reason,
+  }) => _guard(
     () => _client.rpc(
       'admin_set_status',
-      params: {'p_provider': providerId, 'p_status': status.name},
+      params: {
+        'p_provider': providerId,
+        'p_status': status.name,
+        'p_reason': reason,
+      },
     ),
   );
 
@@ -505,6 +531,45 @@ class SupabaseAdminRepository implements AdminRepository {
     ),
   );
 
+  @override
+  Future<ActivityPage> activity({
+    String? kind,
+    String? targetId,
+    int page = 0,
+    int pageSize = 50,
+  }) async {
+    final rows = await _guard(
+      () => _client.rpc(
+        'admin_activity',
+        params: {
+          'p_kind': kind,
+          'p_target': targetId,
+          'p_limit': pageSize,
+          'p_offset': page * pageSize,
+        },
+      ),
+    ) as List;
+    final list = rows.cast<Map<String, dynamic>>();
+    return ActivityPage([
+      for (final r in list) ActivityEntry.fromRow(r),
+    ], list.isEmpty ? 0 : (list.first['total_count'] as num).toInt());
+  }
+
+  @override
+  Future<List<DayCount>> requestsByDay({int days = 14}) async {
+    final rows = await _guard(
+      () => _client.rpc('admin_requests_by_day', params: {'p_days': days}),
+    ) as List;
+    return [
+      for (final r in rows.cast<Map<String, dynamic>>())
+        (
+          day: DateTime.parse(r['day'] as String),
+          sent: (r['sent'] as num).toInt(),
+          taken: (r['taken'] as num).toInt(),
+        ),
+    ];
+  }
+
   Future<dynamic> _guard(Future<dynamic> Function() call) async {
     try {
       return await call();
@@ -540,34 +605,101 @@ class SampleAdminRepository implements AdminRepository {
         ),
   ];
 
+  /// The sample audit log: what was done in this sample session, newest
+  /// first. (The real one is written by the database.)
+  final List<ActivityEntry> sampleLog = [];
+
+  void _log(
+    String action,
+    String kind,
+    String? id,
+    String? name, {
+    String? from,
+    String? to,
+    String? reason,
+  }) => sampleLog.insert(
+    0,
+    ActivityEntry(
+      at: DateTime.now(),
+      actorPhone: '254700000000',
+      action: action,
+      targetKind: kind,
+      targetId: id,
+      targetName: name,
+      fromValue: from,
+      toValue: to,
+      reason: reason,
+    ),
+  );
+
   @override
   Future<void> setCheck(String providerId, CheckKind kind, bool passed) async {
     final l = _listing(providerId);
+    final was = l.checks.contains(kind);
     passed ? l.checks.add(kind) : l.checks.remove(kind);
+    if (was != passed) {
+      _log(
+        'check.${kind.name}',
+        'listing',
+        l.id,
+        l.name,
+        from: was ? 'passed' : null,
+        to: passed ? 'passed' : 'pending',
+      );
+    }
   }
 
   @override
-  Future<void> setStatus(String providerId, ListingStatus status) async {
+  Future<void> setStatus(
+    String providerId,
+    ListingStatus status, {
+    String? reason,
+  }) async {
     final l = _listing(providerId);
+    if (status == ListingStatus.suspended && (reason ?? '').trim().length < 3) {
+      throw AccountException('Say why you are pausing this listing');
+    }
     if (status == ListingStatus.approved &&
         !l.checks.contains(CheckKind.identity)) {
       throw AccountException('Pass the identity check before approving');
     }
+    final was = l.status;
     l.status = status;
+    if (was != status) {
+      _log(
+        'listing.status',
+        'listing',
+        l.id,
+        l.name,
+        from: was.name,
+        to: status.name,
+        reason: reason?.trim().isEmpty ?? true ? null : reason!.trim(),
+      );
+    }
   }
 
   @override
   Future<String> documentUrl(String storagePath) async => '';
 
   @override
-  Future<String> createListing(NewListing n) async => directory.addListing(
-    type: n.type,
-    name: n.name,
-    phone: n.businessPhone,
-    area: n.area,
-    ownerPhone: n.ownerPhone,
-    ownerName: n.ownerName,
-  );
+  Future<String> createListing(NewListing n) async {
+    final id = directory.addListing(
+      type: n.type,
+      name: n.name,
+      phone: n.businessPhone,
+      area: n.area,
+      ownerPhone: n.ownerPhone,
+      ownerName: n.ownerName,
+    );
+    _log(
+      'listing.added',
+      'listing',
+      id,
+      n.name,
+      to: n.type == ProviderType.garage ? 'garage' : 'mobile_mechanic',
+    );
+    return id;
+  }
 
   @override
   Future<void> uploadDocument(
@@ -625,7 +757,18 @@ class SampleAdminRepository implements AdminRepository {
     String orgId,
     String phone,
     String? name,
-  ) async => directory.addWorker(kind, orgId, phone, name: name);
+  ) async {
+    directory.addWorker(kind, orgId, phone, name: name);
+    _log(
+      'person.added',
+      'person',
+      orgId,
+      kind == OrgKind.provider
+          ? _listing(orgId).name
+          : directory.shops.firstWhere((s) => s.id == orgId).name,
+      to: name ?? phone,
+    );
+  }
 
   @override
   Future<void> setMemberActive(String memberId, bool active) async {
@@ -689,6 +832,14 @@ class SampleAdminRepository implements AdminRepository {
       refundKes: refundKes,
       refundStatus: refundKes > 0 ? RefundStatus.due : RefundStatus.none,
     );
+    _log(
+      'complaint.decided',
+      'complaint',
+      c.id,
+      c.providerName,
+      from: 'open',
+      to: '${uphold ? 'upheld' : 'rejected'}${refundKes > 0 ? ' · refund KES $refundKes' : ''}',
+    );
   }
 
   @override
@@ -704,6 +855,14 @@ class SampleAdminRepository implements AdminRepository {
     sampleComplaints[i] = c.copyWith(
       refundStatus: RefundStatus.paid,
       refundReference: reference.trim().toUpperCase(),
+    );
+    _log(
+      'refund.paid',
+      'complaint',
+      c.id,
+      c.providerName,
+      from: 'due',
+      to: 'paid · ${reference.trim().toUpperCase()}',
     );
   }
 
@@ -913,6 +1072,62 @@ class SampleAdminRepository implements AdminRepository {
     if (garageId != null && _listing(garageId).type != ProviderType.garage) {
       throw AccountException('Pick a garage');
     }
+    final before = m.garageId;
     m.garageId = garageId;
+    _log(
+      'listing.garage',
+      'listing',
+      m.id,
+      m.name,
+      from: before == null ? null : _listing(before).name,
+      to: garageId == null ? null : _listing(garageId).name,
+    );
+  }
+
+  @override
+  Future<ActivityPage> activity({
+    String? kind,
+    String? targetId,
+    int page = 0,
+    int pageSize = 50,
+  }) async {
+    final all = [
+      for (final e in sampleLog)
+        if ((kind == null || e.targetKind == kind) &&
+            (targetId == null || e.targetId == targetId))
+          e,
+    ];
+    return ActivityPage(
+      all.skip(page * pageSize).take(pageSize).toList(),
+      all.length,
+    );
+  }
+
+  @override
+  Future<List<DayCount>> requestsByDay({int days = 14}) async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return [
+      for (var i = days - 1; i >= 0; i--)
+        () {
+          final day = today.subtract(Duration(days: i));
+          bool on(DateTime t) =>
+              t.year == day.year && t.month == day.month && t.day == day.day;
+          final sent = sampleRequests.where((r) => on(r.createdAt));
+          return (
+            day: day,
+            sent: sent.length,
+            taken: sent
+                .where(
+                  (r) =>
+                      r.providerName != null &&
+                      r.stage != RequestStage.waiting &&
+                      r.stage != RequestStage.noAnswer &&
+                      r.stage != RequestStage.cancelled,
+                )
+                .length,
+          );
+        }(),
+    ];
   }
 }

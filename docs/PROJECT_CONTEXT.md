@@ -36,6 +36,34 @@ Every screen is tested against one question: does this make the owner do more?
 
 Gates: 90 verified providers live before Phase 2; 300 paid jobs in the pilot before Phase 3.
 
+## Admin console, second pass (7 Dec 2026)
+
+Studied the Realtime Estates admin (cherotwokibet/realtor-platform, apps/admin) and took
+what works there, keeping what Fundi already did better (the Needs you queue, one search
+across everything, detail beside the list, visible tabs on phones):
+- **Audit log** (`20261127000000_admin_audit.sql`, own SQL test `admin_audit_test.sql`):
+  written by database triggers on listings, checks, documents, people, shops, complaints
+  and refunds, so nothing can skip it; nobody can write, edit or delete it; admins read it
+  through `admin_activity()`. **Pausing a listing needs a reason**, kept in the log.
+  New **Activity** section (sidebar, Insights; phone, More) with filters and pages, a
+  **History** tab on every listing, and **Recent activity** on the overview.
+- **Overview:** tiles open the list behind them already filtered (Live, Waiting,
+  requests, complaints); "Requests today" replaced the parts-shop tile; a 14-day
+  **Requests per day** chart (sent and taken, `admin_requests_by_day()`).
+- **Each section has its own address:** /admin/mechanics?status=pending,
+  /admin/requests, /admin/activity... A bookmark or refresh opens the same place.
+  (The browser Back button does not move between sections yet.)
+- **Call and WhatsApp** beside every number (listing, team, requests, complaints).
+- **Careful actions** ask why and keep the dialog open until the server answers.
+- **Pages:** first, previous, next, last, "51–100 of 1,243 · Page 2 of 25"; rows stay
+  on screen, dimmed, while the next page loads.
+- **Navigation:** the signed-in number and Sign out at the foot of the sidebar; on
+  phones four tabs (Overview, Mechanics, Requests, Complaints) and More (Parts shops,
+  Activity, Parts catalogue, who is signed in).
+Not taken: staff roles (owner, manager, field agent) — worth doing once more than a
+couple of people run the console; the DPA data-request page — before launch.
+80 Flutter tests, 15 SQL test files.
+
 ## Mechanics & garages rebuilt for 1,000+ (30 Nov 2026)
 
 Modelled on Shopify's product list and Stripe Connect's accounts list (tabs with

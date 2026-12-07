@@ -65,6 +65,9 @@ String? normalizeKenyanPhone(String input) {
 /// (see AdminRepository). Signing in links a person to what they were added to.
 abstract class AccountRepository {
   bool get isSignedIn;
+
+  /// The signed-in number as +2547XXXXXXXX, or null.
+  String? get signedInPhone;
   Future<void> sendCode(String phone);
   Future<void> verifyCode(String phone, String code);
   Future<void> signOut();
@@ -96,6 +99,13 @@ class AccountException implements Exception {
 class SupabaseAccountRepository implements AccountRepository {
   SupabaseAccountRepository(this._client);
   final SupabaseClient _client;
+
+  @override
+  String? get signedInPhone {
+    final p = _client.auth.currentUser?.phone;
+    if (p == null || p.isEmpty) return null;
+    return p.startsWith('+') ? p : '+$p';
+  }
 
   // An anonymous guest session does not count as a signed-in provider.
   @override
@@ -238,6 +248,9 @@ class SampleAccountRepository implements AccountRepository {
 
   /// The signed-in number, or null.
   String? get phone => _phone;
+
+  @override
+  String? get signedInPhone => _phone;
 
   @override
   bool get isSignedIn => _phone != null;
