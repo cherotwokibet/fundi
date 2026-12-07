@@ -1788,9 +1788,21 @@ class _CartBar extends StatelessWidget {
 // Checkout
 // ---------------------------------------------------------------------------
 class CheckoutScreen extends ConsumerStatefulWidget {
-  const CheckoutScreen({super.key, required this.cart, required this.access});
+  const CheckoutScreen({
+    super.key,
+    required this.cart,
+    required this.access,
+    this.requestId,
+    this.buyerId,
+  });
   final StoreCart cart;
   final TradeAccess access;
+
+  /// The job these parts are for, when ordered from a job.
+  final String? requestId;
+
+  /// Who is buying, when already known (the job's garage or mechanic).
+  final String? buyerId;
 
   @override
   ConsumerState<CheckoutScreen> createState() => _CheckoutState();
@@ -1800,7 +1812,11 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
   Fulfilment how = Fulfilment.pickup;
   final place = TextEditingController();
   final note = TextEditingController();
-  late Membership? buyer = widget.access.buyers.firstOrNull;
+  late Membership? buyer =
+      widget.access.buyers
+          .where((b) => b.orgId == widget.buyerId)
+          .firstOrNull ??
+      widget.access.buyers.firstOrNull;
   bool busy = false;
   String? error;
   PartsOrder? placed;
@@ -1830,6 +1846,7 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
         note: note.text.trim().isEmpty ? null : note.text.trim(),
         fulfilment: how,
         deliveryPlace: how == Fulfilment.delivery ? place.text.trim() : null,
+        requestId: widget.requestId,
       );
       final mine = await parts.buyerOrders([buyer!.orgId]);
       widget.cart.clear();
@@ -1881,7 +1898,12 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
               key: const Key('checkout'),
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
               children: [
-                Text('From ${s.name}', style: const TextStyle(color: muted)),
+                Text(
+                  widget.requestId == null
+                      ? 'From ${s.name}'
+                      : 'From ${s.name}, for this job',
+                  style: const TextStyle(color: muted),
+                ),
                 const SizedBox(height: 10),
                 _Card(
                   children: [

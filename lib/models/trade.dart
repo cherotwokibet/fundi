@@ -604,7 +604,11 @@ class PartsOrder {
     this.fulfilment = Fulfilment.pickup,
     this.deliveryPlace,
     this.deliveryFeeKes = 0,
+    this.requestId,
   });
+
+  /// The job it was ordered for, if any.
+  final String? requestId;
   final Fulfilment fulfilment;
   final String? deliveryPlace;
   final int deliveryFeeKes;
@@ -650,6 +654,7 @@ class PartsOrder {
     fulfilment: fulfilment,
     deliveryPlace: deliveryPlace,
     deliveryFeeKes: deliveryFeeKes,
+    requestId: requestId,
   );
 }
 

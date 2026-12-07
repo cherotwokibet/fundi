@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -8,9 +9,10 @@ import '../data/inbox_repository.dart';
 import '../models/complaint.dart';
 import '../models/quote.dart';
 import '../models/service_provider.dart';
-import '../models/trade.dart' show kes;
+import '../models/trade.dart';
 import '../state/app_state.dart';
 import 'quote_screen.dart';
+import 'store_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -1111,6 +1113,28 @@ class JobScreen extends ConsumerStatefulWidget {
 class _JobScreenState extends ConsumerState<JobScreen> {
   bool busy = false;
 
+  /// The owner may approve or decline while the mechanic looks: check the
+  /// price on opening and every 30 seconds while the job is open.
+  static const quoteCheckEvery = Duration(seconds: 30);
+  Timer? _quoteCheck;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.invalidate(inboxQuoteProvider(widget.requestId));
+    });
+    _quoteCheck = Timer.periodic(quoteCheckEvery, (_) {
+      if (mounted) ref.invalidate(inboxQuoteProvider(widget.requestId));
+    });
+  }
+
+  @override
+  void dispose() {
+    _quoteCheck?.cancel();
+    super.dispose();
+  }
+
   Future<void> _markDone(IncomingRequest r) async {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => busy = true);
@@ -1213,7 +1237,7 @@ class _JobScreenState extends ConsumerState<JobScreen> {
             const SizedBox(height: 12),
             _ComplaintSection(r.id),
             if (r.status == RequestStatus.accepted) ...[
-              _QuoteSection(r.id),
+              _QuoteSection(r.id, carMake: r.carMake),
               const SizedBox(height: 16),
               BigButton(
                 key: Key('job-done-${r.id}'),
@@ -1367,12 +1391,15 @@ class _StageBar extends StatelessWidget {
 
 /// The latest price on a job and a button to send one.
 class _QuoteSection extends ConsumerWidget {
-  const _QuoteSection(this.requestId);
+  const _QuoteSection(this.requestId, {this.carMake});
   final String requestId;
+  final String? carMake;
 
   Future<void> _write(BuildContext context, WidgetRef ref) async {
     final sent = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => QuoteFormScreen(requestId: requestId)),
+      MaterialPageRoute(
+        builder: (_) => QuoteFormScreen(requestId: requestId, carMake: carMake),
+      ),
     );
     if (sent == true) {
       ref.invalidate(inboxQuoteProvider(requestId));
@@ -1408,6 +1435,11 @@ class _QuoteSection extends ConsumerWidget {
             const SizedBox(height: 6),
             QuoteLines(q),
             const SizedBox(height: 12),
+            if (q.status == QuoteStatus.approved &&
+                q.lines.any((l) => l.fromStore)) ...[
+              _JobParts(requestId: requestId, quote: q),
+              const SizedBox(height: 12),
+            ],
           ] else
             const Padding(
               padding: EdgeInsets.only(bottom: 12),
@@ -1424,6 +1456,160 @@ class _QuoteSection extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// After the owner approves: order the quote's store parts for this job, in
+/// one go per store. Shows what was already ordered for the job.
+class _JobParts extends ConsumerStatefulWidget {
+  const _JobParts({required this.requestId, required this.quote});
+  final String requestId;
+  final Quote quote;
+
+  @override
+  ConsumerState<_JobParts> createState() => _JobPartsState();
+}
+
+class _JobPartsState extends ConsumerState<_JobParts> {
+  late Future<List<PartsOrder>> ordered = _ordered();
+  bool busy = false;
+
+  Future<List<PartsOrder>> _ordered() async {
+    final access = await ref.read(accessProvider.future);
+    final all = await ref.read(partsProvider).buyerOrders([
+      for (final b in access.buyers) b.orgId,
+    ]);
+    return [
+      for (final o in all)
+        if (o.requestId == widget.requestId &&
+            o.status != OrderStatus.cancelled)
+          o,
+    ];
+  }
+
+  Future<void> _order() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final nav = Navigator.of(context);
+    setState(() => busy = true);
+    try {
+      final parts = ref.read(partsProvider);
+      final access = await ref.read(accessProvider.future);
+      final want = <String, int>{
+        for (final l in widget.quote.lines)
+          if (l.listingId != null) l.listingId!: l.qty,
+      };
+      final found = await parts.partsByIds(want.keys.toList());
+      if (found.isEmpty) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Those parts are no longer in the stores. Call the store.',
+            ),
+          ),
+        );
+        return;
+      }
+      // One order per store: start with the store holding most of the parts.
+      final byShop = <String, List<PartListing>>{};
+      for (final p in found) {
+        (byShop[p.shopId] ??= []).add(p);
+      }
+      final shopId =
+          (byShop.entries.toList()
+                ..sort((a, b) => b.value.length.compareTo(a.value.length)))
+              .first
+              .key;
+      final store = (await parts.stores())
+          .where((s) => s.id == shopId)
+          .firstOrNull;
+      if (store == null) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('That store is not taking orders now.')),
+        );
+        return;
+      }
+      final cart = StoreCart();
+      for (final p in byShop[shopId]!) {
+        for (var i = 0; i < (want[p.id] ?? 1) && i < p.stockQty; i++) {
+          cart.add(store, p);
+        }
+      }
+      final done = await nav.push<PartsOrder?>(
+        MaterialPageRoute(
+          builder: (_) => CheckoutScreen(
+            cart: cart,
+            access: access,
+            requestId: widget.requestId,
+          ),
+        ),
+      );
+      if (done != null && mounted) {
+        final next = _ordered();
+        setState(() {
+          ordered = next;
+        });
+        if (byShop.length > 1) {
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Some parts are from another store. Tap again to order them.',
+              ),
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('$e'.replaceFirst('AccountException: ', ''))),
+      );
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<PartsOrder>>(
+      future: ordered,
+      builder: (context, snap) {
+        final list = snap.data ?? const <PartsOrder>[];
+        return Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF1F6EC),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Parts from the stores',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              for (final o in list)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'Ordered from ${o.shopName} · ${o.statusText} · ${kes(o.totalKes)}',
+                    key: Key('job-order-${o.id}'),
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+              const SizedBox(height: 8),
+              BigButton(
+                key: Key('order-job-parts-${widget.requestId}'),
+                kind: list.isEmpty ? ButtonKind.forest : ButtonKind.tint,
+                icon: Icons.shopping_cart_outlined,
+                label: list.isEmpty
+                    ? 'Order the store parts for this job'
+                    : 'Order them again',
+                onPressed: busy ? null : _order,
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

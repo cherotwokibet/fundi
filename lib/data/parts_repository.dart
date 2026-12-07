@@ -38,7 +38,11 @@ abstract class PartsRepository {
     String? note,
     Fulfilment fulfilment = Fulfilment.pickup,
     String? deliveryPlace,
+    String? requestId,
   });
+
+  /// Store parts by id (still listed), with their store's name and phone.
+  Future<List<PartListing>> partsByIds(List<String> ids);
 
   /// Every open store, nearest first.
   Future<List<Store>> stores({String? query});
@@ -79,7 +83,7 @@ class SupabasePartsRepository implements PartsRepository {
 
   static const _orderColumns =
       'id, shop_id, status, note, total_kes, created_at, '
-      'fulfilment, delivery_place, delivery_fee_kes, '
+      'fulfilment, delivery_place, delivery_fee_kes, request_id, '
       'parts_shops(name, business_phone), '
       'providers(display_name, business_phone), '
       'parts_order_items(title, unit_price_kes, qty, listing_id)';
@@ -163,6 +167,7 @@ class SupabasePartsRepository implements PartsRepository {
     String? note,
     Fulfilment fulfilment = Fulfilment.pickup,
     String? deliveryPlace,
+    String? requestId,
   }) async {
     final id = await _guard(
       () => _client.rpc(
@@ -175,10 +180,35 @@ class SupabasePartsRepository implements PartsRepository {
           'p_note': note,
           'p_fulfilment': fulfilment.name,
           'p_delivery_place': deliveryPlace,
+          'p_request': requestId,
         },
       ),
     );
     return id as String;
+  }
+
+  @override
+  Future<List<PartListing>> partsByIds(List<String> ids) async {
+    if (ids.isEmpty) return [];
+    final rows = await _guard(
+      () => _client
+          .from('parts_listings')
+          .select('*, parts_shops(name, business_phone, area)')
+          .inFilter('id', ids)
+          .eq('active', true),
+    );
+    return [
+      for (final r in rows)
+        () {
+          final s = r['parts_shops'] as Map<String, dynamic>?;
+          return PartListing.fromRow({
+            ...r,
+            'shop_name': s?['name'],
+            'shop_phone': s?['business_phone'],
+            'shop_area': s?['area'],
+          });
+        }(),
+    ];
   }
 
   @override
@@ -302,6 +332,7 @@ class SupabasePartsRepository implements PartsRepository {
           : Fulfilment.pickup,
       deliveryPlace: r['delivery_place'] as String?,
       deliveryFeeKes: (r['delivery_fee_kes'] as num?)?.toInt() ?? 0,
+      requestId: r['request_id'] as String?,
       createdAt: DateTime.parse(r['created_at'] as String).toLocal(),
       items: [
         for (final i in (r['parts_order_items'] as List? ?? const []))
@@ -462,6 +493,7 @@ class SamplePartsRepository implements PartsRepository {
     String? note,
     Fulfilment fulfilment = Fulfilment.pickup,
     String? deliveryPlace,
+    String? requestId,
   }) async {
     if (!directory.isMember(phone(), OrgKind.provider, buyerId)) {
       throw AccountException(
@@ -528,6 +560,7 @@ class SamplePartsRepository implements PartsRepository {
               ? deliveryPlace!.trim()
               : null,
           deliveryFeeKes: fee,
+          requestId: requestId,
           items: [
             for (var i = 0; i < lines.length; i++)
               OrderItem(
@@ -547,6 +580,15 @@ class SamplePartsRepository implements PartsRepository {
 
   PartListing _withStock(PartListing l, int stock) =>
       l.copyWith(stockQty: stock);
+
+  @override
+  Future<List<PartListing>> partsByIds(List<String> ids) async {
+    _requireBuyer();
+    return [
+      for (final l in directory.parts)
+        if (ids.contains(l.id) && l.active) _withShop(l),
+    ];
+  }
 
   Store _store(SampleShopRecord s) => Store(
     id: s.id,

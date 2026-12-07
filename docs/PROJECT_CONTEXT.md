@@ -36,6 +36,22 @@ Every screen is tested against one question: does this make the owner do more?
 
 Gates: 90 verified providers live before Phase 2; 300 paid jobs in the pilot before Phase 3.
 
+## Store parts on quotes, ordered for the job (7 Dec 2026)
+
+Joins jobs and the stores. Writing a quote, the mechanic taps **Add a part from a
+store**: a search across every checked store, nearest first, starting from the car's
+make when the owner gave it. The part goes on a Part line at the store's price, which
+the mechanic can change; the line keeps which store part it is. The owner sees
+**From a checked parts store** under that line. Once the owner approves, the job shows
+**Order the store parts for this job**: a cart already filled (one store per order),
+straight to checkout, and the order is tied to the job; the job then lists what was
+ordered and where it stands. Rules in the database (`20261129000000_quote_parts.sql`,
+own SQL test `quote_parts_test.sql`): a store part only on a Part line and only from an
+open store; an order for a job only for one this garage or mechanic has taken.
+Also fixed: a mechanic's job screen now re-checks the quote on opening and every 30
+seconds, so an owner's approval shows without restarting the app.
+85 Flutter tests, 17 SQL test files.
+
 ## Parts stores: a storefront and a store admin for every shop (7 Dec 2026)
 
 The admin adds a parts shop as before; it becomes a **store** with its own address made

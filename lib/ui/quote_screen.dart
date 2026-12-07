@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/account_repository.dart';
 import '../models/quote.dart';
-import '../models/trade.dart' show kes;
+import '../models/trade.dart' show kes, PartListing;
 import '../state/app_state.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -47,6 +47,31 @@ class QuoteLines extends StatelessWidget {
                         ),
                       ),
                       Text(l.text, style: const TextStyle(fontSize: 15)),
+                      if (l.fromStore)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 3),
+                          child: Row(
+                            key: Key('line-from-store'),
+                            children: [
+                              Icon(
+                                Icons.verified_outlined,
+                                size: 14,
+                                color: Color(0xFF135C37),
+                              ),
+                              SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  'From a checked parts store',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFF135C37),
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -94,6 +119,9 @@ class QuoteLines extends StatelessWidget {
 class _LineDraft {
   _LineDraft({this.kind = QuoteLineKind.labour});
   QuoteLineKind kind;
+
+  /// The store part, when picked from a store.
+  PartListing? store;
   final description = TextEditingController();
   final qty = TextEditingController(text: '1');
   final price = TextEditingController();
@@ -110,8 +138,11 @@ class _LineDraft {
 
 /// The mechanic writes a quote: a few lines of labour and parts, and a total.
 class QuoteFormScreen extends ConsumerStatefulWidget {
-  const QuoteFormScreen({super.key, required this.requestId});
+  const QuoteFormScreen({super.key, required this.requestId, this.carMake});
   final String requestId;
+
+  /// The car's make, when the owner gave it: the store search starts there.
+  final String? carMake;
 
   @override
   ConsumerState<QuoteFormScreen> createState() => _QuoteFormState();
@@ -174,6 +205,7 @@ class _QuoteFormState extends ConsumerState<QuoteFormScreen> {
             description: l.description.text.trim(),
             qty: l.qtyValue,
             unitPriceKes: l.priceValue,
+            listingId: l.kind == QuoteLineKind.part ? l.store?.id : null,
           ),
       ], note: note.text.trim().isEmpty ? null : note.text.trim());
       if (mounted) Navigator.pop(context, true);
@@ -188,6 +220,38 @@ class _QuoteFormState extends ConsumerState<QuoteFormScreen> {
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  /// Picks a part from the stores and adds it as a line, at the store's price.
+  Future<void> _fromStore() async {
+    final picked = await showModalBottomSheet<PartListing>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      constraints: sheetConstraints,
+      builder: (_) => _StorePartPicker(make: widget.carMake),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      // Fill an empty part line if there is one, else add a line.
+      final empty = lines.where(
+        (l) =>
+            l.kind == QuoteLineKind.part &&
+            l.description.text.trim().isEmpty &&
+            l.price.text.trim().isEmpty,
+      );
+      final _LineDraft line;
+      if (empty.isNotEmpty) {
+        line = empty.first;
+      } else {
+        line = _LineDraft(kind: QuoteLineKind.part);
+        lines.add(line);
+      }
+      line
+        ..store = picked
+        ..description.text = picked.title
+        ..price.text = '${picked.priceKes}';
+    });
   }
 
   @override
@@ -220,8 +284,12 @@ class _QuoteFormState extends ConsumerState<QuoteFormScreen> {
                               key: Key('line-$i-kind-${k.name}'),
                               label: Text(k.label),
                               selected: lines[i].kind == k,
-                              onSelected: (_) =>
-                                  setState(() => lines[i].kind = k),
+                              onSelected: (_) => setState(() {
+                                lines[i].kind = k;
+                                if (k != QuoteLineKind.part) {
+                                  lines[i].store = null;
+                                }
+                              }),
                             ),
                         ],
                       ),
@@ -241,6 +309,30 @@ class _QuoteFormState extends ConsumerState<QuoteFormScreen> {
                           border: const OutlineInputBorder(),
                         ),
                       ),
+                      if (lines[i].store case final p?) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          key: Key('line-$i-store'),
+                          children: [
+                            const Icon(
+                              Icons.storefront_outlined,
+                              size: 16,
+                              color: forest,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                'From ${p.shopName} · store price ${kes(p.priceKes)}'
+                                ' · ${p.stockQty} in stock',
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: forest,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                       const SizedBox(height: 8),
                       Row(
                         children: [
@@ -287,11 +379,23 @@ class _QuoteFormState extends ConsumerState<QuoteFormScreen> {
                 ),
               ),
             if (lines.length < 20)
-              OutlinedButton.icon(
-                key: const Key('line-add'),
-                onPressed: () => setState(() => lines.add(_LineDraft())),
-                icon: const Icon(Icons.add),
-                label: const Text('Add a line'),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    key: const Key('line-add'),
+                    onPressed: () => setState(() => lines.add(_LineDraft())),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Add a line'),
+                  ),
+                  OutlinedButton.icon(
+                    key: const Key('line-add-store'),
+                    onPressed: _fromStore,
+                    icon: const Icon(Icons.storefront_outlined),
+                    label: const Text('Add a part from a store'),
+                  ),
+                ],
               ),
             const SizedBox(height: 12),
             TextField(
@@ -322,6 +426,151 @@ class _QuoteFormState extends ConsumerState<QuoteFormScreen> {
               ),
               onPressed: busy ? null : _send,
               child: const Text('Send the quote'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Search every store for a part, starting from the car's make. Pops the
+/// part picked.
+class _StorePartPicker extends ConsumerStatefulWidget {
+  const _StorePartPicker({this.make});
+  final String? make;
+
+  @override
+  ConsumerState<_StorePartPicker> createState() => _PickerState();
+}
+
+class _PickerState extends ConsumerState<_StorePartPicker> {
+  final query = TextEditingController();
+  late String? make = widget.make;
+  late Future<List<PartListing>> results = _find();
+
+  Future<List<PartListing>> _find() =>
+      ref.read(partsProvider).search(query: query.text, make: make);
+
+  @override
+  void dispose() {
+    query.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        16,
+        0,
+        16,
+        16 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.75,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Add a part from a store',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Checked stores, nearest first. The store\'s price goes on the line; you can change it.',
+              style: TextStyle(color: muted),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              key: const Key('store-pick-search'),
+              controller: query,
+              autofocus: true,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => setState(() {
+                results = _find();
+              }),
+              decoration: InputDecoration(
+                hintText: 'Part, number or model',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: IconButton(
+                  key: const Key('store-pick-go'),
+                  tooltip: 'Search',
+                  onPressed: () => setState(() {
+                    results = _find();
+                  }),
+                  icon: const Icon(Icons.arrow_forward),
+                ),
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            if (make != null) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: InputChip(
+                  key: const Key('store-pick-make'),
+                  label: Text('Fits $make'),
+                  onDeleted: () => setState(() {
+                    make = null;
+                    results = _find();
+                  }),
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
+            Expanded(
+              child: FutureBuilder<List<PartListing>>(
+                future: results,
+                builder: (context, snap) {
+                  if (snap.hasError) {
+                    return Text(
+                      snap.error is AccountException
+                          ? (snap.error! as AccountException).message
+                          : 'Could not search the stores.',
+                      style: const TextStyle(color: danger),
+                    );
+                  }
+                  final list = snap.data;
+                  if (list == null) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (list.isEmpty) {
+                    return const Center(
+                      child: Text(
+                        'No store has it in stock. Type it in by hand instead.',
+                        style: TextStyle(color: muted),
+                      ),
+                    );
+                  }
+                  return ListView.separated(
+                    itemCount: list.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (_, i) {
+                      final p = list[i];
+                      return ListTile(
+                        key: Key('store-pick-${p.id}'),
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          p.title,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(
+                          '${p.fitment}\n${p.shopName}'
+                          '${p.distanceKm == null ? '' : ' · ${p.distanceKm!.toStringAsFixed(1)} km'}'
+                          ' · ${p.stockQty} in stock',
+                        ),
+                        isThreeLine: true,
+                        trailing: Text(
+                          kes(p.priceKes),
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        onTap: () => Navigator.pop(context, p),
+                      );
+                    },
+                  );
+                },
+              ),
             ),
           ],
         ),

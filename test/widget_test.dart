@@ -2396,6 +2396,88 @@ void main() {
       ]);
     });
 
+    testWidgets('a mechanic puts a store part on the quote and, once '
+        'approved, orders it for the job', (tester) async {
+      await pumpApproved(tester);
+      await tester.tap(find.byKey(const Key('accept-r1')));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      Future<void> openJob() async {
+        await tester.ensureVisible(find.byKey(const Key('job-r1')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('job-r1')));
+        await tester.pumpAndSettle();
+      }
+
+      await openJob();
+      await tester.ensureVisible(find.byKey(const Key('send-quote-r1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('send-quote-r1')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('line-0-description')),
+        'Fit front brake pads',
+      );
+      await tester.enterText(find.byKey(const Key('line-0-price')), '1200');
+      // The part comes from a store, at the store's price.
+      await tester.dragUntilVisible(
+        find.byKey(const Key('line-add-store')),
+        find.byType(ListView).last,
+        const Offset(0, -200),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('line-add-store')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('store-pick-search')),
+        'brake',
+      );
+      await tester.tap(find.byKey(const Key('store-pick-go')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('store-pick-part1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('line-1-store')), findsOneWidget);
+      expect(find.text('Total KES 4,600'), findsOneWidget);
+      await tester.dragUntilVisible(
+        find.byKey(const Key('quote-send')),
+        find.byType(ListView).last,
+        const Offset(0, -200),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('quote-send')));
+      await tester.pumpAndSettle();
+      final sent = (await inbox.latestQuote('r1'))!;
+      expect(sent.lines.last.listingId, 'part1');
+      expect(find.byKey(const Key('line-from-store')), findsOneWidget);
+      // No ordering before the owner approves.
+      expect(find.byKey(const Key('order-job-parts-r1')), findsNothing);
+
+      // The owner approves.
+      inbox.quotes['r1'] = sent.withStatus(QuoteStatus.approved);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await openJob();
+      await tester.ensureVisible(find.byKey(const Key('order-job-parts-r1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('order-job-parts-r1')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('for this job'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('place-order')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('place-order')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('order-done')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('done-back')));
+      await tester.pumpAndSettle();
+      // The job shows the order.
+      expect(
+        find.textContaining('Ordered from Sample: Kirinyaga Road Spares'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a mechanic marks a job they took as done', (tester) async {
       await pumpApproved(tester);
       expect(find.byKey(const Key('job-done-r1')), findsNothing);

@@ -31,8 +31,14 @@ class QuoteLine {
     required this.description,
     required this.unitPriceKes,
     this.qty = 1,
+    this.listingId,
   });
   final QuoteLineKind kind;
+
+  /// The store part this line is, when the mechanic picked it from a store.
+  final String? listingId;
+
+  bool get fromStore => listingId != null;
   final String description;
   final int qty;
   final int unitPriceKes;
@@ -47,6 +53,7 @@ class QuoteLine {
     'description': description,
     'qty': qty,
     'unit_price_kes': unitPriceKes,
+    'listing_id': ?listingId,
   };
 
   factory QuoteLine.fromRow(Map<String, dynamic> r) => QuoteLine(
@@ -54,6 +61,7 @@ class QuoteLine {
     description: r['description'] as String,
     qty: (r['qty'] as num).toInt(),
     unitPriceKes: (r['unit_price_kes'] as num).toInt(),
+    listingId: r['listing_id'] as String?,
   );
 }
 
@@ -92,7 +100,7 @@ class Quote {
   /// Columns to select from `quotes` (with its lines) for [Quote.fromRow].
   static const columns =
       'id, request_id, status, note, total_kes, created_at, '
-      'quote_lines(position, kind, description, qty, unit_price_kes)';
+      'quote_lines(position, kind, description, qty, unit_price_kes, listing_id)';
 
   factory Quote.fromRow(Map<String, dynamic> r) {
     final lines = [...(r['quote_lines'] as List? ?? const [])]

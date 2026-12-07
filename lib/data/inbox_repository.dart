@@ -264,6 +264,9 @@ class SampleInboxRepository implements InboxRepository {
     if (lines.isEmpty || lines.length > 20) {
       throw AccountException('A quote needs between 1 and 20 lines');
     }
+    if (lines.any((l) => l.fromStore && l.kind != QuoteLineKind.part)) {
+      throw AccountException('Only a part line can come from a store');
+    }
     quotes[requestId] = Quote.draft(
       id: 'sq${++_quoteSeq}',
       requestId: requestId,
