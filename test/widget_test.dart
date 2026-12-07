@@ -1087,14 +1087,24 @@ void main() {
       await tester.scrollUntilVisible(
         find.byKey(const Key('part-price')),
         200,
-        scrollable: find.byType(Scrollable).last,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('part-form')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
       );
       await tester.enterText(find.byKey(const Key('part-price')), '6500');
       await tester.enterText(find.byKey(const Key('part-stock')), '4');
       await tester.scrollUntilVisible(
         find.byKey(const Key('part-save')),
         200,
-        scrollable: find.byType(Scrollable).last,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('part-form')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
       );
       await tester.tap(find.byKey(const Key('part-save')));
       await tester.pumpAndSettle();
@@ -1222,6 +1232,120 @@ void main() {
       // Their own store they can preview.
       final mine = await parts.storeBySlug('sample-kirinyaga-road-spares');
       expect(mine!.isMine, isTrue);
+    });
+
+    testWidgets('a store owner sets up the storefront, keeps stock right '
+        'and sees who buys', (tester) async {
+      await pumpApp(tester, portal: Portal.parts);
+      final dir = account.directory;
+      // A mechanic has bought brake pads, collected.
+      dir.claim(SampleDirectory.mechanicPhone);
+      final buyerParts = SamplePartsRepository(
+        dir,
+        () => SampleDirectory.mechanicPhone,
+      );
+      final buyer = dir.listingOwnedBy(SampleDirectory.mechanicPhone)!;
+      final id = await buyerParts.placeOrder(
+        buyerId: buyer.id,
+        lines: [(partId: 'part1', qty: 1)],
+      );
+      await signIn(tester, '0711 000 002');
+      final shopParts = SamplePartsRepository(
+        dir,
+        () => SampleDirectory.shopPhone,
+      );
+      for (final st in [
+        OrderStatus.confirmed,
+        OrderStatus.ready,
+        OrderStatus.collected,
+      ]) {
+        await shopParts.updateOrder(id, st);
+      }
+
+      // Customers: the mechanic, with what they spent.
+      await tester.tap(find.byKey(const Key('shop-tab-customers')));
+      await tester.pumpAndSettle();
+      expect(find.text('Sample: Baraka Mobile Mechanic'), findsOneWidget);
+      expect(find.textContaining('KES 3,400'), findsWidgets);
+
+      // Storefront: the address, and the owner changes the details.
+      await tester.tap(find.byKey(const Key('shop-tab-storefront')));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('/store/sample-kirinyaga-road-spares'),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.byKey(const Key('store-hours')),
+        'Mon–Sun 7:00–19:00',
+      );
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('store-fee')),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('storefront-panel')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.enterText(find.byKey(const Key('store-fee')), '9000');
+      await tester.ensureVisible(find.byKey(const Key('store-save')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('store-save')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('between KES 0 and 5,000'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('store-fee')), '250');
+      await tester.tap(find.byKey(const Key('store-save')));
+      await tester.pumpAndSettle();
+      expect(find.text('Saved. Buyers see it now.'), findsOneWidget);
+      final shop = dir.shops.first;
+      expect(shop.hours, 'Mon–Sun 7:00–19:00');
+      expect(shop.deliveryFeeKes, 250);
+
+      // Our parts: one more in stock with one tap.
+      await tester.tap(find.byKey(const Key('shop-tab-parts')));
+      await tester.pumpAndSettle();
+      final before = dir.parts.firstWhere((p) => p.id == 'part2').stockQty;
+      await tester.ensureVisible(find.byKey(const Key('stock-plus-part2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('stock-plus-part2')));
+      await tester.pumpAndSettle();
+      expect(dir.parts.firstWhere((p) => p.id == 'part2').stockQty, before + 1);
+      // The aisle is kept when stock changes.
+      expect(
+        dir.parts.firstWhere((p) => p.id == 'part2').category,
+        PartCategory.electrical,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    test('a store worker cannot change the storefront', () async {
+      final dir = SampleDirectory.seeded();
+      final shopId = dir.shops.first.id;
+      dir.addWorker(OrgKind.shop, shopId, '+254733444555');
+      dir.claim('+254733444555');
+      final worker = SamplePartsRepository(dir, () => '+254733444555');
+      expect(
+        () => worker.updateMyStore(shopId, const StoreSettings(about: 'Mine')),
+        throwsA(isA<AccountException>()),
+      );
+      // They still see the numbers.
+      expect((await worker.storeSummary(shopId)).partsLive, 3);
+      // A buyer sees neither.
+      dir.claim(SampleDirectory.mechanicPhone);
+      final buyer = SamplePartsRepository(
+        dir,
+        () => SampleDirectory.mechanicPhone,
+      );
+      expect(
+        () => buyer.storeSummary(shopId),
+        throwsA(isA<AccountException>()),
+      );
+      expect(
+        () => buyer.updateMyStore(shopId, const StoreSettings()),
+        throwsA(isA<AccountException>()),
+      );
     });
 
     testWidgets('a parts shop on a laptop sees orders in columns and what '

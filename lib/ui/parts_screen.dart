@@ -1004,7 +1004,11 @@ class OrderCard extends ConsumerWidget {
             const SizedBox(height: 6),
             Row(
               children: [
-                const Icon(Icons.local_shipping_outlined, size: 16, color: forest),
+                const Icon(
+                  Icons.local_shipping_outlined,
+                  size: 16,
+                  color: forest,
+                ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(

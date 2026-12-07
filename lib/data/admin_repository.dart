@@ -307,7 +307,7 @@ class SupabaseAdminRepository implements AdminRepository {
   Future<List<PartsShop>> shops() async {
     final rows = await _client
         .from('parts_shops')
-        .select('id, name, business_phone, area, status')
+        .select('id, name, business_phone, area, status, slug')
         .order('created_at');
     return [
       for (final r in rows)
@@ -317,6 +317,7 @@ class SupabaseAdminRepository implements AdminRepository {
           phone: r['business_phone'] as String,
           area: r['area'] as String,
           active: r['status'] == 'active',
+          slug: r['slug'] as String?,
         ),
     ];
   }
@@ -720,6 +721,7 @@ class SampleAdminRepository implements AdminRepository {
         phone: s.phone,
         area: s.area,
         active: s.active,
+        slug: s.slug,
       ),
   ];
 

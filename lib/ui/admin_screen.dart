@@ -18,6 +18,7 @@ import 'admin_overview.dart';
 import 'admin_requests.dart';
 import 'admin_search.dart';
 import 'parts_screen.dart';
+import 'store_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -825,6 +826,16 @@ class _ShopsState extends ConsumerState<_ShopsTab> {
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
+                              if (s.slug != null)
+                                Text(
+                                  '/store/${s.slug}',
+                                  key: Key('shop-slug-${s.id}'),
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    color: forest,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
                               Text(
                                 '${s.area} · ${s.phone} · ${s.active ? 'Open to garages and mechanics' : 'Paused'}',
                                 style: const TextStyle(
@@ -850,6 +861,28 @@ class _ShopsState extends ConsumerState<_ShopsTab> {
                                     icon: const Icon(Icons.group_outlined),
                                     label: const Text('People'),
                                   ),
+                                  if (s.slug != null && s.active)
+                                    TextButton.icon(
+                                      key: Key('shop-open-${s.id}'),
+                                      onPressed: () =>
+                                          Navigator.of(context).push(
+                                            MaterialPageRoute<void>(
+                                              builder: (_) => StorePage(
+                                                slug: s.slug!,
+                                                access: const TradeAccess(
+                                                  isAdmin: true,
+                                                ),
+                                                cart: StoreCart(),
+                                                car: null,
+                                                onCar: (_) {},
+                                              ),
+                                            ),
+                                          ),
+                                      icon: const Icon(
+                                        Icons.storefront_outlined,
+                                      ),
+                                      label: const Text('Storefront'),
+                                    ),
                                   TextButton(
                                     key: Key('shop-toggle-${s.id}'),
                                     onPressed: () => _toggle(s),

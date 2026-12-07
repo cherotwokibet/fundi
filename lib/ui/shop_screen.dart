@@ -8,6 +8,8 @@ import '../data/account_repository.dart';
 import '../models/trade.dart';
 import '../state/app_state.dart';
 import 'parts_screen.dart';
+import 'store_admin.dart';
+import 'store_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -28,9 +30,17 @@ const lowStockAt = 2;
 /// shop's parts. Owners and workers see the same thing; our team manages
 /// who works here.
 class ShopScreen extends ConsumerStatefulWidget {
-  const ShopScreen({super.key, required this.shopId, required this.shopName});
+  const ShopScreen({
+    super.key,
+    required this.shopId,
+    required this.shopName,
+    this.isOwner = false,
+  });
   final String shopId;
   final String shopName;
+
+  /// The owner may change the storefront's details; workers see them.
+  final bool isOwner;
 
   /// While the screen is open, new orders are fetched this often.
   static const checkEvery = Duration(seconds: 30);
@@ -47,8 +57,21 @@ class _ShopState extends ConsumerState<ShopScreen> {
   /// Orders still waiting for the shop to confirm them.
   int waiting = 0;
 
-  /// 0: orders, 1: our parts.
+  /// 0: orders, 1: our parts, 2: customers, 3: storefront.
   int tab = 0;
+
+  /// Opens the store as garages and mechanics see it.
+  void _preview(Store s) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => StorePage(
+        slug: s.slug,
+        access: const TradeAccess(),
+        cart: StoreCart(),
+        car: null,
+        onCar: (_) {},
+      ),
+    ),
+  );
 
   @override
   void initState() {
@@ -91,6 +114,41 @@ class _ShopState extends ConsumerState<ShopScreen> {
       messenger.showSnackBar(SnackBar(content: Text(_friendly(e))));
     }
     if (mounted) _reload();
+  }
+
+  /// One more or one less in stock, straight from the list.
+  Future<void> _stock(PartListing p, int qty) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final d = PartDraft.from(p);
+      await ref
+          .read(partsProvider)
+          .savePart(
+            PartDraft(
+              id: d.id,
+              shopId: d.shopId,
+              title: d.title,
+              partNumber: d.partNumber,
+              makes: d.makes,
+              models: d.models,
+              yearFrom: d.yearFrom,
+              yearTo: d.yearTo,
+              condition: d.condition,
+              priceKes: d.priceKes,
+              stockQty: qty < 0 ? 0 : qty,
+              active: d.active,
+              category: d.category,
+            ),
+          );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(_friendly(e))));
+    }
+    if (mounted) {
+      final next = _loadParts();
+      setState(() {
+        parts = next;
+      });
+    }
   }
 
   Future<void> _edit([PartListing? part]) async {
@@ -143,11 +201,27 @@ class _ShopState extends ConsumerState<ShopScreen> {
       : '$waiting new orders to confirm';
 
   Widget _body({required bool wide}) {
+    if (tab == 2) {
+      return StoreCustomersPanel(shopId: widget.shopId, wide: wide);
+    }
+    if (tab == 3) {
+      return StorefrontPanel(
+        shopId: widget.shopId,
+        isOwner: widget.isOwner,
+        wide: wide,
+        onPreview: _preview,
+      );
+    }
     if (tab == 1) {
       return _Loaded<List<PartListing>>(
         future: parts,
-        builder: (list) =>
-            _PartsPanel(parts: list, wide: wide, onAdd: _edit, onEdit: _edit),
+        builder: (list) => _PartsPanel(
+          parts: list,
+          wide: wide,
+          onAdd: _edit,
+          onEdit: _edit,
+          onStock: _stock,
+        ),
       );
     }
     return _Loaded<List<PartsOrder>>(
@@ -216,6 +290,16 @@ class _ShopState extends ConsumerState<ShopScreen> {
                 key: Key('shop-tab-parts'),
                 icon: Icon(Icons.inventory_2_outlined),
                 label: 'Our parts',
+              ),
+              const NavigationDestination(
+                key: Key('shop-tab-customers'),
+                icon: Icon(Icons.groups_outlined),
+                label: 'Customers',
+              ),
+              const NavigationDestination(
+                key: Key('shop-tab-storefront'),
+                icon: Icon(Icons.storefront_outlined),
+                label: 'Storefront',
               ),
             ],
           ),
@@ -298,6 +382,14 @@ class _Sidebar extends StatelessWidget {
             'shop-tab-orders',
           ),
           (1, 'Our parts', Icons.inventory_2_outlined, 0, 'shop-tab-parts'),
+          (2, 'Customers', Icons.groups_outlined, 0, 'shop-tab-customers'),
+          (
+            3,
+            'Storefront',
+            Icons.storefront_outlined,
+            0,
+            'shop-tab-storefront',
+          ),
         ])
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
@@ -738,21 +830,47 @@ class _DoneList extends StatelessWidget {
 }
 
 /// The shop's parts: price, stock, and whether garages can see each one.
-class _PartsPanel extends StatelessWidget {
+class _PartsPanel extends StatefulWidget {
   const _PartsPanel({
     required this.parts,
     required this.wide,
     required this.onAdd,
     required this.onEdit,
+    required this.onStock,
   });
   final List<PartListing> parts;
   final bool wide;
   final VoidCallback onAdd;
   final void Function(PartListing) onEdit;
+  final void Function(PartListing, int) onStock;
+
+  @override
+  State<_PartsPanel> createState() => _PartsPanelState();
+}
+
+class _PartsPanelState extends State<_PartsPanel> {
+  String query = '';
+  PartCategory? aisle;
 
   @override
   Widget build(BuildContext context) {
+    final parts = widget.parts;
+    final wide = widget.wide;
     final shown = parts.where((p) => p.active).length;
+    final q = query.trim().toLowerCase();
+    final list = [
+      for (final p in parts)
+        if ((aisle == null || p.category == aisle) &&
+            (q.isEmpty ||
+                p.title.toLowerCase().contains(q) ||
+                (p.partNumber ?? '').toLowerCase().contains(q) ||
+                (p.models ?? '').toLowerCase().contains(q)))
+          p,
+    ];
+    final aisles = <PartCategory, int>{};
+    for (final p in parts) {
+      aisles[p.category] = (aisles[p.category] ?? 0) + 1;
+    }
     return ListView(
       padding: wide
           ? const EdgeInsets.fromLTRB(24, 20, 24, 24)
@@ -770,20 +888,72 @@ class _PartsPanel extends StatelessWidget {
           style: const TextStyle(color: muted),
         ),
         const SizedBox(height: 12),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: SizedBox(
-            width: wide ? 220 : double.infinity,
-            child: BigButton(
-              key: const Key('add-part'),
-              icon: Icons.add,
-              label: 'List a part',
-              onPressed: onAdd,
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SizedBox(
+              width: wide ? 220 : double.infinity,
+              child: BigButton(
+                key: const Key('add-part'),
+                icon: Icons.add,
+                label: 'List a part',
+                onPressed: widget.onAdd,
+              ),
+            ),
+            if (parts.length > 5)
+              SizedBox(
+                width: wide ? 300 : double.infinity,
+                child: TextField(
+                  key: const Key('shop-part-search'),
+                  onChanged: (v) => setState(() => query = v),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: 'Find a part, number or model',
+                    prefixIcon: const Icon(Icons.search, size: 20),
+                    filled: true,
+                    fillColor: Colors.white,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: hairline),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: hairline),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        if (aisles.length > 1) ...[
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final (c, label, n) in [
+                  (null, 'All', parts.length),
+                  for (final c in PartCategory.values)
+                    if (aisles[c] != null) (c, c.label, aisles[c]!),
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      key: Key('shop-aisle-${c?.code ?? 'all'}'),
+                      label: Text('$label · $n'),
+                      selected: aisle == c,
+                      showCheckmark: false,
+                      onSelected: (_) => setState(() => aisle = c),
+                    ),
+                  ),
+              ],
             ),
           ),
-        ),
+        ],
         const SizedBox(height: 14),
-        if (parts.isNotEmpty)
+        if (list.isNotEmpty)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14),
             decoration: BoxDecoration(
@@ -793,10 +963,10 @@ class _PartsPanel extends StatelessWidget {
             ),
             child: Column(
               children: [
-                for (final (i, p) in parts.indexed)
+                for (final (i, p) in list.indexed)
                   InkWell(
                     key: Key('shop-part-${p.id}'),
-                    onTap: () => onEdit(p),
+                    onTap: () => widget.onEdit(p),
                     child: Container(
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       decoration: BoxDecoration(
@@ -836,7 +1006,7 @@ class _PartsPanel extends StatelessWidget {
                                   ),
                                 ),
                                 Text(
-                                  p.fitment,
+                                  '${p.category.label} · ${p.fitment}',
                                   style: const TextStyle(
                                     color: muted,
                                     fontSize: 13,
@@ -860,20 +1030,59 @@ class _PartsPanel extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            kes(p.priceKes),
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                kes(p.priceKes),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                              // Stock in or sold over the counter: one tap.
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    key: Key('stock-minus-${p.id}'),
+                                    tooltip: 'One less in stock',
+                                    visualDensity: VisualDensity.compact,
+                                    onPressed: p.stockQty == 0
+                                        ? null
+                                        : () =>
+                                              widget.onStock(p, p.stockQty - 1),
+                                    icon: const Icon(
+                                      Icons.remove_circle_outline,
+                                      size: 20,
+                                    ),
+                                  ),
+                                  IconButton(
+                                    key: Key('stock-plus-${p.id}'),
+                                    tooltip: 'One more in stock',
+                                    visualDensity: VisualDensity.compact,
+                                    onPressed: () =>
+                                        widget.onStock(p, p.stockQty + 1),
+                                    icon: const Icon(
+                                      Icons.add_circle_outline,
+                                      size: 20,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
-                          const Icon(Icons.chevron_right, color: muted),
                         ],
                       ),
                     ),
                   ),
               ],
             ),
+          )
+        else if (parts.isNotEmpty)
+          const Padding(
+            padding: EdgeInsets.all(20),
+            child: Text('No part matches.', style: TextStyle(color: muted)),
           ),
       ],
     );
@@ -933,6 +1142,7 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
   );
   late PartCondition condition =
       widget.part?.condition ?? PartCondition.brandNew;
+  late PartCategory category = widget.part?.category ?? PartCategory.other;
   late bool active = widget.part?.active ?? true;
   PickedPhoto? photo;
   bool busy = false;
@@ -997,6 +1207,7 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
           priceKes: int.parse(price.text.trim()),
           stockQty: int.parse(stock.text.trim()),
           active: active,
+          category: category,
         ),
       );
       if (photo != null) {
@@ -1034,6 +1245,7 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
         child: Form(
           key: form,
           child: ListView(
+            key: const Key('part-form'),
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             children: [
               TextFormField(
@@ -1090,6 +1302,29 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
                       validator: _year,
                     ),
                   ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Aisle',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const Text(
+                'Where buyers find it in your store.',
+                style: TextStyle(fontSize: 13, color: muted),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final c in PartCategory.values)
+                    ChoiceChip(
+                      key: Key('part-category-${c.code}'),
+                      label: Text(c.label),
+                      selected: category == c,
+                      onSelected: (_) => setState(() => category = c),
+                    ),
                 ],
               ),
               const SizedBox(height: 14),

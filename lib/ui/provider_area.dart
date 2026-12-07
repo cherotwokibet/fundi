@@ -143,7 +143,11 @@ class _WrongPortalScreen extends ConsumerWidget {
 Widget _destination(TradeAccess access, Membership m) {
   if (m.kind == OrgKind.shop) {
     return m.isLive
-        ? ShopScreen(shopId: m.orgId, shopName: m.orgName)
+        ? ShopScreen(
+            shopId: m.orgId,
+            shopName: m.orgName,
+            isOwner: m.role == MemberRole.owner,
+          )
         : const _PausedScreen(
             title: 'Your shop is paused',
             body: 'Garages and mechanics cannot see your parts right now. Contact our team.',

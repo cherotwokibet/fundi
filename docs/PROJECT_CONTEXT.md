@@ -36,6 +36,38 @@ Every screen is tested against one question: does this make the owner do more?
 
 Gates: 90 verified providers live before Phase 2; 300 paid jobs in the pilot before Phase 3.
 
+## Parts stores: a storefront and a store admin for every shop (7 Dec 2026)
+
+The admin adds a parts shop as before; it becomes a **store** with its own address made
+from its name (`/store/kirinyaga-road-spares`, unique, never reused). Research (Shopify
+and BigCommerce automotive guides, Baymard B2B): shop by vehicle first, part numbers,
+fast search, and quick reordering, since trade buyers buy the same parts again and again;
+a seller portal that runs the whole store.
+- **Who can shop:** only people at approved garages and mobile mechanics, and admins.
+  Parts shop staff now see their own store only (not other shops' catalogues or prices).
+  Car owners never see any of it. Enforced in the database (`is_buyer()`).
+- **Customer end** (`/store`, new portal; also **Stores** from the garage portal's parts
+  search): every store, nearest first, with a search across all of them to compare
+  prices. **One store:** header (about, hours, pickup place, delivery and fee, Call and
+  WhatsApp), **Which car is it for?** (make, model, year: only parts that fit show, with a
+  "Fits your Toyota" tag; parts for all makes always show; kept for the visit, not saved
+  yet), search, **aisles** with counts, sort (popular, price, newest), **Order again**
+  from past orders here, part cards with stock ("Only 2 left", out of stock shown last),
+  add and +/− in place, a cart bar, part details. **Checkout:** steppers, **pickup or
+  delivery** (only where the store delivers, a place is required, its fee added), note,
+  which garage is buying, totals, "pay the store" (M-Pesa in the app later), then the
+  order number and its steps (delivery: On the way, Delivered). One store per order.
+- **Store admin** (`/parts`): Orders and Our parts as before, plus **aisles** on parts,
+  search and aisle filter, **one-tap stock +/−**; **Customers** (sales 7 and 30 days,
+  orders, customers, each buyer with orders, spend, last order, Call/WhatsApp);
+  **Storefront** (its address, See it as buyers do, Copy link, Share on WhatsApp; the
+  owner edits about, hours, pickup, delivery on/off, fee up to KES 5,000, delivery note;
+  workers can see but not change).
+- **Fundi admin:** Parts shops shows each store's address and a Storefront button.
+Database: `20261128000000_stores.sql`, own SQL test `stores_test.sql`. 84 Flutter tests,
+16 SQL test files. Not done yet: photos per part beyond one, saved cars per garage,
+paying in the app (needs the IntaSend keys), delivery tracking beyond the status.
+
 ## Admin console, second pass (7 Dec 2026)
 
 Studied the Realtime Estates admin (cherotwokibet/realtor-platform, apps/admin) and took

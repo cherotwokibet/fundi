@@ -1027,6 +1027,7 @@ class _StoreHeader extends StatelessWidget {
                   outlinedButtonTheme: OutlinedButtonThemeData(
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.white,
+                      iconColor: Colors.white,
                       side: const BorderSide(color: Color(0x55FFFFFF)),
                     ),
                   ),
