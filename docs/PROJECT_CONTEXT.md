@@ -303,6 +303,28 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Car owner: mechanic profile fixed, browse polish (8 Dec 2026)
+
+- **Bug fixed:** a mechanic's profile showed only the Call button and an
+  empty page, on phones and laptops. The call bar stretched to the full
+  screen height and left the profile no room. The bar now takes only the
+  button's height, and a test checks the profile is on screen.
+- **Profile redone:** a dark header with the photo or icon, name, comes to
+  you or garage, area and distance, whether they are free, "ID checked" and
+  the rating ("New on Fundi" before the first review). Facts as cards: the
+  fee and what it covers, how far they come (or "You drive to the garage"),
+  makes, reviews. "What our team checked" lists each check with what it
+  means, and says checking is not a guarantee of the work. On a laptop: two
+  columns, with Call under the header.
+- **Browse:** each card shows the rating (★ 4.7 (38)) or "New on Fundi". A
+  **Free now** filter; a line under the filters ("5 checked mechanics · 3
+  free now · nearest first"). If nobody is free, it says so and offers
+  Show everyone.
+- Find, match, waiting and status screens were reviewed and kept as they
+  are: they are already short and clear, and owners get no new steps.
+
+No database change. 101 Flutter tests, 18 SQL test files.
+
 ## Store parts on quotes, ordered for the job (7 Dec 2026)
 
 Joins jobs and the stores. Writing a quote, the mechanic taps **Add a part from a

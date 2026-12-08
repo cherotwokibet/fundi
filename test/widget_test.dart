@@ -233,6 +233,49 @@ void main() {
       );
     });
 
+    testWidgets('a mechanic\'s profile shows who they are, the fee, what '
+        'was checked, and calls', (tester) async {
+      await pumpApp(tester);
+      await tester.tap(find.byKey(const Key('home-browse')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('browse-count')), findsOneWidget);
+      await tester.tap(find.text('Otieno Mobile Mechanic').first);
+      await tester.pumpAndSettle();
+      // The profile fills the screen; the call button sits under it.
+      expect(find.byKey(const Key('profile-header')), findsOneWidget);
+      expect(
+        tester.getSize(find.byKey(const Key('profile-scroll'))).height,
+        greaterThan(400),
+      );
+      expect(find.text('KES 500'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('profile-checked')),
+        300,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('profile-scroll')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('What our team checked'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('profile-call')));
+      await tester.pump();
+      expect(dialed, ['+254700000001']);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('browse: free now narrows the list', (tester) async {
+      await pumpApp(tester);
+      await tester.tap(find.byKey(const Key('home-browse')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Free now'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('free now · nearest first'), findsOneWidget);
+      expect(find.text('Thika Road Motor Works'), findsNothing);
+    });
+
     Future<void> findMatch(WidgetTester tester) async {
       await tester.tap(find.byKey(const Key('home-find')));
       await tester.pumpAndSettle();

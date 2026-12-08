@@ -126,7 +126,21 @@ class ProviderCard extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              StatusPill(p.availability, setAt: p.availabilitySetAt),
+              Row(
+                children: [
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: StatusPill(
+                        p.availability,
+                        setAt: p.availabilitySetAt,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  RatingLabel(p),
+                ],
+              ),
               const SizedBox(height: 10),
               Text(p.name, style: heading(20)),
               const SizedBox(height: 3),
@@ -184,6 +198,44 @@ class ProviderCard extends ConsumerWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// "★ 4.6 (23)", or "New on Fundi" before the first review.
+class RatingLabel extends StatelessWidget {
+  const RatingLabel(this.provider, {super.key});
+  final ServiceProvider provider;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = provider;
+    if (p.ratingCount == 0) {
+      return const Text(
+        'New on Fundi',
+        style: TextStyle(color: muted, fontSize: 12.5),
+      );
+    }
+    return Semantics(
+      label:
+          'Rated ${p.ratingAvg.toStringAsFixed(1)} out of 5 from '
+          '${p.ratingCount} reviews',
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.star_rounded, size: 17, color: Color(0xFFE0A100)),
+          const SizedBox(width: 2),
+          Text(
+            p.ratingAvg.toStringAsFixed(1),
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+          Text(
+            ' (${p.ratingCount})',
+            style: const TextStyle(color: muted, fontSize: 13),
+          ),
+        ],
       ),
     );
   }
