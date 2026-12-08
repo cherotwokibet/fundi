@@ -92,7 +92,25 @@ picture marked **Example photo**, so nobody takes it for the part.
   and a note on top says how many have gone quiet, since a call often brings them
   back.
 
-No database change. 88 Flutter tests, 17 SQL test files.
+- **Customer side, shop style (store list and store page):** laid out like a big
+  online shop. A white top bar stays put: on the store list the Fundi parts mark,
+  *Search every store for a part* and My orders; on a store page the store's
+  mark and name, a search of that store, and a cart button with the count.
+  Store list: photo banner (*Spare parts from checked Nairobi stores*, Compare
+  prices), **Shop by aisle** photo tiles that open the all-store search on that
+  aisle, store cards, and *How it works* in three steps. Store page: a photo
+  banner (name, area, about, Call, WhatsApp), four info cards (trade only,
+  delivery or pickup, where to collect, hours), Order again, aisle photo tiles,
+  the car bar, then a product grid of 2 columns on a phone up to 5 on a laptop.
+  Each product card: square photo (a shop's own photo kept whole on white; the
+  aisle picture otherwise, marked Example photo), tags on the photo (Fits your
+  Toyota, Used, Popular), aisle, two-line name, fits, price, stock, and a
+  full-width **Add to cart** that turns into a − qty + stepper. Out of stock is
+  greyed with a label. A part opens as a sheet on a phone and a two-column window
+  on a laptop. The page ends with the store's details and how buying works. On a
+  laptop the cart bar floats bottom-right.
+
+No database change. 89 Flutter tests, 17 SQL test files.
 
 ## Store parts on quotes, ordered for the job (7 Dec 2026)
 

@@ -16,8 +16,11 @@ String _friendly(Object e) => e is AccountException
 /// The spare parts marketplace for registered garages and mechanics (and
 /// parts shop people, who can look but not order). Car owners never reach it.
 class PartsMarketScreen extends ConsumerStatefulWidget {
-  const PartsMarketScreen({super.key, required this.access});
+  const PartsMarketScreen({super.key, required this.access, this.aisle});
   final TradeAccess access;
+
+  /// Open on one aisle (from a store list's aisle tiles).
+  final PartCategory? aisle;
 
   @override
   ConsumerState<PartsMarketScreen> createState() => _MarketState();
@@ -127,7 +130,7 @@ class _MarketState extends ConsumerState<PartsMarketScreen> {
   }
 
   /// The aisle being looked at, if any. Narrows the results to that aisle.
-  PartCategory? aisle;
+  late PartCategory? aisle = widget.aisle;
 
   void _pickAisle(PartCategory c) =>
       setState(() => aisle = aisle == c ? null : c);
@@ -818,9 +821,21 @@ class _PartCard extends ConsumerWidget {
 
 /// A part photo from the private bucket, through a short-lived link.
 class PartPhoto extends ConsumerWidget {
-  const PartPhoto(this.path, {super.key, this.size = 64});
+  const PartPhoto(
+    this.path, {
+    super.key,
+    this.size = 64,
+    this.fit = BoxFit.cover,
+    this.background = tint,
+    this.radius = 8,
+  });
   final String path;
   final double size;
+
+  /// Shops' own photos often show the part on white: contain keeps it whole.
+  final BoxFit fit;
+  final Color background;
+  final double radius;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -829,16 +844,16 @@ class PartPhoto extends ConsumerWidget {
       builder: (_, snap) {
         final url = snap.data ?? '';
         return ClipRRect(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(radius),
           child: Container(
             width: size,
             height: size,
-            color: tint,
+            color: background,
             child: url.isEmpty
                 ? const Icon(Icons.image_outlined, color: muted)
                 : Image.network(
                     url,
-                    fit: BoxFit.cover,
+                    fit: fit,
                     errorBuilder: (_, _, _) =>
                         const Icon(Icons.broken_image_outlined, color: muted),
                   ),

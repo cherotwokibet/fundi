@@ -1202,6 +1202,8 @@ void main() {
       const card = Key('store-card-sample-kirinyaga-road-spares');
       expect(find.byKey(card), findsOneWidget);
       expect(find.textContaining('Delivery KES 300'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(card));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(card));
       await tester.pumpAndSettle();
       expect(find.text('Sample: Kirinyaga Road Spares'), findsWidgets);
@@ -1269,10 +1271,26 @@ void main() {
       await tester.tap(find.byKey(const Key('done-back')));
       await tester.pumpAndSettle();
       expect(find.text('Order again'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('again-part1')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('again-part1')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('cart-bar')), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('an aisle on the store list searches every store in it', (
+      tester,
+    ) async {
+      await pumpApp(tester, portal: Portal.store);
+      await signIn(tester, '0711 000 001');
+      final brakes = find.byKey(const Key('stores-aisle-brakes'));
+      await tester.ensureVisible(brakes);
+      await tester.pumpAndSettle();
+      await tester.tap(brakes);
+      await tester.pumpAndSettle();
+      expect(find.text('Front brake pads'), findsOneWidget);
+      expect(find.textContaining('Engine oil'), findsNothing);
     });
 
     testWidgets('parts shop staff cannot shop other stores', (tester) async {
