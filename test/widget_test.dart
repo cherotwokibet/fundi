@@ -1114,6 +1114,21 @@ void main() {
       );
 
       await signIn(tester, '0711 000 002');
+      // The store lands on Home: what needs doing, then its numbers.
+      expect(find.byKey(const Key('store-home')), findsOneWidget);
+      expect(
+        find.textContaining('Sample: Kirinyaga Road Spares'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('1 new order is waiting for you to confirm.'),
+        findsOneWidget,
+      );
+      expect(find.text('1 new order to confirm'), findsOneWidget);
+      expect(find.byKey(const Key('home-low-part2')), findsOneWidget);
+      // Needs-you-now opens the orders.
+      await tester.tap(find.byKey(const Key('home-todo-new')));
+      await tester.pumpAndSettle();
       expect(find.text('Sample: Kirinyaga Road Spares'), findsOneWidget);
       expect(find.text(buyer.name), findsOneWidget);
       expect(find.text('1 new order to confirm'), findsOneWidget);
@@ -1362,6 +1377,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Sample: Baraka Mobile Mechanic'), findsOneWidget);
+      await tester.ensureVisible(
+        find.byKey(const Key('customers-sort-recent')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('customers-sort-recent')));
       await tester.pumpAndSettle();
       expect(find.text('Sample: Baraka Mobile Mechanic'), findsOneWidget);
@@ -1464,6 +1483,11 @@ void main() {
         lines: [(partId: 'part1', qty: 1)],
       );
       await signIn(tester, '0711 000 002');
+      expect(find.byKey(const Key('home-chart')), findsOneWidget);
+      expect(find.byKey(const Key('home-top')), findsOneWidget);
+      expect(find.byKey(const Key('home-low-part2')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('shop-tab-orders')));
+      await tester.pumpAndSettle();
       final order = dir.orders.single.order;
       Finder inColumn(String col) => find.descendant(
         of: find.byKey(Key('shop-col-$col')),
@@ -1508,8 +1532,9 @@ void main() {
       await signIn(tester, '0733 000 111');
       await tester.tap(find.byKey(const Key('go-portal-parts')));
       await tester.pumpAndSettle();
-      expect(find.text(shop.name), findsOneWidget);
-      expect(find.text('Our parts'), findsOneWidget);
+      expect(find.byKey(const Key('store-home')), findsOneWidget);
+      expect(find.textContaining(shop.name), findsOneWidget);
+      expect(find.byKey(const Key('shop-tab-parts')), findsOneWidget);
     });
   });
 

@@ -10,6 +10,7 @@ import '../state/app_state.dart';
 import 'parts_screen.dart';
 import 'photos.dart';
 import 'store_admin.dart';
+import 'store_home.dart';
 import 'store_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -58,7 +59,7 @@ class _ShopState extends ConsumerState<ShopScreen> {
   /// Orders still waiting for the shop to confirm them.
   int waiting = 0;
 
-  /// 0: orders, 1: our parts, 2: customers, 3: storefront.
+  /// 0: home, 1: orders, 2: our parts, 3: customers, 4: storefront.
   int tab = 0;
 
   /// Opens the store as garages and mechanics see it.
@@ -201,11 +202,39 @@ class _ShopState extends ConsumerState<ShopScreen> {
       ? '1 new order to confirm'
       : '$waiting new orders to confirm';
 
+  Future<void> _previewMine() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final s = await ref.read(partsProvider).myStore(widget.shopId);
+      if (s != null && mounted) _preview(s);
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(_friendly(e))));
+    }
+  }
+
   Widget _body({required bool wide}) {
-    if (tab == 2) {
-      return StoreCustomersPanel(shopId: widget.shopId, wide: wide);
+    if (tab == 0) {
+      return _Loaded<List<PartsOrder>>(
+        future: orders,
+        builder: (list) => _Loaded<List<PartListing>>(
+          future: parts,
+          builder: (p) => StoreHomePanel(
+            shopName: widget.shopName,
+            orders: list,
+            parts: p,
+            wide: wide,
+            onTab: (i) => setState(() => tab = i),
+            onAdd: _edit,
+            onEditPart: _edit,
+            onPreview: _previewMine,
+          ),
+        ),
+      );
     }
     if (tab == 3) {
+      return StoreCustomersPanel(shopId: widget.shopId, wide: wide);
+    }
+    if (tab == 4) {
       return StorefrontPanel(
         shopId: widget.shopId,
         isOwner: widget.isOwner,
@@ -213,7 +242,7 @@ class _ShopState extends ConsumerState<ShopScreen> {
         onPreview: _preview,
       );
     }
-    if (tab == 1) {
+    if (tab == 2) {
       return _Loaded<List<PartListing>>(
         future: parts,
         builder: (list) => _PartsPanel(
@@ -269,7 +298,13 @@ class _ShopState extends ConsumerState<ShopScreen> {
           appBar: AppBar(
             backgroundColor: consolePage,
             title: Text(
-              const ['Orders', 'Our parts', 'Customers', 'Storefront'][tab],
+              const [
+                'Home',
+                'Orders',
+                'Our parts',
+                'Customers',
+                'Storefront',
+              ][tab],
             ),
             actions: [
               TextButton(onPressed: _signOut, child: const Text('Sign out')),
@@ -280,7 +315,13 @@ class _ShopState extends ConsumerState<ShopScreen> {
             backgroundColor: Colors.white,
             indicatorColor: lime,
             onDestinationSelected: (i) => setState(() => tab = i),
+            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
             destinations: [
+              const NavigationDestination(
+                key: Key('shop-tab-home'),
+                icon: Icon(Icons.space_dashboard_outlined),
+                label: 'Home',
+              ),
               NavigationDestination(
                 key: const Key('shop-tab-orders'),
                 icon: Badge(
@@ -293,7 +334,7 @@ class _ShopState extends ConsumerState<ShopScreen> {
               const NavigationDestination(
                 key: Key('shop-tab-parts'),
                 icon: Icon(Icons.inventory_2_outlined),
-                label: 'Our parts',
+                label: 'Parts',
               ),
               const NavigationDestination(
                 key: Key('shop-tab-customers'),
@@ -303,7 +344,7 @@ class _ShopState extends ConsumerState<ShopScreen> {
               const NavigationDestination(
                 key: Key('shop-tab-storefront'),
                 icon: Icon(Icons.storefront_outlined),
-                label: 'Storefront',
+                label: 'Store',
               ),
             ],
           ),
@@ -378,17 +419,18 @@ class _Sidebar extends StatelessWidget {
         Text(shopName, style: const TextStyle(color: _onForest, fontSize: 13)),
         const SizedBox(height: 16),
         for (final (i, label, icon, count, key) in [
+          (0, 'Home', Icons.space_dashboard_outlined, 0, 'shop-tab-home'),
           (
-            0,
+            1,
             'Orders',
             Icons.receipt_long_outlined,
             waiting,
             'shop-tab-orders',
           ),
-          (1, 'Our parts', Icons.inventory_2_outlined, 0, 'shop-tab-parts'),
-          (2, 'Customers', Icons.groups_outlined, 0, 'shop-tab-customers'),
+          (2, 'Our parts', Icons.inventory_2_outlined, 0, 'shop-tab-parts'),
+          (3, 'Customers', Icons.groups_outlined, 0, 'shop-tab-customers'),
           (
-            3,
+            4,
             'Storefront',
             Icons.storefront_outlined,
             0,

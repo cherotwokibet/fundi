@@ -130,6 +130,18 @@ picture marked **Example photo**, so nobody takes it for the part.
   first. Two columns on a laptop, pull down to refresh, and an empty state
   with Find parts.
 
+- **Store Home (store admin dashboard):** a store now lands on **Home**, before
+  Orders. A green header greets the shop, says what is waiting (*1 new order is
+  waiting for you to confirm*) and has **Add a part** and **See your store**.
+  Four numbers: collected in 7 days (against last week), orders in 30 days,
+  buyers in 30 days, parts in stock (and how many are running low). An orders
+  chart for the last 14 days; **Needs you now** (new orders, orders to get
+  ready, waiting for pickup, parts running low or out, parts without a photo),
+  each a tap away; **Latest orders** with their status; **Top sellers** in 30
+  days. On a phone it is one column with Needs you now first, and the bottom
+  bar reads Home, Orders, Parts, Customers, Store. Worked out from the store's
+  own orders and parts, so no new backend call.
+
 No database change. 89 Flutter tests, 17 SQL test files.
 
 ## Store parts on quotes, ordered for the job (7 Dec 2026)
