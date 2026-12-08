@@ -1186,7 +1186,32 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('part-save')));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Shock absorber'),
+        300,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('shop-parts')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       expect(find.text('Shock absorber'), findsOneWidget);
+      // Filters: the alternator (2 left) is running low.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('shop-filter-low')),
+        -300,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('shop-parts')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.tap(find.byKey(const Key('shop-filter-low')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('shop-part-part2')), findsOneWidget);
+      expect(find.text('Shock absorber'), findsNothing);
       // The mechanic can now find it.
       final found = await mechanicParts.search(query: 'shock', make: 'nissan');
       expect(found.single.priceKes, 6500);

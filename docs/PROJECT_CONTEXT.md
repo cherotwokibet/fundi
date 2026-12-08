@@ -142,6 +142,15 @@ picture marked **Example photo**, so nobody takes it for the part.
   bar reads Home, Orders, Parts, Customers, Store. Worked out from the store's
   own orders and parts, so no new backend call.
 
+- **Our parts (store admin):** title with how many parts, how many buyers see
+  and what the stock is worth, and **List a part**. Filters with counts: All,
+  In stock, Running low, Out of stock, Hidden. Search by part, number, make or
+  model; sort by name, least stock, or price; aisle chips. On a laptop a table
+  (photo, part and fitment, aisle, price, a − n + stock stepper, status); on a
+  phone one card per part with the same stepper. A part with no photo shows its
+  aisle's example picture faded with a camera on it. No parts yet shows *List
+  your first part*.
+
 No database change. 89 Flutter tests, 17 SQL test files.
 
 ## Store parts on quotes, ordered for the job (7 Dec 2026)
