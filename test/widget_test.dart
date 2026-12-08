@@ -1237,6 +1237,35 @@ void main() {
       expect(find.text('Engine oil 5W-30, 4 litres'), findsOneWidget);
       expect(find.text('2 × KES 4,200'), findsOneWidget);
 
+      // Can't supply it: asked first; keeping the order changes nothing.
+      final second = dir.orders
+          .map((e) => e.order)
+          .firstWhere((o) => o.status == OrderStatus.placed);
+      PartsOrder now() => dir.orders
+          .map((e) => e.order)
+          .firstWhere((o) => o.id == second.id);
+      await tester.ensureVisible(find.byKey(Key('order-cancel-${second.id}')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('order-cancel-${second.id}')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('cancel-dialog')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('cancel-keep')));
+      await tester.pumpAndSettle();
+      expect(now().status, OrderStatus.placed);
+      // Confirmed: cancelled, and the part marked out of stock with it.
+      await tester.tap(find.byKey(Key('order-cancel-${second.id}')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('cancel-confirm')));
+      await tester.pumpAndSettle();
+      expect(now().status, OrderStatus.cancelled);
+      expect(dir.parts.firstWhere((p) => p.id == 'part3').stockQty, 0);
+      expect(
+        find.text('Order #${second.ref} cancelled. The buyer is told.'),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+
       await tester.tap(find.byKey(const Key('shop-tab-parts')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('add-part')));

@@ -114,10 +114,48 @@ class _ShopState extends ConsumerState<ShopScreen> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       await ref.read(partsProvider).updateOrder(o.id, to);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(switch (to) {
+            OrderStatus.confirmed =>
+              'Order #${o.ref} confirmed. The buyer is told.',
+            OrderStatus.ready =>
+              o.delivered
+                  ? 'Order #${o.ref} is on the way. The buyer is told.'
+                  : 'Order #${o.ref} is ready. The buyer is told to collect it.',
+            OrderStatus.collected =>
+              'Order #${o.ref} done. ${kes(o.totalKes)} counted as collected.',
+            OrderStatus.cancelled =>
+              'Order #${o.ref} cancelled. The buyer is told.',
+            _ => 'Order #${o.ref} updated.',
+          }),
+        ),
+      );
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(_friendly(e))));
     }
     if (mounted) _reload();
+  }
+
+  /// Cancelling tells the buyer at once and cannot be undone, so ask first.
+  /// When the shop cannot supply a new order, its parts can be marked out of
+  /// stock in the same step, so the next buyer is not turned away too.
+  Future<void> _cancel(PartsOrder o) async {
+    final cantSupply = o.status == OrderStatus.placed;
+    final outOfStock = await showDialog<bool>(
+      context: context,
+      builder: (_) => _CancelDialog(order: o, cantSupply: cantSupply),
+    );
+    if (outOfStock == null || !mounted) return;
+    await _move(o, OrderStatus.cancelled);
+    if (outOfStock) {
+      final ids = {for (final i in o.items) ?i.partId};
+      final list = await parts;
+      await _saveDrafts([
+        for (final p in list)
+          if (ids.contains(p.id)) PartDraft.from(p).copyWith(stockQty: 0),
+      ]);
+    }
   }
 
   /// Changes straight from the list: stock, price, shown or hidden. Each
@@ -189,7 +227,7 @@ class _ShopState extends ConsumerState<ShopScreen> {
           foregroundColor: muted,
           minimumSize: const Size(0, 48),
         ),
-        onPressed: () => _move(o, OrderStatus.cancelled),
+        onPressed: () => _cancel(o),
         child: Text(
           o.status == OrderStatus.placed ? "Can't supply it" : 'Cancel',
         ),
@@ -362,6 +400,79 @@ class _ShopState extends ConsumerState<ShopScreen> {
 }
 
 /// Waits for a list once; a background refresh keeps showing the last one.
+/// Asks before an order is cancelled. Pops null to keep the order, or
+/// whether to mark its parts out of stock too.
+class _CancelDialog extends StatefulWidget {
+  const _CancelDialog({required this.order, required this.cantSupply});
+  final PartsOrder order;
+  final bool cantSupply;
+
+  @override
+  State<_CancelDialog> createState() => _CancelDialogState();
+}
+
+class _CancelDialogState extends State<_CancelDialog> {
+  late bool outOfStock = widget.cantSupply;
+
+  @override
+  Widget build(BuildContext context) {
+    final o = widget.order;
+    return AlertDialog(
+      key: const Key('cancel-dialog'),
+      title: Text(
+        widget.cantSupply
+            ? "Can't supply order #${o.ref}?"
+            : 'Cancel order #${o.ref}?',
+      ),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${o.buyerName} is told at once, and the order cannot be opened '
+              'again.',
+            ),
+            const SizedBox(height: 8),
+            Text(
+              o.items.map((i) => '${i.qty} × ${i.title}').join(', '),
+              style: const TextStyle(color: muted),
+            ),
+            if (widget.cantSupply) ...[
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                key: const Key('cancel-out-of-stock'),
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: outOfStock,
+                onChanged: (v) => setState(() => outOfStock = v ?? false),
+                title: const Text('Also mark these parts out of stock'),
+                subtitle: const Text(
+                  'So the next buyer is not turned away too.',
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const Key('cancel-keep'),
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Keep the order'),
+        ),
+        FilledButton(
+          key: const Key('cancel-confirm'),
+          style: FilledButton.styleFrom(backgroundColor: danger),
+          onPressed: () => Navigator.pop(context, outOfStock),
+          child: Text(widget.cantSupply ? "Can't supply it" : 'Cancel order'),
+        ),
+      ],
+    );
+  }
+}
+
 class _Loaded<T> extends StatelessWidget {
   const _Loaded({required this.future, required this.builder});
   final Future<T> future;

@@ -303,6 +303,20 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Store: the Orders page, cancelling (8 Dec 2026)
+
+- Cancelling an order, or saying "can't supply" a new one, now asks first. The box
+  names the buyer, lists the parts and says the order cannot be opened again. "Keep
+  the order" backs out.
+- The box has a tick for "Also mark these parts out of stock", on by default for a
+  new order the shop can't supply. When ticked, those parts drop to 0 in stock, so
+  the next buyer is not turned away too.
+- Each step now shows a short message: confirmed (the buyer is told), ready or on
+  the way, done with the amount counted as collected, or cancelled.
+- The box is a fixed width on wide screens, so it doesn't stretch across the board.
+
+No database change. 101 Flutter tests, 18 SQL test files.
+
 ## Store: Our parts, third look (8 Dec 2026)
 
 - "Sold" became "Ordered" (tile, column, and "N ordered in 30 days" on phones). The
