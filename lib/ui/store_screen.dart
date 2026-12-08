@@ -4503,17 +4503,18 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
   Widget build(BuildContext context) {
     final done = placed;
     if (done != null) {
-      return _Placed(
+      return OrderPlaced(
         done,
+        buyerId: buyer!.orgId,
         store: placedFrom,
         parts: placedParts,
         forJob: widget.requestId != null,
-        onBack: () => Navigator.pop(context, done),
-        onOrders: () => Navigator.of(context).pushReplacement(
+        onBack: (now) => Navigator.pop(context, now),
+        onOrders: (now) => Navigator.of(context).pushReplacement(
           MaterialPageRoute<void>(
             builder: (_) => BuyerOrdersScreen(access: widget.access),
           ),
-          result: done,
+          result: now,
         ),
       );
     }
@@ -5548,51 +5549,156 @@ class _Choice extends StatelessWidget {
 
 /// The order is sent: the number, where it stands, what was ordered, and
 /// who to call.
-class _Placed extends StatelessWidget {
-  const _Placed(
-    this.o, {
+/// The page after an order is sent. It keeps checking with the store, so
+/// "Confirmed", "Ready" and the rest show up without leaving the page.
+class OrderPlaced extends ConsumerStatefulWidget {
+  const OrderPlaced(
+    this.order, {
+    super.key,
+    required this.buyerId,
     required this.store,
     required this.parts,
     required this.forJob,
     required this.onBack,
     required this.onOrders,
   });
-  final PartsOrder o;
+  final PartsOrder order;
+  final String buyerId;
   final Store? store;
   final Map<String, PartListing> parts;
   final bool forJob;
-  final VoidCallback onBack;
-  final VoidCallback onOrders;
+  final ValueChanged<PartsOrder> onBack;
+  final ValueChanged<PartsOrder> onOrders;
+
+  /// How often the page asks the store where the order stands.
+  static const checkEvery = Duration(seconds: 30);
+
+  @override
+  ConsumerState<OrderPlaced> createState() => _OrderPlacedState();
+}
+
+class _OrderPlacedState extends ConsumerState<OrderPlaced> {
+  late PartsOrder o = widget.order;
+  Timer? _timer;
+  bool cancelling = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(OrderPlaced.checkEvery, (_) => _check());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _check() async {
+    if (!o.status.isOpen) {
+      _timer?.cancel();
+      return;
+    }
+    try {
+      final mine = await ref.read(partsProvider).buyerOrders([widget.buyerId]);
+      final now = mine.where((x) => x.id == o.id).firstOrNull;
+      if (!mounted || now == null || now.status == o.status) return;
+      setState(() => o = now);
+    } catch (_) {
+      // A missed check is fine; the next one tries again.
+    }
+  }
+
+  Future<void> _cancel() async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        key: const Key('done-cancel-dialog'),
+        title: Text('Cancel order #${o.ref}?'),
+        content: Text(
+          '${o.shopName} is told at once. There is nothing to pay.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d, false),
+            child: const Text('Keep it'),
+          ),
+          FilledButton(
+            key: const Key('done-cancel-yes'),
+            style: FilledButton.styleFrom(backgroundColor: danger),
+            onPressed: () => Navigator.pop(d, true),
+            child: const Text('Cancel order'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => cancelling = true);
+    try {
+      await ref.read(partsProvider).updateOrder(o.id, OrderStatus.cancelled);
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(_friendly(e))));
+    }
+    await _check();
+    if (mounted) setState(() => cancelling = false);
+  }
 
   @override
   Widget build(BuildContext context) {
+    final store = widget.store;
+    final forJob = widget.forJob;
     final wide = MediaQuery.sizeOf(context).width >= 900;
     final track = _Track(o);
     final where = _Where(o, store: store, forJob: forJob);
-    final receipt = _Receipt(o, parts: parts);
+    final receipt = _Receipt(o, parts: widget.parts);
     final help = _Card(
       key: const Key('done-help'),
-      title: 'Need to change something?',
+      title: switch (o.status) {
+        OrderStatus.placed => 'Need to change something?',
+        OrderStatus.cancelled => 'Still need the parts?',
+        _ => 'Questions about it?',
+      },
       children: [
-        const Text(
-          'You can cancel in My orders until the store confirms. For '
-          'anything else, call the store.',
-          style: TextStyle(color: muted, fontSize: 13.5, height: 1.4),
-        ),
+        Text(switch (o.status) {
+          OrderStatus.placed =>
+            'You can cancel until the store confirms. For anything else, '
+                'call the store.',
+          OrderStatus.cancelled =>
+            'Order again from the store, or call them to ask about stock.',
+          _ => 'The store has it in hand. To change anything, call them.',
+        }, style: const TextStyle(color: muted, fontSize: 13.5, height: 1.4)),
         const SizedBox(height: 10),
         Row(
           children: [
             Expanded(
               child: Text(
-                o.shopPhone,
+                _localPhone(o.shopPhone),
+                key: const Key('done-store-phone'),
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
             PhoneActions(o.shopPhone, callKey: const Key('done-call-store')),
           ],
         ),
+        if (o.status == OrderStatus.placed) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            key: const Key('done-cancel'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: danger,
+              side: const BorderSide(color: Color(0xFFE9C4C0)),
+              minimumSize: const Size.fromHeight(44),
+            ),
+            onPressed: cancelling ? null : _cancel,
+            icon: const Icon(Icons.close, size: 18),
+            label: const Text('Cancel this order'),
+          ),
+        ],
       ],
     );
+    void onBack() => widget.onBack(o);
+    void onOrders() => widget.onOrders(o);
     return Scaffold(
       backgroundColor: _page,
       bottomNavigationBar: SafeArea(
@@ -5648,7 +5754,7 @@ class _Placed extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _Hero(o),
+                _Hero(o, store: store),
                 const SizedBox(height: 14),
                 if (wide)
                   Row(
@@ -5690,12 +5796,45 @@ class _Placed extends StatelessWidget {
 
 /// The green banner: sent, to whom, the order number to read out.
 class _Hero extends StatelessWidget {
-  const _Hero(this.o);
+  const _Hero(this.o, {this.store});
   final PartsOrder o;
+  final Store? store;
 
   @override
   Widget build(BuildContext context) {
     const soft = Color(0xFFDCE8E0);
+    final off = o.status == OrderStatus.cancelled;
+    final from = store?.pickupNote ?? store?.area;
+    final (title, body) = switch (o.status) {
+      OrderStatus.placed => (
+        'Order sent to ${o.shopName}',
+        'The store confirms it next. You get a text when it does.',
+      ),
+      OrderStatus.confirmed => (
+        '${o.shopName} confirmed it',
+        o.delivered
+            ? 'They are getting it ready to send.'
+            : 'They are getting it ready. We text you when you can collect.',
+      ),
+      OrderStatus.ready when o.delivered => (
+        'Your parts are on the way',
+        'To ${o.deliveryPlace ?? 'you'}. Pay the store when it arrives.',
+      ),
+      OrderStatus.ready => (
+        'Ready to collect',
+        from == null
+            ? 'Pay the store when you collect.'
+            : 'From $from. Pay the store when you collect.',
+      ),
+      OrderStatus.collected => (
+        o.delivered ? 'Delivered' : 'Collected',
+        'All done. Thank you for ordering on Fundi.',
+      ),
+      OrderStatus.cancelled => (
+        'Order cancelled',
+        'Nothing to pay. The store will not get it ready.',
+      ),
+    };
     Widget fact(IconData icon, String text) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -5725,22 +5864,28 @@ class _Hero extends StatelessWidget {
             child: Container(
               width: 52,
               height: 52,
-              decoration: const BoxDecoration(
-                color: lime,
+              decoration: BoxDecoration(
+                color: off ? Colors.white : lime,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.check, color: forest, size: 30),
+              child: Icon(
+                off ? Icons.close : Icons.check,
+                color: off ? danger : forest,
+                size: 30,
+              ),
             ),
           ),
           const SizedBox(height: 14),
           Text(
-            'Order sent to ${o.shopName}',
+            title,
+            key: const Key('done-title'),
             style: heading(26, color: Colors.white),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'The store confirms it next. You get a text when it does.',
-            style: TextStyle(color: soft, height: 1.4),
+          Text(
+            body,
+            key: const Key('done-body'),
+            style: const TextStyle(color: soft, height: 1.4),
           ),
           const SizedBox(height: 16),
           Container(
@@ -5810,9 +5955,15 @@ class _Hero extends StatelessWidget {
 
 /// A white card with a title.
 class _Card extends StatelessWidget {
-  const _Card({super.key, required this.title, required this.children});
+  const _Card({
+    super.key,
+    required this.title,
+    required this.children,
+    this.trailing,
+  });
   final String title;
   final List<Widget> children;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -5825,9 +5976,19 @@ class _Card extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          title,
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            ?trailing,
+          ],
         ),
         const SizedBox(height: 12),
         ...children,
@@ -5844,12 +6005,60 @@ class _Track extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const ok = Color(0xFF135C37);
+    if (o.status == OrderStatus.cancelled) {
+      return _Card(
+        key: const Key('done-track'),
+        title: 'Where it stands',
+        children: [
+          Container(
+            key: const Key('done-cancelled'),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFBEDEB),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.cancel_outlined, color: danger, size: 20),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Cancelled. The store has been told.',
+                    style: TextStyle(
+                      color: danger,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+    // How many steps are done; the one after is next.
+    final reached = switch (o.status) {
+      OrderStatus.placed => 1,
+      OrderStatus.confirmed => 2,
+      OrderStatus.ready => 3,
+      _ => 4,
+    };
     final steps = [
       ('Sent', 'Your order is with the store · ${whenText(o.createdAt)}'),
-      ('Confirmed by the store', 'Usually within the hour. You get a text.'),
+      (
+        'Confirmed by the store',
+        reached > 1
+            ? 'They are getting it ready.'
+            : 'Usually within the hour. You get a text.',
+      ),
       o.delivered
           ? ('On the way', 'To ${o.deliveryPlace ?? 'you'}.')
-          : ('Ready to collect', 'We text you when it is ready.'),
+          : (
+              'Ready to collect',
+              reached > 2
+                  ? 'Waiting for you at the store.'
+                  : 'We text you when it is ready.',
+            ),
       o.delivered
           ? ('Delivered', 'Pay the store when it arrives.')
           : ('Collected', 'Pay the store when you collect.'),
@@ -5857,6 +6066,20 @@ class _Track extends StatelessWidget {
     return _Card(
       key: const Key('done-track'),
       title: 'Where it stands',
+      trailing: reached < 4
+          ? const Row(
+              key: Key('done-live'),
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.sync, size: 14, color: muted),
+                SizedBox(width: 4),
+                Text(
+                  'Updates by itself',
+                  style: TextStyle(fontSize: 12, color: muted),
+                ),
+              ],
+            )
+          : null,
       children: [
         for (final (i, (t, d)) in steps.indexed)
           IntrinsicHeight(
@@ -5868,31 +6091,32 @@ class _Track extends StatelessWidget {
                   child: Column(
                     children: [
                       Container(
+                        key: Key('done-step-$i'),
                         width: 24,
                         height: 24,
                         decoration: BoxDecoration(
-                          color: i == 0
+                          color: i < reached
                               ? ok
-                              : i == 1
+                              : i == reached
                               ? const Color(0xFFFFF4DB)
                               : Colors.white,
                           shape: BoxShape.circle,
                           border: Border.all(
-                            color: i == 0
+                            color: i < reached
                                 ? ok
-                                : i == 1
+                                : i == reached
                                 ? warnInk
                                 : hairline,
                             width: 2,
                           ),
                         ),
-                        child: i == 0
+                        child: i < reached
                             ? const Icon(
                                 Icons.check,
                                 size: 14,
                                 color: Colors.white,
                               )
-                            : i == 1
+                            : i == reached
                             ? const Icon(
                                 Icons.more_horiz,
                                 size: 14,
@@ -5904,7 +6128,9 @@ class _Track extends StatelessWidget {
                         Expanded(
                           child: Container(
                             width: 2,
-                            color: i == 0 ? ok : const Color(0xFFE6E9E3),
+                            color: i < reached - 1
+                                ? ok
+                                : const Color(0xFFE6E9E3),
                           ),
                         ),
                     ],
@@ -5926,14 +6152,14 @@ class _Track extends StatelessWidget {
                               child: Text(
                                 t,
                                 style: TextStyle(
-                                  fontWeight: i <= 1
+                                  fontWeight: i <= reached
                                       ? FontWeight.w800
                                       : FontWeight.w600,
-                                  color: i <= 1 ? ink : muted,
+                                  color: i <= reached ? ink : muted,
                                 ),
                               ),
                             ),
-                            if (i == 1) ...[
+                            if (i == reached) ...[
                               const SizedBox(width: 8),
                               Container(
                                 key: const Key('done-now'),
@@ -5972,6 +6198,18 @@ class _Track extends StatelessWidget {
       ],
     );
   }
+}
+
+/// A Kenyan number as people say it: +254711000002 → 0711 000 002.
+String _localPhone(String p) {
+  final d = p.replaceAll(RegExp(r'[^0-9]'), '');
+  final local = d.startsWith('254') && d.length == 12
+      ? '0${d.substring(3)}'
+      : d.length == 10 && d.startsWith('0')
+      ? d
+      : null;
+  if (local == null) return p;
+  return '${local.substring(0, 4)} ${local.substring(4, 7)} ${local.substring(7)}';
 }
 
 /// Where to collect it, or where it goes; the note; the job it is for.
@@ -6024,7 +6262,13 @@ class _Where extends StatelessWidget {
       title: o.delivered ? 'Delivery' : 'Pickup',
       children: [
         if (o.delivered) ...[
-          line(Icons.place_outlined, 'Delivering to', o.deliveryPlace ?? 'You'),
+          line(
+            Icons.place_outlined,
+            o.status == OrderStatus.cancelled
+                ? 'Was going to'
+                : 'Delivering to',
+            o.deliveryPlace ?? 'You',
+          ),
           if (s?.deliveryNote != null)
             line(Icons.local_shipping_outlined, 'When', s!.deliveryNote!),
         ] else ...[
@@ -6154,9 +6398,14 @@ class _Receipt extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  o.delivered
+                  o.status == OrderStatus.cancelled
+                      ? 'Cancelled. Nothing to pay.'
+                      : o.status == OrderStatus.collected
+                      ? 'Paid to the store.'
+                      : o.delivered
                       ? 'Pay the store when it arrives.'
                       : 'Pay the store when you collect.',
+                  key: const Key('done-pay'),
                   style: const TextStyle(fontSize: 13.5),
                 ),
               ),

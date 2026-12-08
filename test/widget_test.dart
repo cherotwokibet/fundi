@@ -27,6 +27,7 @@ import 'package:fundi/ui/home_screen.dart';
 import 'package:fundi/ui/parts_screen.dart';
 import 'package:fundi/ui/request_status_screen.dart';
 import 'package:fundi/ui/shop_screen.dart';
+import 'package:fundi/ui/store_screen.dart' show OrderPlaced;
 
 void main() {
   final kasarani = zones.first;
@@ -1241,9 +1242,8 @@ void main() {
       final second = dir.orders
           .map((e) => e.order)
           .firstWhere((o) => o.status == OrderStatus.placed);
-      PartsOrder now() => dir.orders
-          .map((e) => e.order)
-          .firstWhere((o) => o.id == second.id);
+      PartsOrder now() =>
+          dir.orders.map((e) => e.order).firstWhere((o) => o.id == second.id);
       await tester.ensureVisible(find.byKey(Key('order-cancel-${second.id}')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(Key('order-cancel-${second.id}')));
@@ -1902,6 +1902,24 @@ void main() {
       await tester.tap(find.byKey(const Key('done-copy')));
       await tester.pumpAndSettle();
       expect(find.textContaining('Copied #'), findsOneWidget);
+      // The store's number reads the way people say it.
+      expect(find.text('0711 000 002'), findsOneWidget);
+      // Cancel right here, before the store confirms.
+      await tester.ensureVisible(find.byKey(const Key('done-cancel')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('done-cancel')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('done-cancel-dialog')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('done-cancel-yes')));
+      await tester.pumpAndSettle();
+      expect(find.text('Order cancelled'), findsOneWidget);
+      expect(find.byKey(const Key('done-cancelled')), findsOneWidget);
+      expect(find.text('Cancelled. Nothing to pay.'), findsOneWidget);
+      expect(find.byKey(const Key('done-cancel')), findsNothing);
+      expect(
+        account.directory.orders.first.order.status,
+        OrderStatus.cancelled,
+      );
       await tester.tap(find.byKey(const Key('done-orders')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('my-orders')), findsOneWidget);
@@ -2023,6 +2041,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('2 × KES 3,400'), findsOneWidget);
       expect(find.text('Pay the store when it arrives.'), findsWidgets);
+
+      // The store confirms; the page catches up by itself.
+      expect(find.byKey(const Key('done-live')), findsOneWidget);
+      final row = account.directory.orders.firstWhere(
+        (r) => r.order.id == order.id,
+      );
+      row.order = row.order.withStatus(OrderStatus.confirmed);
+      await tester.pump(OrderPlaced.checkEvery);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Sample: Kirinyaga Road Spares confirmed it'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('done-cancel')), findsNothing);
 
       // Back in the store: the pads are there to order again.
       await tester.tap(find.byKey(const Key('done-back')));

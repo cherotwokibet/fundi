@@ -303,6 +303,23 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Store: Order placed page, live (8 Dec 2026)
+
+- The page checks with the store every 30 seconds while the order is open. When
+  the store confirms, gets it ready, or hands it over, the banner and the "Where it
+  stands" steps change without the buyer leaving. A small "Updates by itself" note
+  says so.
+- The banner speaks to the status: sent, confirmed, on the way or ready to collect
+  (with where from), delivered or collected, or cancelled.
+- "Cancel this order" sits on the page while the store has not confirmed. It asks
+  first. A cancelled order shows a red "Cancelled. The store has been told." The
+  receipt says "Nothing to pay".
+- The help card changes with the status. The store's number reads the way people
+  say it (0711 000 002, not +254711000002).
+- Leaving the page hands back the latest state of the order.
+
+No database change. 101 Flutter tests, 18 SQL test files.
+
 ## Store: Checkout, second look (8 Dec 2026)
 
 - Picking delivery with no place no longer sends anything. The page scrolls to the
