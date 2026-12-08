@@ -178,6 +178,12 @@ void main() {
               ({required bool camera}) async =>
                   (bytes: Uint8List.fromList([1, 2, 3]), mime: 'image/jpeg'),
             ),
+            photosPickerProvider.overrideWithValue(
+              ({required int limit}) async => [
+                for (var i = 0; i < 3 && i < limit; i++)
+                  (bytes: Uint8List.fromList([i, i, i]), mime: 'image/jpeg'),
+              ],
+            ),
             gpsLookupProvider.overrideWithValue(() async => null),
             dialerProvider.overrideWithValue((phone) async {
               dialed.add(phone);
@@ -1223,6 +1229,144 @@ void main() {
       final found = await mechanicParts.search(query: 'shock', make: 'nissan');
       expect(found.single.priceKes, 6500);
       expect(found.single.category, PartCategory.suspension);
+    });
+
+    testWidgets('a store adds several photos and a description to a part', (
+      tester,
+    ) async {
+      await pumpApp(tester, portal: Portal.parts);
+      await signIn(tester, '0711 000 002');
+      await tester.tap(find.byKey(const Key('shop-tab-parts')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('shop-part-part1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('shop-part-part1')));
+      await tester.pumpAndSettle();
+
+      // Three from the gallery at once.
+      await tester.tap(find.byKey(const Key('part-photo')));
+      await tester.pumpAndSettle();
+      expect(find.text('Up to 5 photos at once'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('part-photo-gallery')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('3 of 5 photos · Tap one to make it the cover'),
+        findsOneWidget,
+      );
+      // One more with the camera.
+      await tester.tap(find.byKey(const Key('part-photo-add')));
+      await tester.pumpAndSettle();
+      expect(find.text('One more photo'), findsNothing);
+      expect(find.text('Up to 2 photos at once'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('part-photo-camera')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('4 of 5 photos'), findsOneWidget);
+      // The second becomes the cover; the last comes off, then back, then off.
+      await tester.tap(find.byKey(const Key('part-photo-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('part-photo-remove-3')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('3 of 5 photos'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('4 of 5 photos'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('part-photo-remove-3')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('part-description')),
+        '  Genuine Toyota pads with wear sensor. Sold as a set of four.  ',
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('part-save')),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('part-form')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.tap(find.byKey(const Key('part-save')));
+      await tester.pumpAndSettle();
+
+      final part = account.directory.parts.firstWhere((p) => p.id == 'part1');
+      expect(part.photoPaths, hasLength(3));
+      expect(part.photoPath, part.photoPaths.first);
+      expect(account.directory.photoFiles[part.photoPath]!.bytes, [1, 1, 1]);
+      expect(account.directory.photoFiles, hasLength(3));
+      expect(
+        part.description,
+        'Genuine Toyota pads with wear sensor. Sold as a set of four.',
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a mechanic swipes through a part\'s photos and reads about '
+        'it', (tester) async {
+      await pumpApp(tester, portal: Portal.store);
+      final dir = account.directory;
+      dir.claim(SampleDirectory.shopPhone);
+      final shopParts = SamplePartsRepository(
+        dir,
+        () => SampleDirectory.shopPhone,
+      );
+      final shop = dir.parts.firstWhere((p) => p.id == 'part1').shopId;
+      final paths = [
+        for (var i = 0; i < 3; i++)
+          await shopParts.uploadPhoto(
+            shop,
+            'part1',
+            Uint8List.fromList([i]),
+            'image/jpeg',
+          ),
+      ];
+      await shopParts.setPhotos('part1', paths);
+      final i = dir.parts.indexWhere((p) => p.id == 'part1');
+      dir.parts[i] = dir.parts[i].copyWith(
+        description: List.filled(
+          40,
+          'Genuine pads, fitted with the clips.',
+        ).join(' '),
+      );
+
+      await signIn(tester, '0711 000 001');
+      const card = Key('store-card-sample-kirinyaga-road-spares');
+      await tester.ensureVisible(find.byKey(card));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(card));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('part-part1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('part-part1')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('detail-gallery')), findsOneWidget);
+      expect(find.text('1/3'), findsOneWidget);
+      await tester.drag(
+        find.byKey(const Key('detail-gallery')),
+        const Offset(-500, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('2/3'), findsOneWidget);
+      // Full screen, then back.
+      await tester.tap(find.byKey(const Key('gallery-page-1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('gallery-full')), findsOneWidget);
+      expect(find.text('2 of 3'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('gallery-full-close')));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byKey(const Key('detail-about')));
+      await tester.pumpAndSettle();
+      expect(find.text('About this part'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('detail-about-more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('detail-about-more')));
+      await tester.pumpAndSettle();
+      expect(find.text('Show less'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('compare prices puts the same part from two stores side by '

@@ -123,6 +123,33 @@ final photoPickerProvider =
       };
     });
 
+/// Picks up to [limit] photos from the gallery at once, made smaller on the
+/// phone before they are sent. Empty if cancelled. Overridden in tests.
+final photosPickerProvider =
+    Provider<Future<List<PickedPhoto>> Function({required int limit})>((ref) {
+      return ({required int limit}) async {
+        if (limit < 1) return const [];
+        final picker = ImagePicker();
+        final files = limit == 1
+            ? [
+                ?await picker.pickImage(
+                  source: ImageSource.gallery,
+                  maxWidth: 1600,
+                  imageQuality: 80,
+                ),
+              ]
+            : await picker.pickMultiImage(
+                maxWidth: 1600,
+                imageQuality: 80,
+                limit: limit,
+              );
+        return [
+          for (final f in files.take(limit))
+            (bytes: await f.readAsBytes(), mime: f.mimeType ?? 'image/jpeg'),
+        ];
+      };
+    });
+
 /// Microphone recorder for voice notes. Overridden in tests.
 final voiceRecorderProvider = Provider<VoiceRecorder>(
   (ref) => DeviceVoiceRecorder(),

@@ -1333,9 +1333,13 @@ class PartPhoto extends ConsumerWidget {
     this.fit = BoxFit.cover,
     this.background = tint,
     this.radius = 8,
+    this.height,
   });
   final String path;
   final double size;
+
+  /// Taller or shorter than [size] wide. Square when null.
+  final double? height;
 
   /// Shops' own photos often show the part on white: contain keeps it whole.
   final BoxFit fit;
@@ -1352,10 +1356,18 @@ class PartPhoto extends ConsumerWidget {
           borderRadius: BorderRadius.circular(radius),
           child: Container(
             width: size,
-            height: size,
+            height: height ?? size,
             color: background,
             child: url.isEmpty
                 ? const Icon(Icons.image_outlined, color: muted)
+                : url.startsWith('data:')
+                ? Image.memory(
+                    UriData.parse(url).contentAsBytes(),
+                    fit: fit,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, _, _) =>
+                        const Icon(Icons.broken_image_outlined, color: muted),
+                  )
                 : Image.network(
                     url,
                     fit: fit,

@@ -242,6 +242,46 @@ picture marked **Example photo**, so nobody takes it for the part.
 
 No database change. 96 Flutter tests, 17 SQL test files.
 
+## Several photos and a description per part (8 Dec 2026)
+
+Stores can add **up to 5 photos** and a **description of up to 1,000
+letters** to each part.
+
+- **How it is stored:** `parts_listings.photo_paths` (a list, cover first)
+  and `parts_listings.description`. Chosen over a separate photos table: five
+  photos at most, always read with the part, and the order is the list's
+  order, so there is nothing to join or keep in step. `photo_path` stays as
+  the cover: a trigger sets it to the first photo, so lists, search and store
+  pages need no change and only carry the cover. An app from before this
+  change that sets only `photo_path` still gets a one-photo list.
+- **Rules in the database:** at most 5 photos and no empty slots; every photo
+  must sit in the store's own folder (`shops/<store id>/...`, no `..`); the
+  description is trimmed, blank becomes none, and over 1,000 letters is
+  refused. A store can now delete its own photo files (not another store's);
+  the app deletes the files of photos taken off a part. Migration
+  `20261208000000_part_photos.sql`, test `part_photos_test.sql`.
+- **Files:** each photo is its own file, `shops/<store>/<part>/<time>.jpg`,
+  made smaller on the phone first (1600 px wide, quality 80) by the picker.
+  Signed links are reused for 8 minutes so swiping does not fetch a photo
+  again.
+- **Store side (Add or change a part):** "Add photos" offers Take a photo or
+  Choose from gallery (several at once, up to the room left). The first
+  photo shows large with a **Cover** tag; under it, small photos with an ×
+  to take one off (with Undo) and a + tile while there is room. Tapping a
+  small photo makes it the cover. "3 of 5 photos". A Description box with a
+  counter sits under the part number. The preview card shows how many
+  photos there are.
+- **Buyer side (part details):** the details load the part's photos and
+  description when they open (lists only carry the cover). Photos swipe; on
+  a laptop there are arrows and thumbnails, on a phone dots; "2/3" on the
+  photo. Tapping a photo opens it full screen on black, where it can be
+  zoomed. **About this part** shows the description, with Read more when it
+  is long.
+- In sample mode photos are kept in memory, so they show while trying the
+  app and are gone on reload.
+
+98 Flutter tests, 18 SQL test files.
+
 ## Store parts on quotes, ordered for the job (7 Dec 2026)
 
 Joins jobs and the stores. Writing a quote, the mechanic taps **Add a part from a

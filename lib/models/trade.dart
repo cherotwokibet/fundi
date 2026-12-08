@@ -460,6 +460,12 @@ enum PartCondition {
       values.firstWhere((v) => v.code == c, orElse: () => brandNew);
 }
 
+/// The most photos a part can have. The database holds the same limit.
+const maxPartPhotos = 5;
+
+/// The longest a part's description can be. The database holds the same limit.
+const maxPartDescription = 1000;
+
 class PartListing {
   const PartListing({
     required this.id,
@@ -474,6 +480,8 @@ class PartListing {
     this.yearTo,
     this.condition = PartCondition.brandNew,
     this.photoPath,
+    this.photoPaths = const [],
+    this.description,
     this.active = true,
     this.shopName = '',
     this.shopPhone = '',
@@ -499,12 +507,24 @@ class PartListing {
   final PartCondition condition;
   final int priceKes;
   final int stockQty;
+
+  /// The cover: the first of [photoPaths].
   final String? photoPath;
+
+  /// Up to five photos, in the order the store chose. Lists and search
+  /// only carry the cover; the part itself carries all of them.
+  final List<String> photoPaths;
+
+  /// What the store says about the part, up to 1,000 letters.
+  final String? description;
   final bool active;
   final String shopName;
   final String shopPhone;
   final String shopArea;
   final double? distanceKm;
+
+  /// Every photo, cover first. Just the cover when only that came back.
+  List<String> get photos => photoPaths.isNotEmpty ? photoPaths : [?photoPath];
 
   /// "Toyota Probox, Succeed · 2014–2022", or "Fits all makes".
   String get fitment {
@@ -536,6 +556,10 @@ class PartListing {
     priceKes: r['price_kes'] as int,
     stockQty: r['stock_qty'] as int,
     photoPath: r['photo_path'] as String?,
+    photoPaths: [
+      for (final x in (r['photo_paths'] as List? ?? const [])) x as String,
+    ],
+    description: r['description'] as String?,
     active: r['active'] as bool? ?? true,
     shopName: r['shop_name'] as String? ?? '',
     shopPhone: r['shop_phone'] as String? ?? '',
@@ -565,6 +589,8 @@ class PartListing {
     String? shopPhone,
     String? shopArea,
     int? soldRecently,
+    List<String>? photoPaths,
+    String? description,
   }) => PartListing(
     id: id,
     shopId: shopId,
@@ -577,7 +603,11 @@ class PartListing {
     condition: condition,
     priceKes: priceKes,
     stockQty: stockQty ?? this.stockQty,
-    photoPath: photoPath,
+    photoPath: photoPaths != null
+        ? (photoPaths.isEmpty ? null : photoPaths.first)
+        : photoPath,
+    photoPaths: photoPaths ?? this.photoPaths,
+    description: description ?? this.description,
     active: active,
     shopName: shopName ?? this.shopName,
     shopPhone: shopPhone ?? this.shopPhone,
@@ -604,9 +634,11 @@ class PartDraft {
     this.condition = PartCondition.brandNew,
     this.active = true,
     this.category = PartCategory.other,
+    this.description,
   });
 
   final PartCategory category;
+  final String? description;
 
   /// Null for a new part.
   final String? id;
@@ -636,9 +668,11 @@ class PartDraft {
     stockQty: l.stockQty,
     active: l.active,
     category: l.category,
+    description: l.description,
   );
 
   Map<String, dynamic> toRow() => {
+    'description': description,
     'category': category.code,
     'shop_id': shopId,
     'title': title,

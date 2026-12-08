@@ -19,12 +19,22 @@ abstract class PartsRepository {
   /// Adds or changes a part. Returns its id.
   Future<String> savePart(PartDraft draft);
 
-  Future<void> uploadPhoto(
+  /// Keeps one photo of a part and returns where. The part shows it only
+  /// once [setPhotos] lists it.
+  Future<String> uploadPhoto(
     String shopId,
     String partId,
     Uint8List bytes,
     String mime,
   );
+
+  /// Sets a part's photos, cover first (up to [maxPartPhotos]), and deletes
+  /// the files of any taken off.
+  Future<void> setPhotos(
+    String partId,
+    List<String> paths, {
+    List<String> removed = const [],
+  });
 
   /// A short-lived link to a part photo, or '' when there is none to show.
   Future<String> photoUrl(String path);
@@ -134,13 +144,15 @@ class SupabasePartsRepository implements PartsRepository {
   });
 
   @override
-  Future<void> uploadPhoto(
+  Future<String> uploadPhoto(
     String shopId,
     String partId,
     Uint8List bytes,
     String mime,
   ) async {
-    final path = 'shops/$shopId/$partId';
+    final path =
+        'shops/$shopId/$partId/'
+        '${DateTime.now().microsecondsSinceEpoch}.${photoExtension(mime)}';
     await _client.storage
         .from('parts')
         .uploadBinary(
@@ -148,17 +160,45 @@ class SupabasePartsRepository implements PartsRepository {
           bytes,
           fileOptions: FileOptions(contentType: mime, upsert: true),
         );
-    await _guard(
-      () => _client
-          .from('parts_listings')
-          .update({'photo_path': path})
-          .eq('id', partId),
-    );
+    return path;
   }
 
   @override
-  Future<String> photoUrl(String path) =>
-      _client.storage.from('parts').createSignedUrl(path, 600);
+  Future<void> setPhotos(
+    String partId,
+    List<String> paths, {
+    List<String> removed = const [],
+  }) async {
+    await _guard(
+      () => _client
+          .from('parts_listings')
+          .update({'photo_paths': paths})
+          .eq('id', partId),
+    );
+    if (removed.isEmpty) return;
+    // Tidying up: the part no longer shows them either way.
+    try {
+      await _client.storage.from('parts').remove(removed);
+    } catch (_) {}
+  }
+
+  /// Signed links last ten minutes; reuse one for eight, so a photo is not
+  /// fetched again each time the screen redraws.
+  final _urls = <String, ({Future<String> url, DateTime until})>{};
+
+  @override
+  Future<String> photoUrl(String path) {
+    final now = DateTime.now();
+    final hit = _urls[path];
+    if (hit != null && hit.until.isAfter(now)) return hit.url;
+    final url = _client.storage.from('parts').createSignedUrl(path, 600);
+    _urls[path] = (url: url, until: now.add(const Duration(minutes: 8)));
+    url.catchError((_) {
+      _urls.remove(path);
+      return '';
+    });
+    return url;
+  }
 
   @override
   Future<String> placeOrder({
@@ -469,22 +509,60 @@ class SamplePartsRepository implements PartsRepository {
       stockQty: d.stockQty,
       active: d.active,
       category: d.category,
+      description: d.description?.trim().isEmpty ?? true
+          ? null
+          : d.description!.trim(),
     );
     final i = directory.parts.indexWhere((l) => l.id == id);
+    if (i >= 0) {
+      final kept = directory.parts[i].photoPaths;
+      directory.parts[i] = listing.copyWith(photoPaths: kept);
+      return id;
+    }
     i < 0 ? directory.parts.add(listing) : directory.parts[i] = listing;
     return id;
   }
 
   @override
-  Future<void> uploadPhoto(
+  Future<String> uploadPhoto(
     String shopId,
     String partId,
     Uint8List bytes,
     String mime,
-  ) async => _requireShop(shopId);
+  ) async {
+    _requireShop(shopId);
+    final path = 'shops/$shopId/$partId/${++_seq}.${photoExtension(mime)}';
+    directory.photoFiles[path] = (bytes: bytes, mime: mime);
+    return path;
+  }
 
   @override
-  Future<String> photoUrl(String path) async => '';
+  Future<void> setPhotos(
+    String partId,
+    List<String> paths, {
+    List<String> removed = const [],
+  }) async {
+    final i = directory.parts.indexWhere((l) => l.id == partId);
+    if (i < 0) throw AccountException('That part is gone');
+    final part = directory.parts[i];
+    _requireShop(part.shopId);
+    if (paths.length > maxPartPhotos) {
+      throw AccountException('A part can have up to $maxPartPhotos photos');
+    }
+    if (paths.any((x) => !x.startsWith('shops/${part.shopId}/'))) {
+      throw AccountException('That photo is not from this shop');
+    }
+    directory.parts[i] = part.copyWith(photoPaths: paths);
+    removed.forEach(directory.photoFiles.remove);
+  }
+
+  /// Sample photos live in memory, so they come back as data links.
+  @override
+  Future<String> photoUrl(String path) async {
+    final f = directory.photoFiles[path];
+    if (f == null) return '';
+    return Uri.dataFromBytes(f.bytes, mimeType: f.mime).toString();
+  }
 
   @override
   Future<String> placeOrder({
@@ -864,3 +942,11 @@ class SamplePartsRepository implements PartsRepository {
     }
   }
 }
+
+/// The file ending for a photo's type.
+String photoExtension(String mime) => switch (mime) {
+  'image/png' => 'png',
+  'image/webp' => 'webp',
+  'image/heic' => 'heic',
+  _ => 'jpg',
+};

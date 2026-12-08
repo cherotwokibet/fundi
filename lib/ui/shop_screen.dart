@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -2331,7 +2332,16 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
     _ => suggestAisle(widget.part?.title ?? '') ?? PartCategory.other,
   };
   late bool active = widget.part?.active ?? true;
-  PickedPhoto? photo;
+  late final description = TextEditingController(
+    text: widget.part?.description,
+  );
+
+  /// The photos as they will be saved, cover first. A kept photo has its
+  /// path; a new one has its bytes until it is saved.
+  late final List<_EditPhoto> photos = [
+    for (final x in widget.part?.photos ?? const <String>[])
+      (path: x, picked: null),
+  ];
   bool busy = false;
   String? error;
 
@@ -2346,6 +2356,7 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
       yearTo,
       price,
       stock,
+      description,
     ]) {
       c.dispose();
     }
@@ -2395,10 +2406,30 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
           stockQty: int.parse(stock.text.trim()),
           active: active,
           category: category,
+          description: _opt(description),
         ),
       );
-      if (photo != null) {
-        await parts.uploadPhoto(widget.shopId, id, photo!.bytes, photo!.mime);
+      final before = widget.part?.photos ?? const <String>[];
+      final now = [for (final x in photos) x.path];
+      if (!listEquals(before, now)) {
+        final paths = [
+          for (final x in photos)
+            x.path ??
+                await parts.uploadPhoto(
+                  widget.shopId,
+                  id,
+                  x.picked!.bytes,
+                  x.picked!.mime,
+                ),
+        ];
+        await parts.setPhotos(
+          id,
+          paths,
+          removed: [
+            for (final x in before)
+              if (!paths.contains(x)) x,
+          ],
+        );
       }
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -2448,7 +2479,19 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
     setState(() {});
   }
 
-  Future<void> _choosePhoto() async {
+  int get _room => maxPartPhotos - photos.length;
+
+  Future<void> _addPhotos() async {
+    if (_room <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'A part can have $maxPartPhotos photos. Take one off to add another.',
+          ),
+        ),
+      );
+      return;
+    }
     final camera = await showModalBottomSheet<bool>(
       context: context,
       constraints: sheetConstraints,
@@ -2467,6 +2510,9 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
               key: const Key('part-photo-gallery'),
               leading: const Icon(Icons.photo_library_outlined),
               title: const Text('Choose from gallery'),
+              subtitle: Text(
+                _room == 1 ? 'One more photo' : 'Up to $_room photos at once',
+              ),
               onTap: () => Navigator.pop(sheet, false),
             ),
           ],
@@ -2474,8 +2520,39 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
       ),
     );
     if (camera == null) return;
-    final p = await ref.read(photoPickerProvider)(camera: camera);
-    if (p != null) setState(() => photo = p);
+    final picked = camera
+        ? [?await ref.read(photoPickerProvider)(camera: true)]
+        : await ref.read(photosPickerProvider)(limit: _room);
+    if (picked.isEmpty || !mounted) return;
+    setState(() {
+      photos.addAll([
+        for (final p in picked.take(_room)) (path: null, picked: p),
+      ]);
+    });
+  }
+
+  void _makeCover(int i) {
+    if (i == 0) return;
+    setState(() => photos.insert(0, photos.removeAt(i)));
+  }
+
+  void _removePhoto(int i) {
+    final gone = photos[i];
+    setState(() => photos.removeAt(i));
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text('Photo taken off'),
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () {
+              if (!mounted || photos.length >= maxPartPhotos) return;
+              setState(() => photos.insert(i.clamp(0, photos.length), gone));
+            },
+          ),
+        ),
+      );
   }
 
   InputDecoration _box(
@@ -2513,89 +2590,204 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
     yearFrom: int.tryParse(yearFrom.text.trim()),
     yearTo: int.tryParse(yearTo.text.trim()),
     condition: condition,
-    photoPath: widget.part?.photoPath,
+    photoPath: photos.firstOrNull?.path,
     category: category,
+    description: _opt(description),
   );
 
+  Widget _photoImage(_EditPhoto x, double width, double height) =>
+      x.picked != null
+      ? Image.memory(
+          x.picked!.bytes,
+          width: width,
+          height: height,
+          fit: BoxFit.cover,
+          gaplessPlayback: true,
+          errorBuilder: (_, _, _) => Container(
+            width: width,
+            height: height,
+            color: tint,
+            child: const Icon(Icons.image_outlined, color: muted),
+          ),
+        )
+      : PartPhoto(x.path!, size: width, height: height, radius: 0);
+
   Widget _photoBox({double height = 200}) {
-    final existing = widget.part?.photoPath;
-    final Widget inside;
-    if (photo != null) {
-      inside = Image.memory(photo!.bytes, fit: BoxFit.cover);
-    } else if (existing != null) {
-      inside = LayoutBuilder(
-        builder: (_, c) => PartPhoto(existing, size: c.maxWidth),
-      );
-    } else {
-      inside = Container(
-        decoration: BoxDecoration(
-          color: const Color(0xFFF1F6EC),
-          border: Border.all(color: const Color(0xFFB9CFA9), width: 1.5),
+    if (photos.isEmpty) {
+      return Semantics(
+        button: true,
+        label: 'Add photos',
+        child: InkWell(
+          key: const Key('part-photo'),
           borderRadius: BorderRadius.circular(16),
-        ),
-        child: const Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.add_a_photo_outlined, size: 34, color: forest),
-            SizedBox(height: 8),
-            Text(
-              'Add a photo',
-              style: TextStyle(fontWeight: FontWeight.w700, color: forest),
+          onTap: busy ? null : _addPhotos,
+          child: Container(
+            height: height,
+            decoration: BoxDecoration(
+              color: const Color(0xFFF1F6EC),
+              border: Border.all(color: const Color(0xFFB9CFA9), width: 1.5),
+              borderRadius: BorderRadius.circular(16),
             ),
-            SizedBox(height: 2),
-            Text(
-              'Parts with a photo sell faster',
-              style: TextStyle(fontSize: 12.5, color: muted),
+            child: const Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.add_a_photo_outlined, size: 34, color: forest),
+                SizedBox(height: 8),
+                Text(
+                  'Add photos',
+                  style: TextStyle(fontWeight: FontWeight.w700, color: forest),
+                ),
+                SizedBox(height: 2),
+                Text(
+                  'Up to $maxPartPhotos. Parts with photos sell faster.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12.5, color: muted),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       );
     }
-    return Semantics(
-      button: true,
-      label: photo == null && existing == null
-          ? 'Add a photo'
-          : 'Change the photo',
-      child: InkWell(
-        key: const Key('part-photo'),
-        borderRadius: BorderRadius.circular(14),
-        onTap: busy ? null : _choosePhoto,
-        child: ClipRRect(
+    const thumb = 60.0;
+    return Column(
+      key: const Key('part-photos'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ClipRRect(
           borderRadius: BorderRadius.circular(14),
           child: SizedBox(
             height: height,
             child: Stack(
               fit: StackFit.expand,
               children: [
-                inside,
-                if (photo != null || existing != null)
-                  Positioned(
-                    right: 8,
-                    bottom: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.6),
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                      child: const Text(
-                        'Change photo',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                        ),
+                LayoutBuilder(
+                  builder: (_, c) =>
+                      _photoImage(photos.first, c.maxWidth, c.maxHeight),
+                ),
+                Positioned(
+                  left: 8,
+                  top: 8,
+                  child: Container(
+                    key: const Key('part-photo-cover'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: lime,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: const Text(
+                      'Cover',
+                      style: TextStyle(
+                        color: forest,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                   ),
+                ),
               ],
             ),
           ),
         ),
-      ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (i, x) in photos.indexed)
+              SizedBox(
+                width: thumb,
+                height: thumb,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Semantics(
+                      button: true,
+                      label: i == 0
+                          ? 'Photo 1, the cover'
+                          : 'Photo ${i + 1}. Make it the cover',
+                      child: InkWell(
+                        key: Key('part-photo-$i'),
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: busy ? null : () => _makeCover(i),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: i == 0 ? forest : hairline,
+                              width: i == 0 ? 2.5 : 1,
+                            ),
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: _photoImage(x, thumb, thumb),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      right: -6,
+                      top: -6,
+                      child: Material(
+                        color: Colors.white,
+                        shape: const CircleBorder(
+                          side: BorderSide(color: hairline),
+                        ),
+                        child: InkWell(
+                          key: Key('part-photo-remove-$i'),
+                          customBorder: const CircleBorder(),
+                          onTap: busy ? null : () => _removePhoto(i),
+                          child: Semantics(
+                            button: true,
+                            label: 'Take photo ${i + 1} off',
+                            child: const Padding(
+                              padding: EdgeInsets.all(3),
+                              child: Icon(Icons.close, size: 14, color: ink),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (photos.length < maxPartPhotos)
+              Semantics(
+                button: true,
+                label: 'Add more photos',
+                child: InkWell(
+                  key: const Key('part-photo-add'),
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: busy ? null : _addPhotos,
+                  child: Container(
+                    width: thumb,
+                    height: thumb,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF1F6EC),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFB9CFA9)),
+                    ),
+                    child: const Icon(
+                      Icons.add_a_photo_outlined,
+                      color: forest,
+                      size: 22,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          key: const Key('part-photo-count'),
+          '${photos.length} of $maxPartPhotos photos'
+          '${photos.length > 1 ? ' · Tap one to make it the cover' : ''}',
+          style: const TextStyle(fontSize: 12.5, color: muted),
+        ),
+      ],
     );
   }
 
@@ -2642,6 +2834,24 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
               'Part number (optional)',
               hint: '04465-52180',
               helper: 'Mechanics often search by number.',
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            key: const Key('part-description'),
+            controller: description,
+            minLines: 3,
+            maxLines: 8,
+            maxLength: maxPartDescription,
+            keyboardType: TextInputType.multiline,
+            textCapitalization: TextCapitalization.sentences,
+            onChanged: (_) => setState(() {}),
+            decoration: _box(
+              'Description (optional)',
+              hint:
+                  'Brand, what comes in the box, any wear if used, '
+                  'tips for fitting.',
+              helper: 'Mechanics read this before ordering.',
             ),
           ),
         ],
@@ -2858,7 +3068,11 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
           style: TextStyle(fontWeight: FontWeight.w700, color: muted),
         ),
         const SizedBox(height: 8),
-        _PreviewCard(_preview, photo: photo),
+        _PreviewCard(
+          _preview,
+          photo: photos.firstOrNull?.picked,
+          photoCount: photos.length,
+        ),
       ],
     );
 
@@ -3007,9 +3221,10 @@ class _FormSection extends StatelessWidget {
 
 /// The part as a store card, updated while the form is filled in.
 class _PreviewCard extends StatelessWidget {
-  const _PreviewCard(this.p, {this.photo});
+  const _PreviewCard(this.p, {this.photo, this.photoCount = 0});
   final PartListing p;
   final PickedPhoto? photo;
+  final int photoCount;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -3026,14 +3241,33 @@ class _PreviewCard extends StatelessWidget {
           aspectRatio: 4 / 3,
           child: ClipRRect(
             borderRadius: BorderRadius.circular(10),
-            child: photo != null
-                ? Image.memory(photo!.bytes, fit: BoxFit.cover)
-                : p.photoPath != null
-                ? LayoutBuilder(
-                    builder: (_, c) =>
-                        PartPhoto(p.photoPath!, size: c.maxWidth),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (photo != null)
+                  Image.memory(
+                    photo!.bytes,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => AislePhoto(p.category),
                   )
-                : AislePhoto(p.category),
+                else if (p.photoPath != null)
+                  LayoutBuilder(
+                    builder: (_, c) => PartPhoto(
+                      p.photoPath!,
+                      size: c.maxWidth,
+                      height: c.maxHeight,
+                    ),
+                  )
+                else
+                  AislePhoto(p.category),
+                if (photoCount > 1)
+                  Positioned(
+                    right: 8,
+                    bottom: 8,
+                    child: _PhotoCount(photoCount),
+                  ),
+              ],
+            ),
           ),
         ),
         const SizedBox(height: 10),
@@ -3084,6 +3318,39 @@ class _PreviewCard extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ],
+    ),
+  );
+}
+
+/// A photo of a part being edited: kept ones have a path, new ones bytes.
+typedef _EditPhoto = ({String? path, PickedPhoto? picked});
+
+/// "1/3" over a photo: there are more to see.
+class _PhotoCount extends StatelessWidget {
+  const _PhotoCount(this.count);
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(
+      color: Colors.black.withValues(alpha: 0.6),
+      borderRadius: BorderRadius.circular(99),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.photo_library_outlined, size: 13, color: Colors.white),
+        const SizedBox(width: 4),
+        Text(
+          '$count',
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ],
     ),

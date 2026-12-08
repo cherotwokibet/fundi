@@ -1455,7 +1455,32 @@ class _StorePageState extends ConsumerState<StorePage> {
     ].take(6).toList();
   }
 
-  Widget _detailsBody(PartListing p, {required bool wide}) => ListenableBuilder(
+  /// Lists carry only the cover; the part itself has every photo and the
+  /// description. Shows what the list had until it comes.
+  Future<PartListing> _full(PartListing p) async {
+    try {
+      final got = await ref.read(partsProvider).partsByIds([p.id]);
+      if (got.isEmpty) return p;
+      return p.copyWith(
+        photoPaths: got.first.photos,
+        description: got.first.description,
+      );
+    } catch (_) {
+      return p;
+    }
+  }
+
+  Widget _detailsBody(
+    PartListing first,
+    Future<PartListing> full, {
+    required bool wide,
+  }) => FutureBuilder<PartListing>(
+    future: full,
+    initialData: first,
+    builder: (context, snap) => _detailsFor(snap.data ?? first, wide: wide),
+  );
+
+  Widget _detailsFor(PartListing p, {required bool wide}) => ListenableBuilder(
     listenable: widget.cart,
     builder: (context, _) => _PartDetails(
       p,
@@ -1481,6 +1506,7 @@ class _StorePageState extends ConsumerState<StorePage> {
   );
 
   Future<void> _details(PartListing p) {
+    final full = _full(p);
     if (MediaQuery.sizeOf(context).width >= 900) {
       return showDialog<void>(
         context: context,
@@ -1494,7 +1520,7 @@ class _StorePageState extends ConsumerState<StorePage> {
             constraints: const BoxConstraints(maxWidth: 980, maxHeight: 680),
             child: Stack(
               children: [
-                _detailsBody(p, wide: true),
+                _detailsBody(p, full, wide: true),
                 Positioned(
                   right: 8,
                   top: 8,
@@ -1522,7 +1548,7 @@ class _StorePageState extends ConsumerState<StorePage> {
       constraints: sheetConstraints,
       builder: (_) => FractionallySizedBox(
         heightFactor: 0.92,
-        child: _detailsBody(p, wide: false),
+        child: _detailsBody(p, full, wide: false),
       ),
     );
   }
@@ -3324,43 +3350,18 @@ class _PartDetails extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     const ok = Color(0xFF135C37);
-    final photo = ClipRRect(
-      borderRadius: BorderRadius.circular(18),
-      child: AspectRatio(
-        aspectRatio: wide ? 0.95 : 1.5,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            LayoutBuilder(
-              builder: (_, c) => p.photoPath == null
-                  ? AislePhoto(p.category, radius: 0)
-                  : Container(
-                      color: Colors.white,
-                      padding: const EdgeInsets.all(12),
-                      child: PartPhoto(
-                        p.photoPath!,
-                        size: c.maxWidth,
-                        fit: BoxFit.contain,
-                        background: Colors.white,
-                      ),
-                    ),
-            ),
-            Positioned(
-              left: 12,
-              top: 12,
-              right: 12,
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  if (p.condition != PartCondition.brandNew)
-                    _Tag(p.condition.label, infoFill, infoInk),
-                  if (p.soldRecently >= 3) _Tag('Popular', lime, forest),
-                ],
-              ),
-            ),
-          ],
-        ),
+    final photo = _Gallery(
+      key: ValueKey('gallery-${p.id}-${p.photos.length}'),
+      part: p,
+      wide: wide,
+      tags: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          if (p.condition != PartCondition.brandNew)
+            _Tag(p.condition.label, infoFill, infoInk),
+          if (p.soldRecently >= 3) _Tag('Popular', lime, forest),
+        ],
       ),
     );
     final fits = car == null ? null : p.fits(car!);
@@ -3722,6 +3723,15 @@ class _PartDetails extends ConsumerWidget {
         fitBox,
         const SizedBox(height: 14),
         buy,
+        if (p.description != null && p.description!.trim().isNotEmpty) ...[
+          const SizedBox(height: 18),
+          const Text(
+            'About this part',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          ),
+          const SizedBox(height: 6),
+          _ReadMore(p.description!.trim(), key: const Key('detail-about')),
+        ],
         const SizedBox(height: 16),
         const Text(
           'Details',
@@ -3805,6 +3815,387 @@ class _PartDetails extends ConsumerWidget {
           children: [photo, const SizedBox(height: 16), info],
         ),
       ),
+    );
+  }
+}
+
+/// A part's photos: swipe through them, or use the arrows and thumbnails.
+/// Tap one to see it full screen and zoom in. A part with no photos shows
+/// its aisle's picture.
+class _Gallery extends StatefulWidget {
+  const _Gallery({
+    super.key,
+    required this.part,
+    required this.wide,
+    required this.tags,
+  });
+  final PartListing part;
+  final bool wide;
+  final Widget tags;
+
+  @override
+  State<_Gallery> createState() => _GalleryState();
+}
+
+class _GalleryState extends State<_Gallery> {
+  final pages = PageController();
+  int at = 0;
+
+  @override
+  void dispose() {
+    pages.dispose();
+    super.dispose();
+  }
+
+  void _go(int i) => pages.animateToPage(
+    i,
+    duration: const Duration(milliseconds: 260),
+    curve: Curves.easeOutCubic,
+  );
+
+  Future<void> _full(int start) => showDialog<void>(
+    context: context,
+    barrierColor: Colors.black,
+    builder: (d) => _PhotoViewer(widget.part.photos, start: start),
+  );
+
+  Widget _arrow(IconData icon, String tip, Key key, VoidCallback onTap) =>
+      IconButton.filled(
+        key: key,
+        tooltip: tip,
+        style: IconButton.styleFrom(
+          backgroundColor: Colors.white.withValues(alpha: 0.92),
+          foregroundColor: forest,
+          minimumSize: const Size(38, 38),
+        ),
+        onPressed: onTap,
+        icon: Icon(icon, size: 22),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final photos = widget.part.photos;
+    final many = photos.length > 1;
+    final main = ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: AspectRatio(
+        aspectRatio: widget.wide ? (many ? 1.1 : 0.95) : 1.5,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (photos.isEmpty)
+              AislePhoto(widget.part.category, radius: 0)
+            else
+              PageView.builder(
+                key: const Key('detail-gallery'),
+                controller: pages,
+                itemCount: photos.length,
+                onPageChanged: (i) => setState(() => at = i),
+                itemBuilder: (_, i) => Semantics(
+                  button: true,
+                  label: 'Photo ${i + 1} of ${photos.length}. Open it large',
+                  child: GestureDetector(
+                    key: Key('gallery-page-$i'),
+                    onTap: () => _full(i),
+                    child: Container(
+                      color: Colors.white,
+                      padding: const EdgeInsets.all(12),
+                      child: LayoutBuilder(
+                        builder: (_, c) => PartPhoto(
+                          photos[i],
+                          size: c.maxWidth,
+                          height: c.maxHeight,
+                          fit: BoxFit.contain,
+                          background: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            Positioned(left: 12, top: 12, right: 12, child: widget.tags),
+            if (many) ...[
+              if (widget.wide && at > 0)
+                Positioned(
+                  left: 10,
+                  top: 0,
+                  bottom: 0,
+                  child: Center(
+                    child: _arrow(
+                      Icons.chevron_left,
+                      'Previous photo',
+                      const Key('gallery-prev'),
+                      () => _go(at - 1),
+                    ),
+                  ),
+                ),
+              if (widget.wide && at < photos.length - 1)
+                Positioned(
+                  right: 10,
+                  top: 0,
+                  bottom: 0,
+                  child: Center(
+                    child: _arrow(
+                      Icons.chevron_right,
+                      'Next photo',
+                      const Key('gallery-next'),
+                      () => _go(at + 1),
+                    ),
+                  ),
+                ),
+              Positioned(
+                right: 12,
+                bottom: 12,
+                child: Container(
+                  key: const Key('gallery-count'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.6),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    '${at + 1}/${photos.length}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+              if (!widget.wide)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 14,
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.9),
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (var i = 0; i < photos.length; i++)
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              margin: const EdgeInsets.symmetric(
+                                horizontal: 2.5,
+                              ),
+                              width: i == at ? 16 : 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: i == at
+                                    ? forest
+                                    : const Color(0x44000000),
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+    if (!many || !widget.wide) return main;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        main,
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            for (var i = 0; i < photos.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              Expanded(
+                child: AspectRatio(
+                  aspectRatio: 1,
+                  child: Semantics(
+                    button: true,
+                    selected: i == at,
+                    label: 'Photo ${i + 1}',
+                    child: InkWell(
+                      key: Key('gallery-thumb-$i'),
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => _go(i),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 160),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: i == at ? forest : hairline,
+                            width: i == at ? 2.5 : 1,
+                          ),
+                        ),
+                        padding: const EdgeInsets.all(3),
+                        child: LayoutBuilder(
+                          builder: (_, c) => PartPhoto(
+                            photos[i],
+                            size: c.maxWidth,
+                            height: c.maxHeight,
+                            background: Colors.white,
+                            radius: 7,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            // Keep thumbnails the same size however many there are.
+            for (var i = photos.length; i < maxPartPhotos; i++) ...[
+              const SizedBox(width: 8),
+              const Expanded(child: SizedBox()),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// A part's photos full screen, on black: swipe between them, pinch or
+/// scroll to zoom.
+class _PhotoViewer extends StatefulWidget {
+  const _PhotoViewer(this.photos, {required this.start});
+  final List<String> photos;
+  final int start;
+
+  @override
+  State<_PhotoViewer> createState() => _PhotoViewerState();
+}
+
+class _PhotoViewerState extends State<_PhotoViewer> {
+  late final pages = PageController(initialPage: widget.start);
+  late int at = widget.start;
+
+  @override
+  void dispose() {
+    pages.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Dialog.fullscreen(
+    key: const Key('gallery-full'),
+    backgroundColor: Colors.black,
+    child: Stack(
+      children: [
+        PageView.builder(
+          controller: pages,
+          itemCount: widget.photos.length,
+          onPageChanged: (i) => setState(() => at = i),
+          itemBuilder: (_, i) => InteractiveViewer(
+            maxScale: 4,
+            child: Center(
+              child: LayoutBuilder(
+                builder: (_, c) => PartPhoto(
+                  widget.photos[i],
+                  size: c.maxWidth,
+                  height: c.maxHeight,
+                  fit: BoxFit.contain,
+                  background: Colors.black,
+                  radius: 0,
+                ),
+              ),
+            ),
+          ),
+        ),
+        SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Row(
+              children: [
+                if (widget.photos.length > 1)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: Text(
+                      '${at + 1} of ${widget.photos.length}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                const Spacer(),
+                IconButton(
+                  key: const Key('gallery-full-close'),
+                  tooltip: 'Close',
+                  color: Colors.white,
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// A store's words about a part: the first few lines, then "Read more".
+class _ReadMore extends StatefulWidget {
+  const _ReadMore(this.text, {super.key});
+  final String text;
+
+  @override
+  State<_ReadMore> createState() => _ReadMoreState();
+}
+
+class _ReadMoreState extends State<_ReadMore> {
+  bool open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = DefaultTextStyle.of(context).style
+        .merge(const TextStyle(height: 1.45, color: ink));
+    return LayoutBuilder(
+      builder: (context, c) {
+        final painter = TextPainter(
+          text: TextSpan(text: widget.text, style: style),
+          maxLines: 5,
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout(maxWidth: c.maxWidth);
+        final long = painter.didExceedMaxLines;
+        painter.dispose();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.text,
+              style: style,
+              maxLines: open || !long ? null : 5,
+              overflow: open || !long ? null : TextOverflow.ellipsis,
+            ),
+            if (long)
+              TextButton(
+                key: const Key('detail-about-more'),
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  visualDensity: VisualDensity.compact,
+                ),
+                onPressed: () => setState(() => open = !open),
+                child: Text(open ? 'Show less' : 'Read more'),
+              ),
+          ],
+        );
+      },
     );
   }
 }

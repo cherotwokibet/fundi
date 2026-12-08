@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../models/service_provider.dart';
 import '../models/trade.dart';
 import 'account_repository.dart';
@@ -100,6 +102,9 @@ class SampleDirectory {
   final shops = <SampleShopRecord>[];
   final members = <SampleMemberRecord>[];
   final parts = <PartListing>[];
+
+  /// Photos shops add while trying the app (sample only: kept in memory).
+  final photoFiles = <String, ({Uint8List bytes, String mime})>{};
   final orders = <SampleOrderRecord>[];
   int _seq = 0;
 
