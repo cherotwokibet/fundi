@@ -303,6 +303,20 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Store: the cart, fresh prices and stock (8 Dec 2026)
+
+- The cart keeps the price and stock from when a part went in. Opening the cart now
+  asks the store for the latest of both. A yellow note lists what changed: a new
+  price (old and new shown), fewer in stock (quantity lowered to match), or sold out
+  (taken out of the cart). The totals and the Send button use the new prices. "Got
+  it" closes the note.
+- The store row in the cart shows the full name, the area and whether it delivers,
+  instead of "One order goes to one store". "Add more" is a round + button on
+  phones, so the name is no longer cut off.
+- `PartListing.copyWith` takes a price.
+
+No database change. 103 Flutter tests, 18 SQL test files.
+
 ## Store: My orders, second look (8 Dec 2026)
 
 - Done orders (collected or cancelled) get "Order again" when My orders is opened

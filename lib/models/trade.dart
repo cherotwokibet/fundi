@@ -585,6 +585,7 @@ class PartListing {
 
   PartListing copyWith({
     int? stockQty,
+    int? priceKes,
     String? shopName,
     String? shopPhone,
     String? shopArea,
@@ -601,7 +602,7 @@ class PartListing {
     yearFrom: yearFrom,
     yearTo: yearTo,
     condition: condition,
-    priceKes: priceKes,
+    priceKes: priceKes ?? this.priceKes,
     stockQty: stockQty ?? this.stockQty,
     photoPath: photoPaths != null
         ? (photoPaths.isEmpty ? null : photoPaths.first)

@@ -81,6 +81,20 @@ class StoreCart extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Puts in the store's latest copy of a part: its price and stock now.
+  /// Lowers the quantity to what is in stock; takes it out when none are.
+  void refresh(PartListing p) {
+    final l = lines[p.id];
+    if (l == null) return;
+    if (p.stockQty <= 0) {
+      lines.remove(p.id);
+    } else {
+      lines[p.id] = (part: p, qty: l.qty.clamp(1, p.stockQty));
+    }
+    if (lines.isEmpty) store = null;
+    notifyListeners();
+  }
+
   void clear() {
     lines.clear();
     store = null;
@@ -4438,6 +4452,51 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
   void initState() {
     super.initState();
     _loadMore();
+    _recheck();
+  }
+
+  /// What changed since the parts went into the cart, in words.
+  List<String> changes = [];
+
+  /// Asks the store for its latest prices and stock, and says what changed.
+  Future<void> _recheck() async {
+    final cart = widget.cart;
+    final ids = [...cart.lines.keys];
+    if (ids.isEmpty) return;
+    try {
+      final now = {
+        for (final p in await ref.read(partsProvider).partsByIds(ids)) p.id: p,
+      };
+      if (!mounted) return;
+      final said = <String>[];
+      for (final id in ids) {
+        final l = cart.lines[id];
+        if (l == null) continue;
+        final old = l.part;
+        final p = now[id];
+        if (p == null || p.stockQty <= 0) {
+          said.add('${old.title} sold out, so it came out of your cart.');
+          cart.setQty(id, 0);
+          continue;
+        }
+        if (p.priceKes != old.priceKes) {
+          said.add(
+            '${old.title} is now ${kes(p.priceKes)} '
+            '(was ${kes(old.priceKes)}).',
+          );
+        }
+        if (p.stockQty < l.qty) {
+          said.add(
+            'Only ${p.stockQty} ${old.title} left, so you have '
+            '${p.stockQty} now.',
+          );
+        }
+        cart.refresh(p);
+      }
+      if (said.isNotEmpty) setState(() => changes = said);
+    } catch (_) {
+      // The store checks again when the order is sent.
+    }
   }
 
   Future<void> _loadMore() async {
@@ -4696,6 +4755,61 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
             style: const TextStyle(color: muted),
           ),
           children: [
+            if (changes.isNotEmpty) ...[
+              Container(
+                key: const Key('cart-changes'),
+                padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF4DB),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFF1DCA6)),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(top: 2),
+                      child: Icon(Icons.info_outline, size: 19, color: warnInk),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'The store changed something since you added it',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: warnInk,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          for (final c in changes)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                '• $c',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: warnInk,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      key: const Key('cart-changes-ok'),
+                      tooltip: 'Got it',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => setState(() => changes = []),
+                      icon: const Icon(Icons.close, size: 18, color: warnInk),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
             _CartStore(
               s,
               onMore: widget.requestId == null
@@ -5130,24 +5244,39 @@ class _CartStore extends StatelessWidget {
             children: [
               Text(
                 s.name,
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
-              const Text(
-                'One order goes to one store.',
-                style: TextStyle(fontSize: 12, color: muted),
+              Text(
+                [s.area, s.delivers ? 'Delivers' : 'Pickup only'].join(' · '),
+                key: const Key('cart-store-facts'),
+                style: const TextStyle(fontSize: 12, color: muted),
               ),
             ],
           ),
         ),
-        if (onMore != null)
-          TextButton(
+        if (onMore != null && MediaQuery.sizeOf(context).width < 480)
+          IconButton.filledTonal(
             key: const Key('cart-add-more'),
-            onPressed: onMore,
-            child: Text(
-              MediaQuery.sizeOf(context).width < 480 ? 'Add' : 'Add more',
+            tooltip: 'Add more from this store',
+            style: IconButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: forest,
             ),
+            onPressed: onMore,
+            icon: const Icon(Icons.add),
+          )
+        else if (onMore != null)
+          TextButton.icon(
+            key: const Key('cart-add-more'),
+            style: TextButton.styleFrom(
+              foregroundColor: forest,
+              visualDensity: VisualDensity.compact,
+            ),
+            onPressed: onMore,
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('Add more'),
           ),
       ],
     ),

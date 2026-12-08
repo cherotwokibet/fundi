@@ -1880,6 +1880,55 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('the cart catches price and stock changes before sending', (
+      tester,
+    ) async {
+      await pumpApp(tester, portal: Portal.store);
+      await signIn(tester, '0711 000 001');
+      const card = Key('store-card-sample-kirinyaga-road-spares');
+      await tester.ensureVisible(find.byKey(card));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(card));
+      await tester.pumpAndSettle();
+      for (final id in ['part2', 'part3']) {
+        await tester.ensureVisible(find.byKey(Key('add-$id')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(Key('add-$id')));
+        await tester.pumpAndSettle();
+      }
+      await tester.ensureVisible(find.byKey(const Key('plus-part3')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('plus-part3')));
+      await tester.pumpAndSettle();
+
+      // Meanwhile the store sells out of one and re-prices the other.
+      final dir = account.directory;
+      final oil = dir.parts.indexWhere((p) => p.id == 'part3');
+      dir.parts[oil] = dir.parts[oil].copyWith(stockQty: 1, priceKes: 4500);
+      final alt = dir.parts.indexWhere((p) => p.id == 'part2');
+      dir.parts[alt] = dir.parts[alt].copyWith(stockQty: 0);
+
+      await tester.tap(find.byKey(const Key('cart-review')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('cart-changes')), findsOneWidget);
+      expect(
+        find.text('• Alternator sold out, so it came out of your cart.'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('is now KES 4,500 (was KES 4,200)'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('left, so you have 1 now'), findsOneWidget);
+      expect(find.byKey(const Key('cart-line-part2')), findsNothing);
+      expect(find.text('KES 4,500'), findsWidgets);
+      expect(find.text('Send order · KES 4,500'), findsOneWidget);
+      expect(find.byKey(const Key('cart-store-facts')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('cart-changes-ok')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('cart-changes')), findsNothing);
+    });
+
     testWidgets('the order placed page opens My orders', (tester) async {
       await pumpApp(tester, portal: Portal.store);
       await signIn(tester, '0711 000 001');
