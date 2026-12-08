@@ -303,6 +303,23 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Store: My orders, second look (8 Dec 2026)
+
+- Done orders (collected or cancelled) get "Order again" when My orders is opened
+  from the parts stores. It puts the parts back in the cart, as many as the store
+  still has, and opens that store. If some parts are out of stock, it says how many
+  of them were added. If the cart already holds another store's parts, it says to
+  send or empty it first.
+- The page checks for news every 30 seconds and has a refresh button. The header
+  says "This page updates by itself". Pull-down refresh never worked with a mouse.
+- Status words say "store", not "shop": "Waiting for the store", "Confirmed by the
+  store".
+- Fixed a debug-only error. Refreshing My orders, and searching the store list,
+  handed a Future back to setState, which debug builds reject. Release builds were
+  not affected.
+
+No database change. 102 Flutter tests, 18 SQL test files.
+
 ## Store: Order placed page, live (8 Dec 2026)
 
 - The page checks with the store every 30 seconds while the order is open. When

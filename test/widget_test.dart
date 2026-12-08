@@ -1022,7 +1022,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('parts-my-orders')));
       await tester.pumpAndSettle();
-      expect(find.text('Waiting for the shop'), findsOneWidget);
+      expect(find.text('Waiting for the store'), findsOneWidget);
       expect(find.text('Alternator'), findsOneWidget);
       expect(find.text('2 × KES 9,500'), findsOneWidget);
     });
@@ -2065,6 +2065,50 @@ void main() {
       await tester.tap(find.byKey(const Key('again-part1')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('cart-bar')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('My orders: news shows up by itself, and a done order can be '
+        'ordered again', (tester) async {
+      await pumpApp(tester, portal: Portal.store);
+      final dir = account.directory;
+      dir.claim(SampleDirectory.mechanicPhone);
+      final buyer = dir.listingOwnedBy(SampleDirectory.mechanicPhone)!;
+      final id = await SamplePartsRepository(
+        dir,
+        () => SampleDirectory.mechanicPhone,
+      ).placeOrder(buyerId: buyer.id, lines: [(partId: 'part3', qty: 2)]);
+      await signIn(tester, '0711 000 001');
+      await tester.tap(find.byKey(const Key('store-my-orders')).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Waiting for the store'), findsWidgets);
+      expect(find.byKey(Key('order-again-$id')), findsNothing);
+
+      // The store hands it over; the page catches up without a tap.
+      final row = dir.orders.firstWhere((r) => r.order.id == id);
+      row.order = row.order.withStatus(OrderStatus.collected);
+      await tester.pump(BuyerOrdersScreen.checkEvery);
+      await tester.pumpAndSettle();
+      expect(find.text('All your orders are done'), findsOneWidget);
+      // The refresh button asks straight away.
+      await tester.tap(find.byKey(const Key('my-orders-refresh')));
+      await tester.pumpAndSettle();
+      expect(find.text('All your orders are done'), findsOneWidget);
+
+      // Order again: the parts go back in the cart and the store opens.
+      final again = find.byKey(Key('order-again-$id'));
+      await tester.ensureVisible(again);
+      await tester.pumpAndSettle();
+      await tester.tap(again);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('store-page')), findsOneWidget);
+      expect(find.byKey(const Key('cart-bar')), findsOneWidget);
+      expect(find.textContaining('2 parts'), findsWidgets);
+      final ref = dir.orders.single.order.ref;
+      expect(
+        find.text('Added the parts from #$ref to your cart.'),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     });
 

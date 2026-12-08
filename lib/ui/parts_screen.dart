@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -1549,8 +1551,19 @@ class _OrderSheetState extends ConsumerState<_OrderSheet> {
 
 /// Orders placed by the signed-in person's garage or mechanic listing.
 class BuyerOrdersScreen extends ConsumerStatefulWidget {
-  const BuyerOrdersScreen({super.key, required this.access});
+  const BuyerOrdersScreen({
+    super.key,
+    required this.access,
+    this.canOrderAgain = false,
+  });
   final TradeAccess access;
+
+  /// Done orders get an "Order again" button. Tapping it closes this page
+  /// and hands the order back, for the caller to fill the cart.
+  final bool canOrderAgain;
+
+  /// How often the page checks for news from the stores.
+  static const checkEvery = Duration(seconds: 30);
 
   @override
   ConsumerState<BuyerOrdersScreen> createState() => _BuyerOrdersState();
@@ -1569,6 +1582,24 @@ class _BuyerOrdersState extends ConsumerState<BuyerOrdersScreen> {
   late Future<List<PartsOrder>> rows = _load();
   _OrdersView? view;
   String query = '';
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(BuyerOrdersScreen.checkEvery, (_) {
+      if (!mounted) return;
+      setState(() {
+        rows = _load();
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   Future<List<PartsOrder>> _load() => ref.read(partsProvider).buyerOrders([
     for (final b in widget.access.buyers) b.orgId,
@@ -1612,7 +1643,9 @@ class _BuyerOrdersState extends ConsumerState<BuyerOrdersScreen> {
 
   Future<void> _refresh() async {
     final next = _load();
-    setState(() => rows = next);
+    setState(() {
+      rows = next;
+    });
     await next;
   }
 
@@ -1625,6 +1658,15 @@ class _BuyerOrdersState extends ConsumerState<BuyerOrdersScreen> {
         surfaceTintColor: Colors.white,
         shape: const Border(bottom: BorderSide(color: hairline)),
         title: const Text('My parts orders'),
+        actions: [
+          IconButton(
+            key: const Key('my-orders-refresh'),
+            tooltip: 'Check for news',
+            onPressed: _refresh,
+            icon: const Icon(Icons.refresh),
+          ),
+          const SizedBox(width: 4),
+        ],
       ),
       body: FutureBuilder<List<PartsOrder>>(
         future: rows,
@@ -1730,6 +1772,20 @@ class _BuyerOrdersState extends ConsumerState<BuyerOrdersScreen> {
                             : 'Ready at ${o.shopName}. Bring '
                                   '${kes(o.totalKes)} and the order number '
                                   '#${o.ref}.',
+                      ),
+                    if (widget.canOrderAgain &&
+                        !o.status.isOpen &&
+                        o.items.any((i) => i.partId != null))
+                      OutlinedButton.icon(
+                        key: Key('order-again-${o.id}'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: forest,
+                          side: const BorderSide(color: hairline),
+                          minimumSize: const Size.fromHeight(44),
+                        ),
+                        onPressed: () => Navigator.pop(context, o),
+                        icon: const Icon(Icons.replay, size: 18),
+                        label: const Text('Order again'),
                       ),
                     if (o.status == OrderStatus.placed) ...[
                       const Padding(
@@ -2169,7 +2225,7 @@ class _OrdersHeader extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           const Text(
-            'Stores text you at each step. Pull down to check for news.',
+            'This page updates by itself. Stores also text you at each step.',
             style: TextStyle(color: Color(0xFFCFE0D6), fontSize: 13),
           ),
           const SizedBox(height: 14),

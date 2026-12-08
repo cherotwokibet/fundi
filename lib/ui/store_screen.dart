@@ -190,6 +190,64 @@ class _DirectoryState extends ConsumerState<StoreDirectory> {
     _loadMine();
   }
 
+  /// Puts a past order's parts back in the cart, as many as the store still
+  /// has, then opens the store.
+  Future<void> _orderAgain(BuildContext context, PartsOrder o) async {
+    final messenger = ScaffoldMessenger.of(context);
+    void say(String text) => messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+    final cart = widget.cart;
+    if (cart.lines.isNotEmpty && cart.store?.id != o.shopId) {
+      say(
+        'Your cart has parts from ${cart.store?.name ?? 'another store'}. '
+        'Send or empty it first.',
+      );
+      return;
+    }
+    try {
+      final repo = ref.read(partsProvider);
+      final store = (await repo.stores())
+          .where((x) => x.id == o.shopId)
+          .firstOrNull;
+      if (store == null) {
+        say('${o.shopName} is not taking orders on Fundi right now.');
+        return;
+      }
+      final ids = [
+        for (final i in o.items)
+          if (i.partId != null) i.partId!,
+      ];
+      final byId = {for (final p in await repo.partsByIds(ids)) p.id: p};
+      var added = 0;
+      var missing = 0;
+      for (final i in o.items) {
+        final p = byId[i.partId];
+        if (p == null || p.stockQty <= 0) {
+          missing++;
+          continue;
+        }
+        final want = cart.qtyOf(p.id) + i.qty;
+        cart.add(store, p);
+        cart.setQty(p.id, want);
+        added++;
+      }
+      if (added == 0) {
+        say('None of the parts from #${o.ref} are in stock right now.');
+        return;
+      }
+      say(
+        missing == 0
+            ? 'Added the parts from #${o.ref} to your cart.'
+            : 'Added $added of ${added + missing} parts from #${o.ref}. '
+                  'The rest are out of stock.',
+      );
+      widget.onOpen(store.slug);
+    } catch (e) {
+      say(_friendly(e));
+    }
+  }
+
   Future<void> _loadMine() async {
     final ids = [for (final b in widget.access.buyers) b.orgId];
     if (ids.isEmpty) return;
@@ -269,7 +327,9 @@ class _DirectoryState extends ConsumerState<StoreDirectory> {
         debounce?.cancel();
         debounce = Timer(const Duration(milliseconds: 300), () {
           if (mounted) {
-            setState(() => stores = ref.read(partsProvider).stores(query: v));
+            setState(() {
+              stores = ref.read(partsProvider).stores(query: v);
+            });
           }
         });
       },
@@ -315,12 +375,18 @@ class _DirectoryState extends ConsumerState<StoreDirectory> {
             ),
           );
           Future<void> openOrders() async {
-            await Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => BuyerOrdersScreen(access: widget.access),
+            final again = await Navigator.of(context).push<PartsOrder>(
+              MaterialPageRoute<PartsOrder>(
+                builder: (_) => BuyerOrdersScreen(
+                  access: widget.access,
+                  canOrderAgain: true,
+                ),
               ),
             );
             _loadMine();
+            if (again != null && context.mounted) {
+              await _orderAgain(context, again);
+            }
           }
 
           final orders = buyer == null

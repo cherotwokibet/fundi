@@ -709,8 +709,8 @@ class PartDraft {
 enum Fulfilment { pickup, delivery }
 
 enum OrderStatus {
-  placed('Waiting for the shop'),
-  confirmed('Confirmed by the shop'),
+  placed('Waiting for the store'),
+  confirmed('Confirmed by the store'),
   ready('Ready to collect'),
   collected('Collected'),
   cancelled('Cancelled');
