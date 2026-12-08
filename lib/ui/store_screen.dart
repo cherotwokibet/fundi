@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/account_repository.dart';
 import '../models/trade.dart';
 import '../state/app_state.dart';
+import 'admin_activity.dart' show whenText;
 import 'admin_screen.dart' show PhoneActions, AdminEmpty;
 import 'parts_screen.dart';
 import 'photos.dart';
@@ -3144,6 +3145,10 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
   String? error;
   PartsOrder? placed;
 
+  /// The store and parts of the order just sent (the cart is empty by then).
+  Store? placedFrom;
+  Map<String, PartListing> placedParts = {};
+
   /// Popular parts from the same store, for "You might also need".
   List<PartListing> more = [];
 
@@ -3244,6 +3249,10 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
         requestId: widget.requestId,
       );
       final mine = await parts.buyerOrders([buyer!.orgId]);
+      placedFrom = s;
+      placedParts = {
+        for (final l in widget.cart.lines.values) l.part.id: l.part,
+      };
       widget.cart.clear();
       if (!mounted) return;
       setState(() {
@@ -3264,7 +3273,19 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
   Widget build(BuildContext context) {
     final done = placed;
     if (done != null) {
-      return _Placed(done, onBack: () => Navigator.pop(context, done));
+      return _Placed(
+        done,
+        store: placedFrom,
+        parts: placedParts,
+        forJob: widget.requestId != null,
+        onBack: () => Navigator.pop(context, done),
+        onOrders: () => Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => BuyerOrdersScreen(access: widget.access),
+          ),
+          result: done,
+        ),
+      );
     }
     return ListenableBuilder(
       listenable: widget.cart,
@@ -4210,24 +4231,53 @@ class _Choice extends StatelessWidget {
   );
 }
 
-/// The order is sent: where it stands and what happens next.
+/// The order is sent: the number, where it stands, what was ordered, and
+/// who to call.
 class _Placed extends StatelessWidget {
-  const _Placed(this.o, {required this.onBack});
+  const _Placed(
+    this.o, {
+    required this.store,
+    required this.parts,
+    required this.forJob,
+    required this.onBack,
+    required this.onOrders,
+  });
   final PartsOrder o;
+  final Store? store;
+  final Map<String, PartListing> parts;
+  final bool forJob;
   final VoidCallback onBack;
+  final VoidCallback onOrders;
 
   @override
   Widget build(BuildContext context) {
-    final steps = [
-      ('Sent', 'Your order is with the store.'),
-      ('Confirmed by the store', 'Usually within the hour. You get a text.'),
-      o.delivered
-          ? ('On the way', 'To ${o.deliveryPlace ?? 'you'}.')
-          : ('Ready to collect', 'We text you when it is ready.'),
-      o.delivered
-          ? ('Delivered', 'Pay the store when it arrives.')
-          : ('Collected', 'Pay the store when you collect.'),
-    ];
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final track = _Track(o);
+    final where = _Where(o, store: store, forJob: forJob);
+    final receipt = _Receipt(o, parts: parts);
+    final help = _Card(
+      key: const Key('done-help'),
+      title: 'Need to change something?',
+      children: [
+        const Text(
+          'You can cancel in My orders until the store confirms. For '
+          'anything else, call the store.',
+          style: TextStyle(color: muted, fontSize: 13.5, height: 1.4),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                o.shopPhone,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            PhoneActions(o.shopPhone, callKey: const Key('done-call-store')),
+          ],
+        ),
+      ],
+    );
     return Scaffold(
       backgroundColor: _page,
       bottomNavigationBar: SafeArea(
@@ -4240,187 +4290,565 @@ class _Placed extends StatelessWidget {
           child: Center(
             heightFactor: 1,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 600),
-              child: FilledButton(
-                key: const Key('done-back'),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(52),
-                ),
-                onPressed: onBack,
-                child: const Text('Back to the store'),
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      key: const Key('done-orders'),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(52),
+                        foregroundColor: forest,
+                        side: const BorderSide(color: forest),
+                      ),
+                      onPressed: onOrders,
+                      child: const Text('My orders'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: FilledButton(
+                      key: const Key('done-back'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(52),
+                        backgroundColor: forest,
+                      ),
+                      onPressed: onBack,
+                      child: Text(forJob ? 'Back to the job' : 'Keep shopping'),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
         ),
       ),
       body: SafeArea(
-        child: ContentWidth(
-          max: 600,
-          child: SingleChildScrollView(
-            key: const Key('order-done'),
-            padding: const EdgeInsets.fromLTRB(16, 24, 16, 32),
+        child: SingleChildScrollView(
+          key: const Key('order-done'),
+          padding: EdgeInsets.fromLTRB(16, wide ? 32 : 16, 16, 32),
+          child: ContentWidth(
+            max: wide ? 1040 : 600,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(22),
-                  decoration: BoxDecoration(
-                    color: forest,
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                  child: Column(
+                _Hero(o),
+                const SizedBox(height: 14),
+                if (wide)
+                  Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        width: 56,
-                        height: 56,
-                        decoration: const BoxDecoration(
-                          color: lime,
-                          shape: BoxShape.circle,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [track, const SizedBox(height: 14), where],
                         ),
-                        child: const Icon(Icons.check, color: forest, size: 32),
                       ),
-                      const SizedBox(height: 14),
-                      Text(
-                        'Order sent to ${o.shopName}',
-                        style: heading(26, color: Colors.white),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Order #${o.ref} · ${kes(o.totalKes)} · '
-                        '${o.delivered ? 'Delivery' : 'Pickup'}',
-                        style: const TextStyle(
-                          color: Color(0xFFDCE8E0),
-                          fontWeight: FontWeight.w600,
+                      const SizedBox(width: 14),
+                      SizedBox(
+                        width: 400,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [receipt, const SizedBox(height: 14), help],
                         ),
                       ),
                     ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: hairline),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Text(
-                        'What happens next',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      for (final (i, (t, d)) in steps.indexed)
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Column(
-                              children: [
-                                Icon(
-                                  i == 0
-                                      ? Icons.check_circle
-                                      : Icons.radio_button_unchecked,
-                                  color: i == 0
-                                      ? const Color(0xFF135C37)
-                                      : muted,
-                                  size: 22,
-                                ),
-                                if (i < steps.length - 1)
-                                  Container(
-                                    width: 2,
-                                    height: 30,
-                                    color: i == 0
-                                        ? const Color(0xFF135C37)
-                                        : tint,
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.only(bottom: 10),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      t,
-                                      style: TextStyle(
-                                        fontWeight: i == 0
-                                            ? FontWeight.w800
-                                            : FontWeight.w600,
-                                      ),
-                                    ),
-                                    Text(
-                                      d,
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        color: muted,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: hairline),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final i in o.items)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: Row(
-                            children: [
-                              Expanded(child: Text('${i.qty} × ${i.title}')),
-                              Text(
-                                kes(i.qty * i.unitPriceKes),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      const Divider(height: 20),
-                      _Sum('Total', kes(o.totalKes), bold: true),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Questions about the order? Call the store.',
-                        style: TextStyle(color: muted, fontSize: 13),
-                      ),
-                      const SizedBox(height: 8),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: PhoneActions(
-                          o.shopPhone,
-                          callKey: const Key('done-call-store'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                  )
+                else ...[
+                  track,
+                  const SizedBox(height: 12),
+                  where,
+                  const SizedBox(height: 12),
+                  receipt,
+                  const SizedBox(height: 12),
+                  help,
+                ],
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The green banner: sent, to whom, the order number to read out.
+class _Hero extends StatelessWidget {
+  const _Hero(this.o);
+  final PartsOrder o;
+
+  @override
+  Widget build(BuildContext context) {
+    const soft = Color(0xFFDCE8E0);
+    Widget fact(IconData icon, String text) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 16, color: lime),
+        const SizedBox(width: 6),
+        Text(
+          text,
+          style: const TextStyle(color: soft, fontWeight: FontWeight.w600),
+        ),
+      ],
+    );
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: forest,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0.4, end: 1),
+            duration: const Duration(milliseconds: 450),
+            curve: Curves.easeOutBack,
+            builder: (context, v, child) =>
+                Transform.scale(scale: v, child: child),
+            child: Container(
+              width: 52,
+              height: 52,
+              decoration: const BoxDecoration(
+                color: lime,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.check, color: forest, size: 30),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Order sent to ${o.shopName}',
+            style: heading(26, color: Colors.white),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'The store confirms it next. You get a text when it does.',
+            style: TextStyle(color: soft, height: 1.4),
+          ),
+          const SizedBox(height: 16),
+          Container(
+            key: const Key('done-ref'),
+            padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
+            decoration: BoxDecoration(
+              color: const Color(0x1FFFFFFF),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Order number  ',
+                  style: TextStyle(color: soft, fontSize: 13),
+                ),
+                Text(
+                  '#${o.ref}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 18,
+                    letterSpacing: 1,
+                  ),
+                ),
+                IconButton(
+                  key: const Key('done-copy'),
+                  tooltip: 'Copy the order number',
+                  color: lime,
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: o.ref));
+                    ScaffoldMessenger.of(context)
+                      ..hideCurrentSnackBar()
+                      ..showSnackBar(
+                        SnackBar(content: Text('Copied #${o.ref}')),
+                      );
+                  },
+                  icon: const Icon(Icons.copy_rounded, size: 18),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 18,
+            runSpacing: 8,
+            children: [
+              fact(Icons.payments_outlined, kes(o.totalKes)),
+              fact(
+                o.delivered
+                    ? Icons.local_shipping_outlined
+                    : Icons.store_mall_directory_outlined,
+                o.delivered ? 'Delivery' : 'Pickup',
+              ),
+              fact(
+                Icons.inventory_2_outlined,
+                '${o.items.fold(0, (a, i) => a + i.qty)} parts',
+              ),
+              fact(Icons.schedule, whenText(o.createdAt)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A white card with a title.
+class _Card extends StatelessWidget {
+  const _Card({super.key, required this.title, required this.children});
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: hairline),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 12),
+        ...children,
+      ],
+    ),
+  );
+}
+
+/// Where the order stands: sent, then waiting on the store, then the rest.
+class _Track extends StatelessWidget {
+  const _Track(this.o);
+  final PartsOrder o;
+
+  @override
+  Widget build(BuildContext context) {
+    const ok = Color(0xFF135C37);
+    final steps = [
+      ('Sent', 'Your order is with the store · ${whenText(o.createdAt)}'),
+      ('Confirmed by the store', 'Usually within the hour. You get a text.'),
+      o.delivered
+          ? ('On the way', 'To ${o.deliveryPlace ?? 'you'}.')
+          : ('Ready to collect', 'We text you when it is ready.'),
+      o.delivered
+          ? ('Delivered', 'Pay the store when it arrives.')
+          : ('Collected', 'Pay the store when you collect.'),
+    ];
+    return _Card(
+      key: const Key('done-track'),
+      title: 'Where it stands',
+      children: [
+        for (final (i, (t, d)) in steps.indexed)
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: 26,
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          color: i == 0
+                              ? ok
+                              : i == 1
+                              ? const Color(0xFFFFF4DB)
+                              : Colors.white,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: i == 0
+                                ? ok
+                                : i == 1
+                                ? warnInk
+                                : hairline,
+                            width: 2,
+                          ),
+                        ),
+                        child: i == 0
+                            ? const Icon(
+                                Icons.check,
+                                size: 14,
+                                color: Colors.white,
+                              )
+                            : i == 1
+                            ? const Icon(
+                                Icons.more_horiz,
+                                size: 14,
+                                color: warnInk,
+                              )
+                            : null,
+                      ),
+                      if (i < steps.length - 1)
+                        Expanded(
+                          child: Container(
+                            width: 2,
+                            color: i == 0 ? ok : const Color(0xFFE6E9E3),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      bottom: i < steps.length - 1 ? 18 : 0,
+                      top: 2,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                t,
+                                style: TextStyle(
+                                  fontWeight: i <= 1
+                                      ? FontWeight.w800
+                                      : FontWeight.w600,
+                                  color: i <= 1 ? ink : muted,
+                                ),
+                              ),
+                            ),
+                            if (i == 1) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                key: const Key('done-now'),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFFF4DB),
+                                  borderRadius: BorderRadius.circular(99),
+                                ),
+                                child: const Text(
+                                  'Next',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: warnInk,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          d,
+                          style: const TextStyle(fontSize: 13, color: muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Where to collect it, or where it goes; the note; the job it is for.
+class _Where extends StatelessWidget {
+  const _Where(this.o, {required this.store, required this.forJob});
+  final PartsOrder o;
+  final Store? store;
+  final bool forJob;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = store;
+    Widget line(IconData icon, String label, String text, {Key? key}) =>
+        Padding(
+          key: key,
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: tint,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, size: 19, color: forest),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: const TextStyle(fontSize: 12.5, color: muted),
+                    ),
+                    Text(
+                      text,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+    return _Card(
+      key: const Key('done-where'),
+      title: o.delivered ? 'Delivery' : 'Pickup',
+      children: [
+        if (o.delivered) ...[
+          line(Icons.place_outlined, 'Delivering to', o.deliveryPlace ?? 'You'),
+          if (s?.deliveryNote != null)
+            line(Icons.local_shipping_outlined, 'When', s!.deliveryNote!),
+        ] else ...[
+          line(
+            Icons.store_mall_directory_outlined,
+            'Collect from',
+            s?.pickupNote ?? s?.area ?? o.shopName,
+          ),
+          if (s?.hours != null) line(Icons.schedule, 'Open', s!.hours!),
+        ],
+        if (o.note != null && o.note!.trim().isNotEmpty)
+          line(
+            Icons.chat_bubble_outline,
+            'Your note',
+            o.note!,
+            key: const Key('done-note'),
+          ),
+        if (forJob)
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: infoFill,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.build_outlined, color: infoInk, size: 19),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'For the job. The order shows on the job.',
+                    style: TextStyle(color: infoInk),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// What was ordered, with photos, and how to pay.
+class _Receipt extends StatelessWidget {
+  const _Receipt(this.o, {required this.parts});
+  final PartsOrder o;
+  final Map<String, PartListing> parts;
+
+  @override
+  Widget build(BuildContext context) {
+    final sub = o.totalKes - o.deliveryFeeKes;
+    return _Card(
+      key: const Key('done-receipt'),
+      title: 'Your order',
+      children: [
+        for (final i in o.items)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: SizedBox(
+                    width: 46,
+                    height: 46,
+                    child: switch (parts[i.partId]) {
+                      final PartListing p when p.photoPath != null => PartPhoto(
+                        p.photoPath!,
+                        size: 46,
+                        fit: BoxFit.contain,
+                        background: Colors.white,
+                        radius: 0,
+                      ),
+                      final PartListing p => AislePhoto(p.category, radius: 0),
+                      null => const ColoredBox(
+                        color: tint,
+                        child: Icon(Icons.settings_outlined, color: forest),
+                      ),
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        i.title,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        '${i.qty} × ${kes(i.unitPriceKes)}',
+                        style: const TextStyle(fontSize: 12.5, color: muted),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  kes(i.qty * i.unitPriceKes),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        const Divider(height: 14),
+        _Sum('Parts', kes(sub)),
+        _Sum(
+          o.delivered ? 'Delivery' : 'Pickup',
+          o.deliveryFeeKes == 0 ? 'Free' : kes(o.deliveryFeeKes),
+        ),
+        const Divider(height: 18),
+        _Sum('Total', kes(o.totalKes), bold: true),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF4F6F2),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.payments_outlined, size: 19, color: forest),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  o.delivered
+                      ? 'Pay the store when it arrives.'
+                      : 'Pay the store when you collect.',
+                  style: const TextStyle(fontSize: 13.5),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

@@ -196,8 +196,17 @@ picture marked **Example photo**, so nobody takes it for the part.
   **Remove** takes a part out with **Undo**, and so does the bin on the
   stepper. **Empty** clears the cart after a check. **You might also need**
   offers the store's popular parts that are not in the cart, one tap to add.
+- **Order placed, second pass:** the green banner gives the order number large
+  with a copy button, and the total, pickup or delivery, part count and time.
+  **Where it stands** is a timeline with "Next" on the store's confirmation.
+  A **Pickup** or **Delivery** card says where to collect (and the hours) or
+  where it goes (and when), with the buyer's note and, for a job, that it shows
+  on the job. **Your order** is the receipt with photos, parts, delivery fee,
+  total and how to pay. **Need to change something?** explains cancelling and
+  has Call and WhatsApp. At the bottom: **My orders** and **Keep shopping**
+  (**Back to the job** when ordered from a job). Two columns on a laptop.
 
-No database change. 91 Flutter tests, 17 SQL test files.
+No database change. 92 Flutter tests, 17 SQL test files.
 
 ## Store parts on quotes, ordered for the job (7 Dec 2026)
 

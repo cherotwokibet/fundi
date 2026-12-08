@@ -1329,6 +1329,35 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('the order placed page opens My orders', (tester) async {
+      await pumpApp(tester, portal: Portal.store);
+      await signIn(tester, '0711 000 001');
+      const card = Key('store-card-sample-kirinyaga-road-spares');
+      await tester.ensureVisible(find.byKey(card));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(card));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('add-part3')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('add-part3')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('cart-review')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('place-order')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('order-done')), findsOneWidget);
+      expect(find.text('Collect from'), findsOneWidget);
+      expect(find.text('Ready to collect'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('done-copy')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Copied #'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('done-orders')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('my-orders')), findsOneWidget);
+      expect(find.text('Engine oil 5W-30, 4 litres'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a mechanic shops a store: sets the car, adds a part, has it '
         'delivered and can order it again', (tester) async {
       await pumpApp(tester, portal: Portal.store);
@@ -1403,6 +1432,17 @@ void main() {
       final order = account.directory.orders.first.order;
       expect(order.fulfilment, Fulfilment.delivery);
       expect(order.totalKes, 7100);
+      // The page reads out the number, where it stands, and the receipt.
+      expect(find.text('#${order.ref}'), findsOneWidget);
+      expect(find.byKey(const Key('done-now')), findsOneWidget);
+      expect(
+        find.text('Sample Garage, Thika Road near Roysambu'),
+        findsWidgets,
+      );
+      await tester.ensureVisible(find.byKey(const Key('done-receipt')));
+      await tester.pumpAndSettle();
+      expect(find.text('2 × KES 3,400'), findsOneWidget);
+      expect(find.text('Pay the store when it arrives.'), findsWidgets);
 
       // Back in the store: the pads are there to order again.
       await tester.tap(find.byKey(const Key('done-back')));
