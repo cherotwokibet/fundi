@@ -8,6 +8,7 @@ import 'find_screen.dart';
 import 'location_bar.dart';
 import 'request_status_screen.dart';
 import 'safety_sheet.dart';
+import 'photos.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'complaint_ui.dart';
@@ -113,7 +114,8 @@ class HomeScreen extends ConsumerWidget {
                                     const SizedBox(height: 24),
                                     const _HowItWorks(),
                                     const SizedBox(height: 16),
-                                    const Spacer(),
+                                    const Expanded(child: _CheckedPhoto()),
+                                    const SizedBox(height: 16),
                                     safety,
                                   ],
                                 ),
@@ -175,6 +177,61 @@ class HomeScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Wide layout only: a photo and the promise behind every listing.
+class _CheckedPhoto extends StatelessWidget {
+  const _CheckedPhoto();
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(20),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 120),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const Positioned.fill(
+            child: AssetPhoto(Photos.tyreWork, alignment: Alignment(0, -0.2)),
+          ),
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Colors.transparent, forest.withValues(alpha: 0.92)],
+                  stops: const [0.35, 1],
+                ),
+              ),
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Align(
+              alignment: Alignment.bottomLeft,
+              child: Row(
+                children: [
+                  Icon(Icons.verified, color: lime, size: 20),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Every mechanic is visited and ID-checked by our team before you see them.',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Wide layout only: three plain steps, so the page explains itself.
@@ -328,15 +385,27 @@ class _Hero extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // Quiet decoration only; it carries no meaning.
-          Positioned(
-            right: -70,
-            bottom: 70,
-            child: IgnorePointer(
-              child: Icon(
-                Icons.build_rounded,
-                size: 220,
-                color: Colors.white.withValues(alpha: 0.04),
+          // A mood photo: it shows no mechanic listed on Fundi.
+          const Positioned.fill(
+            child: AssetPhoto(
+              Photos.youngMechanic,
+              alignment: Alignment(0.5, -0.2),
+            ),
+          ),
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    forest.withValues(alpha: 0.96),
+                    forest.withValues(alpha: 0.80),
+                    forest.withValues(alpha: 0.35),
+                    forest.withValues(alpha: 0.92),
+                  ],
+                  stops: const [0, 0.42, 0.68, 1],
+                ),
               ),
             ),
           ),

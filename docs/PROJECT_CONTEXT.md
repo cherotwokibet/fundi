@@ -36,6 +36,34 @@ Every screen is tested against one question: does this make the owner do more?
 
 Gates: 90 verified providers live before Phase 2; 300 paid jobs in the pilot before Phase 3.
 
+## Look and feel: photos, garage portal, parts shopping (8 Dec 2026)
+
+M-Pesa and real text messages wait on the IntaSend and SMS provider keys; this pass
+was the design. Photos: 16 from Pexels (free licence, no credit needed; credited
+anyway in `assets/photos/CREDITS.md`), resized and compressed to 1.5 MB in all, kept
+in `assets/photos/`, named in `lib/ui/photos.dart`. They set the scene only and do not
+show anyone listed on Fundi. A part with no photo of its own shows its aisle's
+picture marked **Example photo**, so nobody takes it for the part.
+
+- **Garage portal, laptop:** green sidebar (name, Verified, Available / Busy /
+  Offline, Spare parts, Parts orders, Sign out); a photo welcome with the
+  availability in plain words; four number tiles (new requests, write the price,
+  waiting for owner in KES, approved work in KES); the job board with a wider New
+  requests column and a line in each empty column saying what lands there. With no
+  requests and no jobs, no empty board: one card says why and offers **I am
+  available now**, plus the four steps of a job.
+- **Garage portal, phone:** the availability card has a photo; new requests stay
+  near the top; spare parts is a photo card.
+- **Spare parts:** a photo header holding the search, **Shop by aisle** photo tiles
+  (tap to see only that aisle; replaces the four word chips), product cards with a
+  photo, two or three a row on a laptop. Store cards get a cover photo and the store
+  page header a photo behind the green.
+- **Sign-in:** the left panel gets a photo per portal (mechanic, parts shelves,
+  garage yard). **Owner home:** a mechanic photo behind *Car trouble?*, and on a
+  laptop a photo card with the checks promise fills the empty space. No new steps.
+
+No database change. 86 Flutter tests, 17 SQL test files.
+
 ## Store parts on quotes, ordered for the job (7 Dec 2026)
 
 Joins jobs and the stores. Writing a quote, the mechanic taps **Add a part from a

@@ -2610,6 +2610,39 @@ void main() {
       );
     });
 
+    testWidgets('on a laptop with no requests the garage sees what to do', (
+      tester,
+    ) async {
+      final quiet = SampleInboxRepository();
+      await quiet.respond('r1', accept: false);
+      await quiet.respond('r2', accept: false);
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            gpsLookupProvider.overrideWithValue(() async => null),
+            inboxRepositoryProvider.overrideWithValue(quiet),
+          ],
+          child: const FundiApp(portal: Portal.garage),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await signIn(tester, '0711 000 001');
+      // No empty board: one card that says why, and the way to fix it.
+      expect(find.byKey(const Key('garage-empty')), findsOneWidget);
+      expect(find.byKey(const Key('job-board')), findsNothing);
+      expect(find.text('No requests yet'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('empty-set-available')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('empty-set-available')), findsNothing);
+      expect(find.textContaining('You are Available until'), findsOneWidget);
+      expect(find.textContaining('we text you too'), findsOneWidget);
+      // Spare parts is in the sidebar.
+      expect(find.byKey(const Key('open-parts')), findsOneWidget);
+    });
+
     test('a request can only be answered once', () async {
       final repo = SampleInboxRepository();
       await repo.respond('r1', accept: true);

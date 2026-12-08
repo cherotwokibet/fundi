@@ -763,62 +763,67 @@ class _EmptyToday extends StatelessWidget {
             borderRadius: BorderRadius.circular(18),
             border: Border.all(color: hairline),
           ),
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'No requests yet',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          on
-                              ? 'You are Available, so owners nearby are matched with you first. '
-                                    'A new request shows here, and we text you too. Keep your phone near.'
-                              : 'Owners can only send you requests while you are Available. '
-                                    'Turn it on when you are ready to take work.',
-                          style: const TextStyle(color: muted, height: 1.45),
-                        ),
-                        const SizedBox(height: 16),
-                        if (!on)
-                          FilledButton.icon(
-                            key: const Key('empty-set-available'),
-                            onPressed: busy
-                                ? null
-                                : () => onSet(Availability.available),
-                            icon: const Icon(Icons.bolt),
-                            label: const Text('I am available now'),
-                          )
-                        else if (parts != null)
-                          OutlinedButton.icon(
-                            onPressed: parts!.onShop,
-                            icon: const Icon(Icons.inventory_2_outlined),
-                            label: const Text('Stock up on spare parts'),
-                          ),
-                      ],
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final photoWidth = box.maxWidth * 0.38;
+              return Stack(
+                children: [
+                  Positioned(
+                    top: 0,
+                    bottom: 0,
+                    right: 0,
+                    width: photoWidth,
+                    child: const AssetPhoto(
+                      Photos.youngMechanic,
+                      alignment: Alignment(0.2, -0.3),
                     ),
                   ),
-                ),
-                const Expanded(
-                  flex: 2,
-                  child: AssetPhoto(
-                    Photos.youngMechanic,
-                    alignment: Alignment(0.2, -0.3),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 210),
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(24, 24, photoWidth + 24, 24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'No requests yet',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            on
+                                ? 'You are Available, so owners nearby are matched with you first. '
+                                      'A new request shows here, and we text you too. Keep your phone near.'
+                                : 'Owners can only send you requests while you are Available. '
+                                      'Turn it on when you are ready to take work.',
+                            style: const TextStyle(color: muted, height: 1.45),
+                          ),
+                          const SizedBox(height: 16),
+                          if (!on)
+                            FilledButton.icon(
+                              key: const Key('empty-set-available'),
+                              onPressed: busy
+                                  ? null
+                                  : () => onSet(Availability.available),
+                              icon: const Icon(Icons.bolt),
+                              label: const Text('I am available now'),
+                            )
+                          else if (parts != null)
+                            OutlinedButton.icon(
+                              onPressed: parts!.onShop,
+                              icon: const Icon(Icons.inventory_2_outlined),
+                              label: const Text('Stock up on spare parts'),
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              );
+            },
           ),
         ),
         const SizedBox(height: 20),
