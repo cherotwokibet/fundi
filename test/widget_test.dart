@@ -1241,6 +1241,39 @@ void main() {
       expect(find.textContaining('Engine oil'), findsNothing);
     });
 
+    testWidgets('a store shows what sells fast, and pins its aisles while '
+        'scrolling', (tester) async {
+      await pumpApp(tester, portal: Portal.store);
+      final dir = account.directory;
+      dir.claim(SampleDirectory.mechanicPhone);
+      final buyer = dir.listingOwnedBy(SampleDirectory.mechanicPhone)!;
+      await SamplePartsRepository(
+        dir,
+        () => SampleDirectory.mechanicPhone,
+      ).placeOrder(buyerId: buyer.id, lines: [(partId: 'part3', qty: 2)]);
+      await signIn(tester, '0711 000 001');
+      const card = Key('store-card-sample-kirinyaga-road-spares');
+      await tester.ensureVisible(find.byKey(card));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(card));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('store-hot')), findsOneWidget);
+      expect(find.byKey(const Key('hot-part-part3')), findsOneWidget);
+      expect(find.byKey(const Key('store-shelf')), findsNothing);
+      // Scroll past the aisles: the aisle bar pins under the top bar.
+      await tester.drag(
+        find.byKey(const Key('store-scroll')),
+        const Offset(0, -1400),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('store-shelf')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('shelf-cat-brakes')));
+      await tester.pumpAndSettle();
+      expect(find.text('1 part'), findsOneWidget);
+      expect(find.text('Front brake pads'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a mechanic shops a store: sets the car, adds a part, has it '
         'delivered and can order it again', (tester) async {
       await pumpApp(tester, portal: Portal.store);

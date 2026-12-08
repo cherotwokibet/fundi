@@ -793,16 +793,73 @@ class _StorePageState extends ConsumerState<StorePage> {
   /// Parts this garage bought here before, for "Order again".
   List<PartListing> again = [];
 
+  /// What sells most here in 30 days, for "Selling fast".
+  List<PartListing> hot = [];
+
+  final scroll = ScrollController();
+  final _listKey = GlobalKey();
+  final _aislesKey = GlobalKey();
+  final _gridKey = GlobalKey();
+
+  /// The aisle bar is pinned under the top bar once the aisles scroll away.
+  bool shelf = false;
+
+  bool _measuring = false;
+
+  /// Measured after the frame, once the scroll has been laid out.
+  void _onScroll() {
+    if (_measuring) return;
+    _measuring = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measuring = false;
+      if (mounted) _measure();
+    });
+  }
+
+  void _measure() {
+    final list = _listKey.currentContext?.findRenderObject() as RenderBox?;
+    final aisles = _aislesKey.currentContext?.findRenderObject() as RenderBox?;
+    bool next;
+    if (list == null || aisles == null || !aisles.attached) {
+      // Built lazily: if the aisles are not built, they are far above.
+      next = scroll.hasClients && scroll.offset > 600;
+    } else {
+      next =
+          aisles
+              .localToGlobal(Offset(0, aisles.size.height), ancestor: list)
+              .dy <
+          0;
+    }
+    if (next != shelf) setState(() => shelf = next);
+  }
+
+  /// From the pinned bar: change aisle, then show the parts.
+  void _pickAisle(PartCategory? c) {
+    category = c;
+    _load().then((_) {
+      final g = _gridKey.currentContext;
+      if (g != null && g.mounted) {
+        Scrollable.ensureVisible(
+          g,
+          duration: const Duration(milliseconds: 250),
+          alignment: 0,
+        );
+      }
+    });
+  }
+
   @override
   void initState() {
     super.initState();
     widget.cart.addListener(_cartChanged);
+    scroll.addListener(_onScroll);
     _open();
   }
 
   @override
   void dispose() {
     widget.cart.removeListener(_cartChanged);
+    scroll.dispose();
     debounce?.cancel();
     super.dispose();
   }
@@ -824,11 +881,19 @@ class _StorePageState extends ConsumerState<StorePage> {
       final results = await Future.wait<Object>([
         parts.storeCategories(s.id),
         _againFor(s),
+        parts.storeParts(
+          s.id,
+          const StoreQuery(sort: StoreSort.popular, pageSize: 12),
+        ),
       ]);
       if (!mounted) return;
       setState(() {
         aisles = results[0] as Map<PartCategory, int>;
         again = results[1] as List<PartListing>;
+        hot = [
+          for (final p in (results[2] as StorePartsPage).rows)
+            if (p.soldRecently > 0 && p.stockQty > 0) p,
+        ].take(8).toList();
       });
       await _load();
     } catch (e) {
@@ -1093,11 +1158,32 @@ class _StorePageState extends ConsumerState<StorePage> {
                 cart: widget.cart,
                 onCart: _checkout,
               ),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 180),
+                alignment: Alignment.topCenter,
+                child: shelf
+                    ? _Shelf(
+                        aisles: aisles,
+                        category: category,
+                        car: car,
+                        sort: sort,
+                        wide: wide,
+                        onAisle: _pickAisle,
+                        onCar: _pickCar,
+                        onSort: (v) {
+                          sort = v;
+                          _load();
+                        },
+                      )
+                    : const SizedBox(width: double.infinity),
+              ),
               Expanded(
                 child: RefreshIndicator(
+                  key: const Key('store-scroll'),
                   onRefresh: _load,
                   child: ListView(
-                    key: const Key('store-page'),
+                    key: _listKey,
+                    controller: scroll,
                     padding: EdgeInsets.zero,
                     children: [
                       ContentWidth(
@@ -1110,6 +1196,7 @@ class _StorePageState extends ConsumerState<StorePage> {
                             32,
                           ),
                           child: Column(
+                            key: const Key('store-page'),
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               if (s.isMine)
@@ -1165,10 +1252,74 @@ class _StorePageState extends ConsumerState<StorePage> {
                               ],
                               const SizedBox(height: 12),
                               _Perks(s, wide: wide),
+                              if (hot.isNotEmpty &&
+                                  search.isEmpty &&
+                                  category == null) ...[
+                                const SizedBox(height: 22),
+                                const Row(
+                                  children: [
+                                    Icon(
+                                      Icons.local_fire_department,
+                                      color: Color(0xFFD9622B),
+                                      size: 22,
+                                    ),
+                                    SizedBox(width: 6),
+                                    Expanded(
+                                      child: _SectionTitle('Selling fast here'),
+                                    ),
+                                  ],
+                                ),
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 2, bottom: 10),
+                                  child: Text(
+                                    'What garages bought most from this store in the last 30 days.',
+                                    style: TextStyle(color: muted),
+                                  ),
+                                ),
+                                SingleChildScrollView(
+                                  key: const Key('store-hot'),
+                                  scrollDirection: Axis.horizontal,
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      for (final (i, p) in hot.indexed) ...[
+                                        if (i > 0) const SizedBox(width: 12),
+                                        SizedBox(
+                                          width: wide ? 220 : 172,
+                                          child: Stack(
+                                            children: [
+                                              _PartTile(
+                                                p,
+                                                keyPrefix: 'hot-',
+                                                car: car,
+                                                qty: widget.cart.qtyOf(p.id),
+                                                onOpen: () => _details(p),
+                                                onAdd: () => _add(p),
+                                                onQty: (n) =>
+                                                    widget.cart.setQty(p.id, n),
+                                              ),
+                                              Positioned(
+                                                right: 8,
+                                                top: 8,
+                                                child: _SoldBadge(
+                                                  rank: i + 1,
+                                                  sold: p.soldRecently,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ],
                               const SizedBox(height: 22),
                               const _SectionTitle('Shop by aisle'),
                               const SizedBox(height: 10),
                               SizedBox(
+                                key: _aislesKey,
                                 height: wide ? 150 : 128,
                                 child: ListView(
                                   scrollDirection: Axis.horizontal,
@@ -1217,6 +1368,7 @@ class _StorePageState extends ConsumerState<StorePage> {
                               ),
                               const SizedBox(height: 16),
                               Row(
+                                key: _gridKey,
                                 crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [
                                   Expanded(
@@ -1348,6 +1500,175 @@ class _StorePageState extends ConsumerState<StorePage> {
       ),
     );
   }
+}
+
+/// Pinned under the top bar once the aisles scroll away: aisle chips, the
+/// car, and sort, so a long list never needs a scroll back up.
+class _Shelf extends StatelessWidget {
+  const _Shelf({
+    required this.aisles,
+    required this.category,
+    required this.car,
+    required this.sort,
+    required this.wide,
+    required this.onAisle,
+    required this.onCar,
+    required this.onSort,
+  });
+  final Map<PartCategory, int> aisles;
+  final PartCategory? category;
+  final MyCar? car;
+  final StoreSort sort;
+  final bool wide;
+  final ValueChanged<PartCategory?> onAisle;
+  final VoidCallback onCar;
+  final ValueChanged<StoreSort> onSort;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget chip(String key, String label, bool on, VoidCallback tap) => Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: Material(
+        color: on ? forest : Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(99),
+          side: BorderSide(color: on ? forest : hairline),
+        ),
+        child: InkWell(
+          key: Key(key),
+          borderRadius: BorderRadius.circular(99),
+          onTap: tap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            child: Text(
+              label,
+              style: TextStyle(
+                color: on ? Colors.white : ink,
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return Container(
+      key: const Key('store-shelf'),
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(bottom: BorderSide(color: hairline)),
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x12000000),
+            blurRadius: 8,
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      child: ContentWidth(
+        max: 1240,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: wide ? 24 : 12,
+            vertical: 8,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      chip(
+                        'shelf-cat-all',
+                        'All',
+                        category == null,
+                        () => onAisle(null),
+                      ),
+                      for (final c in PartCategory.values)
+                        if ((aisles[c] ?? 0) > 0)
+                          chip(
+                            'shelf-cat-${c.code}',
+                            c.label,
+                            category == c,
+                            () => onAisle(c),
+                          ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (wide)
+                TextButton.icon(
+                  key: const Key('shelf-car'),
+                  onPressed: onCar,
+                  icon: const Icon(Icons.directions_car_outlined, size: 18),
+                  label: Text(car == null ? 'Which car?' : car!.label),
+                )
+              else
+                IconButton(
+                  key: const Key('shelf-car'),
+                  tooltip: car == null ? 'Which car is it for?' : car!.label,
+                  onPressed: onCar,
+                  icon: Icon(
+                    Icons.directions_car_outlined,
+                    color: car == null ? muted : forest,
+                  ),
+                ),
+              if (wide)
+                PopupMenuButton<StoreSort>(
+                  key: const Key('shelf-sort'),
+                  tooltip: 'Sort',
+                  onSelected: onSort,
+                  itemBuilder: (_) => [
+                    for (final v in StoreSort.values)
+                      PopupMenuItem(value: v, child: Text(v.label)),
+                  ],
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.sort, size: 18, color: muted),
+                        const SizedBox(width: 4),
+                        Text(
+                          sort.label,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// #1, #2... on a Selling fast tile, with how many went.
+class _SoldBadge extends StatelessWidget {
+  const _SoldBadge({required this.rank, required this.sold});
+  final int rank;
+  final int sold;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: const Color(0xFFD9622B),
+      borderRadius: BorderRadius.circular(99),
+    ),
+    child: Text(
+      '#$rank · $sold sold',
+      style: const TextStyle(
+        color: Colors.white,
+        fontSize: 11,
+        fontWeight: FontWeight.w800,
+      ),
+    ),
+  );
 }
 
 /// The store's page background, a touch cooler than the work consoles.
@@ -2156,6 +2477,7 @@ class _PartTile extends StatelessWidget {
     required this.onOpen,
     required this.onAdd,
     required this.onQty,
+    this.keyPrefix = '',
   });
   final PartListing p;
   final MyCar? car;
@@ -2163,6 +2485,9 @@ class _PartTile extends StatelessWidget {
   final VoidCallback onOpen;
   final VoidCallback onAdd;
   final ValueChanged<int> onQty;
+
+  /// Set when the same part also shows elsewhere on the page.
+  final String keyPrefix;
 
   @override
   Widget build(BuildContext context) {
@@ -2186,7 +2511,7 @@ class _PartTile extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        key: Key('part-${p.id}'),
+        key: Key('${keyPrefix}part-${p.id}'),
         onTap: onOpen,
         child: LayoutBuilder(
           builder: (context, c) {
@@ -2332,7 +2657,7 @@ class _PartTile extends StatelessWidget {
                         )
                       else if (qty == 0)
                         FilledButton.icon(
-                          key: Key('add-${p.id}'),
+                          key: Key('${keyPrefix}add-${p.id}'),
                           style: FilledButton.styleFrom(
                             minimumSize: const Size(0, 42),
                             padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -2346,7 +2671,7 @@ class _PartTile extends StatelessWidget {
                         )
                       else
                         QtyStepper(
-                          id: p.id,
+                          id: '$keyPrefix${p.id}',
                           qty: qty,
                           max: p.stockQty,
                           onChanged: onQty,
@@ -2743,6 +3068,8 @@ class _CartBar extends StatelessWidget {
                       children: [
                         Text(
                           '${cart.count} ${cart.count == 1 ? 'part' : 'parts'} · ${kes(cart.subtotal)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.w700,

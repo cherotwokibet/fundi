@@ -182,8 +182,14 @@ picture marked **Example photo**, so nobody takes it for the part.
   collected) and a list on a phone; cancelled totals are struck through. On a
   phone the switch fills the width and the running-low strip moves below the
   orders.
+- **Store page, second pass:** a **Selling fast here** row shows the store's
+  best sellers from the last 30 days, ranked with a "#1 · 4 sold" badge and an
+  Add button on each card. It shows only when there is no search or aisle
+  picked. Once the aisle tiles scroll out of view, a slim aisle bar pins under
+  the search: aisle chips, the car you set, and the sort (on a laptop). Tapping
+  an aisle there jumps to the parts. The cart bar total stays on one line.
 
-No database change. 89 Flutter tests, 17 SQL test files.
+No database change. 90 Flutter tests, 17 SQL test files.
 
 ## Store parts on quotes, ordered for the job (7 Dec 2026)
 
