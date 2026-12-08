@@ -8,6 +8,7 @@ import '../models/trade.dart';
 import '../state/app_state.dart';
 import 'admin_activity.dart' show whenText;
 import 'admin_screen.dart' show PhoneActions, AdminEmpty;
+import 'parts_screen.dart' show showShopOrder;
 import 'photos.dart';
 import 'theme.dart';
 
@@ -1047,58 +1048,63 @@ class _CustomerDetail extends StatelessWidget {
             child: Column(
               children: [
                 for (final (i, o) in orders.indexed)
-                  Container(
+                  InkWell(
                     key: Key('customer-order-${o.id}'),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      border: i == 0
-                          ? null
-                          : const Border(
-                              top: BorderSide(color: Color(0xFFEEF0EC)),
+                    onTap: () => showShopOrder(context, o),
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        border: i == 0
+                            ? null
+                            : const Border(
+                                top: BorderSide(color: Color(0xFFEEF0EC)),
+                              ),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '#${o.ref} · ${whenText(o.createdAt, now: now)}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  o.items
+                                      .map((i) => '${i.qty} × ${i.title}')
+                                      .join(', '),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: muted,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
                             ),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                          ),
+                          const SizedBox(width: 10),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               Text(
-                                '#${o.ref} · ${whenText(o.createdAt, now: now)}',
+                                kes(o.totalKes),
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w700,
+                                  fontFeatures: [FontFeature.tabularFigures()],
                                 ),
                               ),
-                              Text(
-                                o.items
-                                    .map((i) => '${i.qty} × ${i.title}')
-                                    .join(', '),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: muted,
-                                  fontSize: 13,
-                                ),
-                              ),
+                              const SizedBox(height: 2),
+                              _OrderPill(o),
                             ],
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              kes(o.totalKes),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            _OrderPill(o),
-                          ],
-                        ),
-                      ],
+                          const SizedBox(width: 4),
+                          const Icon(Icons.chevron_right, color: muted),
+                        ],
+                      ),
                     ),
                   ),
               ],

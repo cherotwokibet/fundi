@@ -1297,10 +1297,19 @@ class _LowStock extends StatelessWidget {
 }
 
 /// Orders already collected, delivered or cancelled, newest first.
-class _DoneList extends StatelessWidget {
-  const _DoneList(this.orders, {required this.wide});
-  final List<PartsOrder> orders;
+enum _DoneShow { all, collected, cancelled }
+
+class _DoneList extends StatefulWidget {
+  const _DoneList(this.all, {required this.wide});
+  final List<PartsOrder> all;
   final bool wide;
+
+  @override
+  State<_DoneList> createState() => _DoneListState();
+}
+
+class _DoneListState extends State<_DoneList> {
+  _DoneShow show = _DoneShow.all;
 
   static const _head = TextStyle(
     fontSize: 12,
@@ -1312,14 +1321,53 @@ class _DoneList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    if (orders.isEmpty) {
+    final wide = widget.wide;
+    if (widget.all.isEmpty) {
       return const _Quiet(
         'Nothing here yet. Collected and cancelled orders show here.',
       );
     }
-    final total = orders
-        .where((o) => o.status == OrderStatus.collected)
-        .fold(0, (s, o) => s + o.totalKes);
+    int count(_DoneShow f) => f == _DoneShow.all
+        ? widget.all.length
+        : widget.all
+              .where(
+                (o) =>
+                    (o.status == OrderStatus.cancelled) ==
+                    (f == _DoneShow.cancelled),
+              )
+              .length;
+    final orders = [
+      for (final o in widget.all)
+        if (show == _DoneShow.all ||
+            (o.status == OrderStatus.cancelled) ==
+                (show == _DoneShow.cancelled))
+          o,
+    ];
+    final chips = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final (f, label) in [
+          (_DoneShow.all, 'All'),
+          (_DoneShow.collected, 'Collected'),
+          (_DoneShow.cancelled, 'Cancelled'),
+        ])
+          ChoiceChip(
+            key: Key('done-show-${f.name}'),
+            label: Text('$label · ${count(f)}'),
+            selected: show == f,
+            showCheckmark: false,
+            selectedColor: forest,
+            backgroundColor: Colors.white,
+            side: BorderSide(color: show == f ? forest : hairline),
+            labelStyle: TextStyle(
+              color: show == f ? Colors.white : ink,
+              fontWeight: FontWeight.w700,
+            ),
+            onSelected: (_) => setState(() => show = f),
+          ),
+      ],
+    );
     String items(PartsOrder o) =>
         o.items.map((i) => '${i.qty} × ${i.title}').join(', ');
     Widget pill(PartsOrder o) {
@@ -1346,6 +1394,32 @@ class _DoneList extends StatelessWidget {
       fontFeatures: const [FontFeature.tabularFigures()],
       decoration: TextDecoration.none,
     );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        chips,
+        const SizedBox(height: 12),
+        if (orders.isEmpty)
+          const _Quiet('No orders like that yet.')
+        else
+          _table(orders, now, wide, items, pill, money, total(orders)),
+      ],
+    );
+  }
+
+  int total(List<PartsOrder> list) => list
+      .where((o) => o.status == OrderStatus.collected)
+      .fold(0, (s, o) => s + o.totalKes);
+
+  Widget _table(
+    List<PartsOrder> orders,
+    DateTime now,
+    bool wide,
+    String Function(PartsOrder) items,
+    Widget Function(PartsOrder) pill,
+    TextStyle money,
+    int total,
+  ) {
     return Container(
       key: const Key('shop-history'),
       clipBehavior: Clip.antiAlias,
@@ -1377,6 +1451,7 @@ class _DoneList extends StatelessWidget {
                       ),
                       SizedBox(width: 16),
                       SizedBox(width: 110, child: Text('STATUS', style: _head)),
+                      SizedBox(width: 24),
                     ],
                   )
                 : Text(
@@ -1385,106 +1460,120 @@ class _DoneList extends StatelessWidget {
                   ),
           ),
           for (final o in orders)
-            Container(
-              key: Key('history-${o.id}'),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: const BoxDecoration(
-                border: Border(top: BorderSide(color: Color(0xFFEEF0EC))),
-              ),
-              child: wide
-                  ? Row(
-                      children: [
-                        SizedBox(
-                          width: 80,
-                          child: Text(
-                            '#${o.ref}',
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                        Expanded(
-                          flex: 3,
-                          child: Text(
-                            o.buyerName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        Expanded(
-                          flex: 4,
-                          child: Text(
-                            items(o),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: muted),
-                          ),
-                        ),
-                        Expanded(
-                          flex: 2,
-                          child: Text(
-                            whenText(o.createdAt, now: now),
-                            style: const TextStyle(color: muted),
-                          ),
-                        ),
-                        SizedBox(
-                          width: 110,
-                          child: Text(
-                            kes(o.totalKes),
-                            textAlign: TextAlign.right,
-                            style: o.status == OrderStatus.cancelled
-                                ? money.copyWith(
-                                    color: muted,
-                                    decoration: TextDecoration.lineThrough,
-                                  )
-                                : money,
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        SizedBox(
-                          width: 110,
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: pill(o),
-                          ),
-                        ),
-                      ],
-                    )
-                  : Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '#${o.ref} · ${o.buyerName}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+            Material(
+              color: Colors.white,
+              child: InkWell(
+                key: Key('history-${o.id}'),
+                onTap: () => showShopOrder(context, o),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  decoration: const BoxDecoration(
+                    border: Border(top: BorderSide(color: Color(0xFFEEF0EC))),
+                  ),
+                  child: wide
+                      ? Row(
+                          children: [
+                            SizedBox(
+                              width: 80,
+                              child: Text(
+                                '#${o.ref}',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
-                              Text(
-                                '${whenText(o.createdAt, now: now)} · ${items(o)}',
-                                maxLines: 2,
+                            ),
+                            Expanded(
+                              flex: 3,
+                              child: Text(
+                                o.buyerName,
+                                maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: muted,
-                                  fontSize: 13,
-                                ),
                               ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
+                            ),
+                            Expanded(
+                              flex: 4,
+                              child: Text(
+                                items(o),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: muted),
+                              ),
+                            ),
+                            Expanded(
+                              flex: 2,
+                              child: Text(
+                                whenText(o.createdAt, now: now),
+                                style: const TextStyle(color: muted),
+                              ),
+                            ),
+                            SizedBox(
+                              width: 110,
+                              child: Text(
+                                kes(o.totalKes),
+                                textAlign: TextAlign.right,
+                                style: o.status == OrderStatus.cancelled
+                                    ? money.copyWith(
+                                        color: muted,
+                                        decoration: TextDecoration.lineThrough,
+                                      )
+                                    : money,
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            SizedBox(
+                              width: 110,
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: pill(o),
+                              ),
+                            ),
+                            const Icon(Icons.chevron_right, color: muted),
+                          ],
+                        )
+                      : Row(
                           children: [
-                            Text(kes(o.totalKes), style: money),
-                            const SizedBox(height: 2),
-                            pill(o),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '#${o.ref} · ${o.buyerName}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${whenText(o.createdAt, now: now)} · ${items(o)}',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: muted,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(kes(o.totalKes), style: money),
+                                const SizedBox(height: 2),
+                                pill(o),
+                              ],
+                            ),
+                            const SizedBox(width: 4),
+                            const Icon(Icons.chevron_right, color: muted),
                           ],
                         ),
-                      ],
-                    ),
+                ),
+              ),
             ),
           if (wide)
             Container(

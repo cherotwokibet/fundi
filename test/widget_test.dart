@@ -2056,6 +2056,11 @@ void main() {
       expect(find.byKey(const Key('customer-detail')), findsOneWidget);
       expect(find.byKey(Key('customer-order-$id')), findsOneWidget);
       expect(find.text('Buys most'), findsOneWidget);
+      await tester.tap(find.byKey(Key('customer-order-$id')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('shop-order-view')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('shop-order-close')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('customer-close')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('customer-detail')), findsNothing);
@@ -2196,6 +2201,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(Key('history-${order.id}')), findsOneWidget);
       expect(find.text('Cancelled'), findsOneWidget);
+      // Filter to cancelled, then open the order in full.
+      await tester.tap(find.byKey(const Key('done-show-collected')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(Key('history-${order.id}')), findsNothing);
+      await tester.tap(find.byKey(const Key('done-show-cancelled')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('history-${order.id}')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('shop-order-view')), findsOneWidget);
+      expect(find.text('Order #${order.ref}'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('shop-order-close')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('shop-order-view')), findsNothing);
     });
 
     testWidgets('admin adds a shop worker, who signs in to the shop', (

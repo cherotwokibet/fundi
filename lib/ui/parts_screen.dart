@@ -2614,3 +2614,69 @@ class OrderProgress extends StatelessWidget {
     );
   }
 }
+
+/// One order in full, for the shop: opened from past orders or a customer.
+/// A dialog on a wide screen, a sheet on a phone.
+Future<void> showShopOrder(BuildContext context, PartsOrder o) {
+  final wide = MediaQuery.sizeOf(context).width >= 700;
+  Widget body(BuildContext c) => Column(
+    key: const Key('shop-order-view'),
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Row(
+        children: [
+          Expanded(child: Text('Order #${o.ref}', style: heading(22))),
+          IconButton(
+            key: const Key('shop-order-close'),
+            tooltip: 'Close',
+            onPressed: () => Navigator.of(c).pop(),
+            icon: const Icon(Icons.close),
+          ),
+        ],
+      ),
+      const SizedBox(height: 8),
+      Flexible(
+        child: SingleChildScrollView(
+          child: OrderCard(
+            order: o,
+            who: o.buyerName,
+            phone: o.buyerPhone,
+            subtitle: 'Verified buyer',
+          ),
+        ),
+      ),
+    ],
+  );
+  if (wide) {
+    return showDialog<void>(
+      context: context,
+      builder: (c) => Dialog(
+        backgroundColor: page,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480, maxHeight: 720),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 12, 20),
+            child: body(c),
+          ),
+        ),
+      ),
+    );
+  }
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    backgroundColor: page,
+    constraints: BoxConstraints(
+      maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+    ),
+    builder: (c) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 8, 16),
+        child: body(c),
+      ),
+    ),
+  );
+}

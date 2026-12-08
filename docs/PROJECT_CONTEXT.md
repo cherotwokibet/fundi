@@ -303,6 +303,17 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Store: past orders open in full (8 Dec 2026)
+
+- Orders, Done: filter chips All, Collected and Cancelled, each with a count. Every row
+  opens the order in full (buyer, Call, how far it got, the parts, total and note): a
+  window on a laptop, a sheet on a phone.
+- Customers: each order in a customer's history opens the same way.
+- The open-orders board, the buyer's My parts orders and the Customers list already had
+  their redesign and are unchanged.
+
+No database change. 101 Flutter tests, 18 SQL test files.
+
 ## Trade sign-in: the one-message screens (8 Dec 2026)
 
 - "This number is not registered", "This number is not for the …" (wrong link), a paused
