@@ -807,98 +807,52 @@ class _ShopsState extends ConsumerState<_ShopsTab> {
                       body: "Visit the shop, check the owner's ID and permit, then add it. Garages and mechanics see its parts at once.",
                     );
                   }
-                  return ListView.separated(
+                  final open = list.where((s) => s.active).length;
+                  return ListView(
+                    key: const Key('admin-shops-list'),
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                    itemCount: list.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 12),
-                    itemBuilder: (_, i) {
-                      final s = list[i];
-                      return Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                s.name,
-                                style: const TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              if (s.slug != null)
-                                Text(
-                                  '/store/${s.slug}',
-                                  key: Key('shop-slug-${s.id}'),
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    color: forest,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              Text(
-                                '${s.area} · ${s.phone} · ${s.active ? 'Open to garages and mechanics' : 'Paused'}',
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: muted,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Wrap(
-                                spacing: 8,
-                                children: [
-                                  TextButton.icon(
-                                    key: Key('people-${s.id}'),
-                                    onPressed: () => Navigator.of(context).push(
-                                      MaterialPageRoute<void>(
-                                        builder: (_) => MembersScreen(
-                                          kind: OrgKind.shop,
-                                          orgId: s.id,
-                                          orgName: s.name,
-                                        ),
-                                      ),
-                                    ),
-                                    icon: const Icon(Icons.group_outlined),
-                                    label: const Text('People'),
-                                  ),
-                                  if (s.slug != null && s.active)
-                                    TextButton.icon(
-                                      key: Key('shop-open-${s.id}'),
-                                      onPressed: () =>
-                                          Navigator.of(context).push(
-                                            MaterialPageRoute<void>(
-                                              builder: (_) => StorePage(
-                                                slug: s.slug!,
-                                                access: const TradeAccess(
-                                                  isAdmin: true,
-                                                ),
-                                                cart: StoreCart(),
-                                                car: null,
-                                                onCar: (_) {},
-                                              ),
-                                            ),
-                                          ),
-                                      icon: const Icon(
-                                        Icons.storefront_outlined,
-                                      ),
-                                      label: const Text('Storefront'),
-                                    ),
-                                  TextButton(
-                                    key: Key('shop-toggle-${s.id}'),
-                                    onPressed: () => _toggle(s),
-                                    child: Text(
-                                      s.active
-                                          ? 'Pause shop'
-                                          : 'Open shop again',
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10, left: 2),
+                        child: Text(
+                          '${list.length} '
+                          '${list.length == 1 ? 'shop' : 'shops'} · '
+                          '$open open · ${list.length - open} paused',
+                          key: const Key('admin-shops-count'),
+                          style: const TextStyle(
+                            color: muted,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                      );
-                    },
+                      ),
+                      for (final s in list)
+                        _ShopCard(
+                          s,
+                          onToggle: () => _toggle(s),
+                          onPeople: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => MembersScreen(
+                                kind: OrgKind.shop,
+                                orgId: s.id,
+                                orgName: s.name,
+                              ),
+                            ),
+                          ),
+                          onStorefront: s.slug != null && s.active
+                              ? () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => StorePage(
+                                      slug: s.slug!,
+                                      access: const TradeAccess(isAdmin: true),
+                                      cart: StoreCart(),
+                                      car: null,
+                                      onCar: (_) {},
+                                    ),
+                                  ),
+                                )
+                              : null,
+                        ),
+                    ],
                   );
                 },
               ),
@@ -908,6 +862,156 @@ class _ShopsState extends ConsumerState<_ShopsTab> {
       ),
     );
   }
+}
+
+/// One parts shop: who, where, whether buyers can see it, and what to do.
+class _ShopCard extends StatelessWidget {
+  const _ShopCard(
+    this.s, {
+    required this.onToggle,
+    required this.onPeople,
+    required this.onStorefront,
+  });
+  final PartsShop s;
+  final VoidCallback onToggle;
+  final VoidCallback onPeople;
+  final VoidCallback? onStorefront;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: Key('shop-card-${s.id}'),
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Opacity(
+                  opacity: s.active ? 1 : 0.5,
+                  child: AdminAvatar(s.name, size: 46),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        s.name,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 2,
+                        children: [
+                          _ShopFact(Icons.place_outlined, s.area),
+                          _ShopFact(Icons.call_outlined, s.phone),
+                        ],
+                      ),
+                      if (s.slug != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          '/store/${s.slug}',
+                          key: Key('shop-slug-${s.id}'),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: forest,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                s.active
+                    ? const AdminPill('Open', fill: tint, ink: forest)
+                    : const AdminPill('Paused', fill: warnFill, ink: warnInk),
+              ],
+            ),
+          ),
+          if (!s.active)
+            Container(
+              color: warnFill,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: const Text(
+                'Garages and mechanics cannot see this shop or its parts.',
+                style: TextStyle(color: warnInk, fontSize: 13),
+              ),
+            ),
+          const Divider(height: 1, color: hairline),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Wrap(
+              spacing: 4,
+              children: [
+                TextButton.icon(
+                  key: Key('people-${s.id}'),
+                  onPressed: onPeople,
+                  icon: const Icon(Icons.group_outlined),
+                  label: const Text('People'),
+                ),
+                if (onStorefront != null)
+                  TextButton.icon(
+                    key: Key('shop-open-${s.id}'),
+                    onPressed: onStorefront,
+                    icon: const Icon(Icons.storefront_outlined),
+                    label: const Text('Storefront'),
+                  ),
+                TextButton.icon(
+                  key: Key('shop-toggle-${s.id}'),
+                  onPressed: onToggle,
+                  style: TextButton.styleFrom(
+                    foregroundColor: s.active ? warnInk : forest,
+                  ),
+                  icon: Icon(
+                    s.active
+                        ? Icons.pause_circle_outline
+                        : Icons.play_circle_outline,
+                  ),
+                  label: Text(s.active ? 'Pause shop' : 'Open shop again'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ShopFact extends StatelessWidget {
+  const _ShopFact(this.icon, this.text);
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(icon, size: 14, color: muted),
+      const SizedBox(width: 4),
+      Flexible(
+        child: Text(
+          text,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 13, color: muted),
+        ),
+      ),
+    ],
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -2062,7 +2166,7 @@ class _ComplaintsState extends ConsumerState<_ComplaintsTab> {
   @override
   Widget build(BuildContext context) {
     return ContentWidth(
-      max: 900,
+      max: 1000,
       child: FutureBuilder<List<Complaint>>(
         future: rows,
         builder: (context, snap) {
@@ -2085,10 +2189,30 @@ class _ComplaintsState extends ConsumerState<_ComplaintsTab> {
               body: "When an owner reports a problem with a job, it shows here with the mechanic's answer.",
             );
           }
+          bool todo(Complaint c) =>
+              c.open || c.refundStatus == RefundStatus.due;
+          final sorted = [...list.where(todo), ...list.where((c) => !todo(c))];
+          final toDecide = list.where((c) => c.open).length;
+          final refunds = list
+              .where((c) => c.refundStatus == RefundStatus.due)
+              .length;
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              for (final c in list)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10, left: 2),
+                child: Text(
+                  '$toDecide to decide · $refunds '
+                  '${refunds == 1 ? 'refund' : 'refunds'} to send · '
+                  '${list.length - sorted.where(todo).length} closed',
+                  key: const Key('complaints-count'),
+                  style: const TextStyle(
+                    color: muted,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              for (final c in sorted)
                 _ComplaintCard(c, key: ValueKey(c.id), onChanged: _reload),
             ],
           );
@@ -2149,144 +2273,357 @@ class _ComplaintCardState extends ConsumerState<_ComplaintCard> {
 
   @override
   Widget build(BuildContext context) {
-    const small = TextStyle(fontSize: 13, color: muted);
-    final status = switch (c.status) {
-      ComplaintStatus.open => 'Open',
-      ComplaintStatus.upheld => 'Upheld',
-      ComplaintStatus.rejected => 'Not upheld',
+    final wide = MediaQuery.sizeOf(context).width >= 1100;
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    final (status, fill, pillInk) = switch (c.status) {
+      ComplaintStatus.open => ('To decide', alertFill, alertInk),
+      ComplaintStatus.upheld =>
+        c.refundStatus == RefundStatus.due
+            ? ('Upheld · refund to send', warnFill, warnInk)
+            : ('Upheld', tint, forest),
+      ComplaintStatus.rejected => ('Not upheld', tint, muted),
     };
-    return Card(
-      key: Key('complaint-${c.id}'),
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+
+    final story = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Said(
+          who: 'Owner says',
+          text: c.message,
+          icon: Icons.person_outline,
+          strong: true,
+        ),
+        if (c.wantsRefund)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(
               children: [
+                const Icon(Icons.payments_outlined, size: 16, color: warnInk),
+                const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    c.providerName ?? 'Mechanic',
+                    'Wants their money back. M-Pesa: +${c.refundPhone ?? '?'}',
                     style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
+                      color: warnInk,
                     ),
                   ),
                 ),
-                Chip(label: Text(status), visualDensity: VisualDensity.compact),
               ],
             ),
-            if (c.providerPhone != null)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 4, bottom: 4),
-                  child: PhoneActions(c.providerPhone!, compact: true),
+          ),
+        const SizedBox(height: 10),
+        c.providerReply == null
+            ? const _Said(
+                who: 'Mechanic',
+                text: null,
+                icon: Icons.build_outlined,
+              )
+            : _Said(
+                who: 'Mechanic answers',
+                text: c.providerReply,
+                icon: Icons.build_outlined,
+              ),
+      ],
+    );
+
+    final Widget decision;
+    if (c.open) {
+      decision = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'YOUR DECISION',
+            style: TextStyle(
+              fontSize: 11.5,
+              letterSpacing: 0.6,
+              fontWeight: FontWeight.w700,
+              color: muted,
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            key: Key('complaint-note-${c.id}'),
+            controller: note,
+            maxLength: 500,
+            maxLines: 3,
+            minLines: 2,
+            decoration: const InputDecoration(
+              labelText: 'Note for the owner and the mechanic',
+              border: OutlineInputBorder(),
+              filled: true,
+              fillColor: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 4),
+          TextField(
+            key: Key('complaint-refund-${c.id}'),
+            controller: refund,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: InputDecoration(
+              labelText: 'Refund if upheld (optional)',
+              prefixText: 'KES ',
+              helperText: 'At most ${kes(c.jobCostKes ?? 0)}',
+              border: const OutlineInputBorder(),
+              filled: true,
+              fillColor: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  key: Key('complaint-uphold-${c.id}'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: forest,
+                    minimumSize: const Size(0, 46),
+                  ),
+                  onPressed: busy ? null : () => _decide(true),
+                  icon: const Icon(Icons.check, size: 18),
+                  label: const Text('Uphold'),
                 ),
               ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton(
+                  key: Key('complaint-reject-${c.id}'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 46),
+                  ),
+                  onPressed: busy ? null : () => _decide(false),
+                  child: const Text('Not upheld'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+    } else {
+      decision = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'DECISION',
+            style: TextStyle(
+              fontSize: 11.5,
+              letterSpacing: 0.6,
+              fontWeight: FontWeight.w700,
+              color: muted,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            (c.adminNote ?? '').isEmpty ? 'No note.' : c.adminNote!,
+            key: Key('complaint-decision-${c.id}'),
+          ),
+          if (c.refundStatus == RefundStatus.paid) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Icon(Icons.check_circle, size: 16, color: forest),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Refund of ${kes(c.refundKes)} paid. '
+                    'M-Pesa code ${c.refundReference}.',
+                    style: const TextStyle(fontSize: 13, color: forest),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (c.refundStatus == RefundStatus.due) ...[
+            const SizedBox(height: 12),
             Text(
-              '${c.providerPhone ?? ''} · ${clockText(c.createdAt)} · '
-              'job cost ${kes(c.jobCostKes ?? 0)}',
-              style: small,
+              'Refund due: ${kes(c.refundKes)} to +${c.refundPhone ?? '?'}',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Send it on M-Pesa, then enter the code from the message.',
+              style: TextStyle(fontSize: 13, color: muted),
             ),
             const SizedBox(height: 8),
-            Text('Owner: "${c.message}"'),
-            if (c.wantsRefund)
-              Text(
-                'Wants their money back. M-Pesa: +${c.refundPhone ?? '?'}',
-                style: const TextStyle(fontWeight: FontWeight.w600),
+            TextField(
+              key: Key('complaint-code-${c.id}'),
+              controller: code,
+              textCapitalization: TextCapitalization.characters,
+              decoration: const InputDecoration(
+                labelText: 'M-Pesa code of the refund',
+                border: OutlineInputBorder(),
+                filled: true,
+                fillColor: Colors.white,
               ),
-            const SizedBox(height: 4),
-            Text(
-              c.providerReply == null
-                  ? 'The mechanic has not answered.'
-                  : 'Mechanic: "${c.providerReply}"',
-              style: small,
             ),
-            if (c.open) ...[
-              const SizedBox(height: 12),
-              TextField(
-                key: Key('complaint-note-${c.id}'),
-                controller: note,
-                maxLength: 500,
-                maxLines: 2,
-                minLines: 1,
-                decoration: const InputDecoration(
-                  labelText: 'Note for the owner and the mechanic',
-                  border: OutlineInputBorder(),
+            const SizedBox(height: 8),
+            FilledButton(
+              key: Key('complaint-paid-${c.id}'),
+              style: FilledButton.styleFrom(
+                backgroundColor: forest,
+                minimumSize: const Size(0, 46),
+              ),
+              onPressed: busy
+                  ? null
+                  : () => _do(
+                      () => ref
+                          .read(adminProvider)
+                          .markRefundPaid(c.id, code.text.trim()),
+                    ),
+              child: const Text('Refund sent'),
+            ),
+          ],
+        ],
+      );
+    }
+
+    final panel = Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: c.open || c.refundStatus == RefundStatus.due
+            ? consolePage
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: hairline),
+      ),
+      child: decision,
+    );
+
+    return Container(
+      key: Key('complaint-${c.id}'),
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: c.open ? alertInk.withValues(alpha: 0.35) : hairline,
+        ),
+      ),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AdminAvatar(c.providerName ?? 'Mechanic'),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      c.providerName ?? 'Mechanic',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (narrow)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: AdminPill(status, fill: fill, ink: pillInk),
+                      ),
+                    Text(
+                      [
+                        ?c.providerPhone,
+                        'reported ${clockText(c.createdAt)}',
+                        'job cost ${kes(c.jobCostKes ?? 0)}',
+                      ].join(' · '),
+                      style: const TextStyle(fontSize: 13, color: muted),
+                    ),
+                  ],
                 ),
               ),
-              TextField(
-                key: Key('complaint-refund-${c.id}'),
-                controller: refund,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: InputDecoration(
-                  labelText: 'Refund in KES if upheld (optional)',
-                  helperText: 'At most ${kes(c.jobCostKes ?? 0)}',
-                  border: const OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                children: [
-                  FilledButton(
-                    key: Key('complaint-uphold-${c.id}'),
-                    onPressed: busy ? null : () => _decide(true),
-                    child: const Text('Uphold'),
+              if (!narrow) ...[
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Align(
+                    alignment: Alignment.topRight,
+                    child: AdminPill(status, fill: fill, ink: pillInk),
                   ),
-                  OutlinedButton(
-                    key: Key('complaint-reject-${c.id}'),
-                    onPressed: busy ? null : () => _decide(false),
-                    child: const Text('Not upheld'),
-                  ),
-                ],
-              ),
-            ] else ...[
-              const SizedBox(height: 8),
-              Text('Decision: ${c.adminNote ?? ''}'),
-              if (c.refundStatus == RefundStatus.paid)
-                Text(
-                  'Refund of ${kes(c.refundKes)} paid. M-Pesa code ${c.refundReference}.',
-                  style: small,
-                ),
-              if (c.refundStatus == RefundStatus.due) ...[
-                const SizedBox(height: 8),
-                Text(
-                  'Refund due: ${kes(c.refundKes)} to +${c.refundPhone ?? '?'}',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  key: Key('complaint-code-${c.id}'),
-                  controller: code,
-                  textCapitalization: TextCapitalization.characters,
-                  decoration: const InputDecoration(
-                    labelText: 'M-Pesa code of the refund',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                FilledButton(
-                  key: Key('complaint-paid-${c.id}'),
-                  onPressed: busy
-                      ? null
-                      : () => _do(
-                          () => ref
-                              .read(adminProvider)
-                              .markRefundPaid(c.id, code.text.trim()),
-                        ),
-                  child: const Text('Refund sent'),
                 ),
               ],
             ],
+          ),
+          if (c.providerPhone != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8, left: 52),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: PhoneActions(c.providerPhone!, compact: true),
+              ),
+            ),
+          const SizedBox(height: 12),
+          if (wide)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 3, child: story),
+                const SizedBox(width: 16),
+                Expanded(flex: 2, child: panel),
+              ],
+            )
+          else ...[
+            story,
+            const SizedBox(height: 12),
+            panel,
           ],
-        ),
+        ],
       ),
     );
   }
+}
+
+/// What one side said, in a soft quote box.
+class _Said extends StatelessWidget {
+  const _Said({
+    required this.who,
+    required this.text,
+    required this.icon,
+    this.strong = false,
+  });
+  final String who;
+  final String? text;
+  final IconData icon;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: strong ? alertFill.withValues(alpha: 0.55) : page,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 15, color: muted),
+            const SizedBox(width: 6),
+            Text(
+              who,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: muted,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          text == null ? 'Has not answered yet.' : '"$text"',
+          style: TextStyle(
+            color: text == null ? muted : ink,
+            fontStyle: text == null ? FontStyle.italic : FontStyle.normal,
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 // ---------------------------------------------------------------------------

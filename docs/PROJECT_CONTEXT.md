@@ -303,6 +303,19 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Admin: parts shops and complaints (8 Dec 2026)
+
+- Parts shops: a count line ("1 shop · 1 open · 0 paused"). Each shop shows initials,
+  area, phone, its store link and an Open or Paused label. A paused shop says plainly that
+  garages and mechanics cannot see it. People, Storefront and Pause sit in one row.
+- Complaints: a count line ("1 to decide · 0 refunds to send · 0 closed"), with
+  complaints that still need something listed first. Each one shows what the owner said
+  and what the mechanic answered side by side with the decision panel on a wide screen,
+  stacked on a phone. The label reads To decide, Upheld · refund to send, Upheld or Not
+  upheld. A refund due says to send it on M-Pesa and then enter the code.
+
+No database change. 101 Flutter tests, 18 SQL test files.
+
 ## Garage: the quote form (8 Dec 2026)
 
 - Each line is a card with its number, the Labour, Part or Other choice, and a remove

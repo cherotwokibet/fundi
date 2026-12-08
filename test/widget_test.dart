@@ -3044,6 +3044,11 @@ void main() {
 
     expect(find.textContaining('brakes still squeal'), findsOneWidget);
     expect(find.textContaining('+254700000000'), findsOneWidget);
+    expect(
+      find.text('1 to decide · 0 refunds to send · 0 closed'),
+      findsOneWidget,
+    );
+    expect(find.text('To decide'), findsOneWidget);
     await tester.enterText(
       find.byKey(const Key('complaint-note-sample-c1')),
       'The pads were fitted badly.',
@@ -3075,6 +3080,7 @@ void main() {
     await tester.tap(find.byKey(const Key('complaint-uphold-sample-c1')));
     await tester.pumpAndSettle();
     expect(find.text('Refund due: KES 2,000 to +254700000000'), findsOneWidget);
+    expect(find.text('Upheld · refund to send'), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const Key('complaint-code-sample-c1')),
