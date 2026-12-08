@@ -220,8 +220,18 @@ picture marked **Example photo**, so nobody takes it for the part.
   before**, and sorted by most parts, nearest or A to Z. Store cards have a
   taller cover with tags ("You ordered here 2 times", "Delivers"), the store's
   badge over the photo, where it is, and an **Open store** line.
+- **Compare prices, second pass** (the search across every store, titled
+  "Compare prices"): the same part from different stores, matched on part
+  number (or name and aisle when there is none), is one card: "2 stores have
+  it", "From KES 2,900 · save up to KES 500", then a row per store, cheapest
+  first, marked **Lowest** or "+KES 500", each with Call and Add. A part only
+  one store has gets its own card with the store in a strip and "Only 2 left"
+  when stock is low. Above the results: the price range and how many parts more
+  than one store sells, **New or used / New / Used**, and a sort (cheapest
+  first, nearest store, most in stock, A to Z). On a phone the store rows put
+  the price and buttons on a second line.
 
-No database change. 94 Flutter tests, 17 SQL test files.
+No database change. 95 Flutter tests, 17 SQL test files.
 
 ## Store parts on quotes, ordered for the job (7 Dec 2026)
 

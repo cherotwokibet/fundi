@@ -132,6 +132,12 @@ class _MarketState extends ConsumerState<PartsMarketScreen> {
   /// The aisle being looked at, if any. Narrows the results to that aisle.
   late PartCategory? aisle = widget.aisle;
 
+  _PartSortBy sortBy = _PartSortBy.cheapest;
+
+  /// New only, used only, or either.
+  PartCondition? condition;
+  bool usedOnly = false;
+
   void _pickAisle(PartCategory c) =>
       setState(() => aisle = aisle == c ? null : c);
 
@@ -168,7 +174,7 @@ class _MarketState extends ConsumerState<PartsMarketScreen> {
             ),
       appBar: AppBar(
         backgroundColor: consolePage,
-        title: const Text('Spare parts'),
+        title: const Text('Compare prices'),
         actions: [
           _BarAction(
             key: const Key('parts-stores'),
@@ -204,8 +210,12 @@ class _MarketState extends ConsumerState<PartsMarketScreen> {
               ? null
               : [
                   for (final p in all)
-                    if (aisle == null || p.category == aisle) p,
+                    if ((aisle == null || p.category == aisle) &&
+                        (condition == null || p.condition == condition) &&
+                        (!usedOnly || p.condition != PartCondition.brandNew))
+                      p,
                 ];
+          final groups = list == null ? null : _offers(list, sortBy);
           final make0 = make.text.trim();
           return CustomScrollView(
             key: const Key('parts-results'),
@@ -227,7 +237,7 @@ class _MarketState extends ConsumerState<PartsMarketScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                'Find the part, from a checked store',
+                                'Compare prices across checked stores',
                                 style: heading(
                                   wide ? 30 : 22,
                                   color: Colors.white,
@@ -235,7 +245,7 @@ class _MarketState extends ConsumerState<PartsMarketScreen> {
                               ),
                               const SizedBox(height: 8),
                               const Text(
-                                'Every store on Fundi is visited by our team. Pick up, or have it delivered.',
+                                'One search, every store. The same part from different stores sits side by side, cheapest first.',
                                 style: TextStyle(
                                   color: Color(0xFFDCE6E0),
                                   fontSize: 14,
@@ -292,30 +302,30 @@ class _MarketState extends ConsumerState<PartsMarketScreen> {
                           ),
                         ),
                         const SizedBox(height: 22),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                list == null
-                                    ? 'Parts in stock'
-                                    : '${list.length} ${list.length == 1 ? 'part' : 'parts'} in stock'
-                                          '${aisle == null ? '' : ' in ${aisle!.label}'}'
-                                          '${make0.isEmpty ? '' : ' for $make0'}',
-                                key: const Key('parts-count'),
-                                style: const TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                            if (aisle != null)
-                              TextButton.icon(
-                                key: const Key('parts-aisle-clear'),
-                                onPressed: () => setState(() => aisle = null),
-                                icon: const Icon(Icons.close, size: 18),
-                                label: const Text('All aisles'),
-                              ),
-                          ],
+                        _ResultsBar(
+                          title: list == null
+                              ? 'Parts in stock'
+                              : '${list.length} ${list.length == 1 ? 'part' : 'parts'} in stock'
+                                    '${aisle == null ? '' : ' in ${aisle!.label}'}'
+                                    '${make0.isEmpty ? '' : ' for $make0'}',
+                          line: list == null || list.isEmpty
+                              ? null
+                              : _rangeLine(list, groups!),
+                          aisle: aisle,
+                          onClearAisle: () => setState(() => aisle = null),
+                          sortBy: sortBy,
+                          onSort: (v) => setState(() => sortBy = v),
+                          condition: usedOnly
+                              ? 'used'
+                              : condition == PartCondition.brandNew
+                              ? 'new'
+                              : 'any',
+                          onCondition: (v) => setState(() {
+                            condition = v == 'new'
+                                ? PartCondition.brandNew
+                                : null;
+                            usedOnly = v == 'used';
+                          }),
                         ),
                         const SizedBox(height: 10),
                       ],
@@ -368,17 +378,30 @@ class _MarketState extends ConsumerState<PartsMarketScreen> {
                             spacing: gap,
                             runSpacing: gap,
                             children: [
-                              for (final p in list)
-                                SizedBox(
-                                  width: w,
-                                  child: _PartCard(
-                                    part: p,
-                                    inBasket: basket[p.id]?.qty ?? 0,
-                                    onOrder: buyer == null
-                                        ? null
-                                        : () => _add(p),
+                              for (final g in groups!)
+                                if (g.length > 1)
+                                  SizedBox(
+                                    width: cols >= 2 ? w * 2 + gap : w,
+                                    child: _CompareCard(
+                                      offers: g,
+                                      basket: {
+                                        for (final e in basket.entries)
+                                          e.key: e.value.qty,
+                                      },
+                                      onOrder: buyer == null ? null : _add,
+                                    ),
+                                  )
+                                else
+                                  SizedBox(
+                                    width: w,
+                                    child: _PartCard(
+                                      part: g.single,
+                                      inBasket: basket[g.single.id]?.qty ?? 0,
+                                      onOrder: buyer == null
+                                          ? null
+                                          : () => _add(g.single),
+                                    ),
                                   ),
-                                ),
                             ],
                           );
                         },
@@ -687,6 +710,469 @@ class _BasketBar extends StatelessWidget {
   );
 }
 
+enum _PartSortBy {
+  cheapest('Cheapest first'),
+  nearest('Nearest store'),
+  stock('Most in stock'),
+  name('A to Z');
+
+  const _PartSortBy(this.label);
+  final String label;
+}
+
+/// The same part from different stores, matched on part number or, without
+/// one, on name and aisle.
+String _sameKey(PartListing p) {
+  final no = (p.partNumber ?? '').replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
+  if (no.isNotEmpty) return 'no:${no.toUpperCase()}';
+  final t = p.title.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
+  return 't:${p.category.code}:$t';
+}
+
+/// Offers grouped by part, each group cheapest first, groups in [by] order.
+List<List<PartListing>> _offers(List<PartListing> list, _PartSortBy by) {
+  final groups = <String, List<PartListing>>{};
+  for (final p in list) {
+    (groups[_sameKey(p)] ??= []).add(p);
+  }
+  for (final g in groups.values) {
+    g.sort((a, b) => a.priceKes.compareTo(b.priceKes));
+  }
+  final out = groups.values.toList();
+  out.sort(switch (by) {
+    _PartSortBy.cheapest => (a, b) => a.first.priceKes.compareTo(
+      b.first.priceKes,
+    ),
+    _PartSortBy.nearest => (a, b) {
+      double near(List<PartListing> g) => g
+          .map((p) => p.distanceKm ?? double.infinity)
+          .reduce((x, y) => x < y ? x : y);
+      final c = near(a).compareTo(near(b));
+      return c != 0 ? c : a.first.priceKes.compareTo(b.first.priceKes);
+    },
+    _PartSortBy.stock =>
+      (a, b) => b
+          .fold(0, (n, p) => n + p.stockQty)
+          .compareTo(a.fold(0, (n, p) => n + p.stockQty)),
+    _PartSortBy.name => (a, b) => a.first.title.toLowerCase().compareTo(
+      b.first.title.toLowerCase(),
+    ),
+  });
+  return out;
+}
+
+/// "KES 800 to KES 9,500 · 2 parts sold by more than one store".
+String _rangeLine(List<PartListing> list, List<List<PartListing>> groups) {
+  final prices = list.map((p) => p.priceKes).toList()..sort();
+  final multi = groups.where((g) => g.length > 1).length;
+  final range = prices.first == prices.last
+      ? kes(prices.first)
+      : '${kes(prices.first)} to ${kes(prices.last)}';
+  return [
+    range,
+    if (multi == 1) '1 part sold by more than one store',
+    if (multi > 1) '$multi parts sold by more than one store',
+  ].join(' · ');
+}
+
+/// The count, the price range, the sort, and new or used.
+class _ResultsBar extends StatelessWidget {
+  const _ResultsBar({
+    required this.title,
+    required this.line,
+    required this.aisle,
+    required this.onClearAisle,
+    required this.sortBy,
+    required this.onSort,
+    required this.condition,
+    required this.onCondition,
+  });
+  final String title;
+  final String? line;
+  final PartCategory? aisle;
+  final VoidCallback onClearAisle;
+  final _PartSortBy sortBy;
+  final ValueChanged<_PartSortBy> onSort;
+  final String condition;
+  final ValueChanged<String> onCondition;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget chip(String v, String label) {
+      final on = condition == v;
+      return ChoiceChip(
+        key: Key('parts-cond-$v'),
+        label: Text(label),
+        selected: on,
+        showCheckmark: false,
+        selectedColor: forest,
+        backgroundColor: Colors.white,
+        side: BorderSide(color: on ? forest : hairline),
+        labelStyle: TextStyle(
+          color: on ? Colors.white : ink,
+          fontWeight: FontWeight.w600,
+        ),
+        onSelected: (_) => onCondition(v),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    key: const Key('parts-count'),
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  if (line != null)
+                    Text(
+                      line!,
+                      key: const Key('parts-range'),
+                      style: const TextStyle(fontSize: 13, color: muted),
+                    ),
+                ],
+              ),
+            ),
+            if (aisle != null)
+              TextButton.icon(
+                key: const Key('parts-aisle-clear'),
+                onPressed: onClearAisle,
+                icon: const Icon(Icons.close, size: 18),
+                label: const Text('All aisles'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    chip('any', 'New or used'),
+                    const SizedBox(width: 8),
+                    chip('new', 'New'),
+                    const SizedBox(width: 8),
+                    chip('used', 'Used'),
+                  ],
+                ),
+              ),
+            ),
+            PopupMenuButton<_PartSortBy>(
+              key: const Key('parts-sort'),
+              tooltip: 'Sort',
+              initialValue: sortBy,
+              onSelected: onSort,
+              itemBuilder: (_) => [
+                for (final v in _PartSortBy.values)
+                  PopupMenuItem(
+                    key: Key('parts-sort-${v.name}'),
+                    value: v,
+                    child: Text(v.label),
+                  ),
+              ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.sort, size: 18, color: forest),
+                    const SizedBox(width: 4),
+                    Text(
+                      sortBy.label,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: forest,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// The add button on a part: lime, then dark with the count once added.
+Widget _addButton(
+  PartListing p,
+  int inBasket,
+  VoidCallback? onOrder, {
+  bool compact = false,
+}) => FilledButton(
+  key: Key('add-${p.id}'),
+  style: FilledButton.styleFrom(
+    backgroundColor: inBasket == 0 ? lime : forest,
+    foregroundColor: inBasket == 0 ? forest : Colors.white,
+    minimumSize: Size(compact ? 0 : double.infinity, compact ? 40 : 46),
+    padding: EdgeInsets.symmetric(horizontal: compact ? 14 : 16),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+  ),
+  onPressed: onOrder,
+  child: Text(
+    inBasket == 0 ? (compact ? 'Add' : 'Add to order') : 'Added ($inBasket)',
+  ),
+);
+
+/// Two letters for a store, in a small dark square.
+class _StoreMark extends StatelessWidget {
+  const _StoreMark(this.name, {this.size = 28});
+  final String name;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: forest,
+      borderRadius: BorderRadius.circular(size * 0.28),
+    ),
+    child: Text(
+      storeInitials(name),
+      style: TextStyle(
+        color: lime,
+        fontWeight: FontWeight.w800,
+        fontSize: size * 0.4,
+      ),
+    ),
+  );
+}
+
+/// One part sold by several stores: each store's offer, cheapest first.
+class _CompareCard extends ConsumerWidget {
+  const _CompareCard({
+    required this.offers,
+    required this.basket,
+    required this.onOrder,
+  });
+  final List<PartListing> offers;
+  final Map<String, int> basket;
+  final ValueChanged<PartListing>? onOrder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final top = offers.first;
+    final low = top.priceKes;
+    final high = offers.last.priceKes;
+    final any = offers.any((p) => (basket[p.id] ?? 0) > 0);
+    return Container(
+      key: Key('compare-${top.id}'),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: any ? forest : hairline,
+          width: any ? 1.5 : 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 76,
+                  height: 76,
+                  child: top.photoPath != null
+                      ? PartPhoto(top.photoPath!, size: 76)
+                      : AislePhoto(top.category),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: lime,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: Text(
+                          '${offers.length} stores have it',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: forest,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        top.title,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        [
+                          top.fitment,
+                          if (top.partNumber != null &&
+                              top.partNumber!.isNotEmpty)
+                            'No. ${top.partNumber}',
+                        ].join(' · '),
+                        style: const TextStyle(fontSize: 13, color: muted),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        high == low
+                            ? 'Same price everywhere: ${kes(low)}'
+                            : 'From ${kes(low)} · save up to ${kes(high - low)}',
+                        key: Key('compare-save-${top.id}'),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF135C37),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          for (final (i, p) in offers.indexed)
+            Container(
+              key: Key('offer-${p.id}'),
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              decoration: BoxDecoration(
+                color: i == 0 ? const Color(0xFFF3F9E3) : null,
+                border: const Border(top: BorderSide(color: Color(0xFFEEF0EC))),
+              ),
+              child: LayoutBuilder(
+                builder: (context, c) {
+                  final narrow = c.maxWidth < 440;
+                  final who = Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        p.shopName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        [
+                          p.condition.label,
+                          '${p.stockQty} in stock',
+                          if (p.distanceKm != null)
+                            '${p.distanceKm!.toStringAsFixed(1)} km',
+                        ].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12.5, color: muted),
+                      ),
+                    ],
+                  );
+                  final price = Column(
+                    crossAxisAlignment: narrow
+                        ? CrossAxisAlignment.start
+                        : CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        kes(p.priceKes),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      Text(
+                        i == 0 ? 'Lowest' : '+${kes(p.priceKes - low)}',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: i == 0 ? const Color(0xFF135C37) : muted,
+                        ),
+                      ),
+                    ],
+                  );
+                  final call = IconButton(
+                    key: Key('call-shop-${p.id}'),
+                    tooltip: 'Call ${p.shopName}',
+                    color: forest,
+                    onPressed: () => ref.read(dialerProvider)(p.shopPhone),
+                    icon: const Icon(Icons.call_outlined, size: 20),
+                  );
+                  final add = onOrder == null
+                      ? null
+                      : _addButton(
+                          p,
+                          basket[p.id] ?? 0,
+                          () => onOrder!(p),
+                          compact: true,
+                        );
+                  if (narrow) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            _StoreMark(p.shopName),
+                            const SizedBox(width: 10),
+                            Expanded(child: who),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Padding(
+                          padding: const EdgeInsets.only(left: 38),
+                          child: Row(
+                            children: [
+                              Expanded(child: price),
+                              call,
+                              ?add,
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      _StoreMark(p.shopName),
+                      const SizedBox(width: 10),
+                      Expanded(child: who),
+                      const SizedBox(width: 8),
+                      price,
+                      const SizedBox(width: 6),
+                      call,
+                      ?add,
+                    ],
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One part only one store has.
 class _PartCard extends ConsumerWidget {
   const _PartCard({
     required this.part,
@@ -702,11 +1188,6 @@ class _PartCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = part;
-    final where = [
-      p.shopName,
-      if (p.distanceKm != null) '${p.distanceKm!.toStringAsFixed(1)} km',
-      '${p.stockQty} in stock',
-    ].where((s) => s.isNotEmpty).join(' · ');
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -724,10 +1205,10 @@ class _PartCard extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox(
-                width: 92,
-                height: 92,
+                width: 84,
+                height: 84,
                 child: p.photoPath != null
-                    ? PartPhoto(p.photoPath!, size: 92)
+                    ? PartPhoto(p.photoPath!, size: 84)
                     : AislePhoto(p.category),
               ),
               const SizedBox(width: 12),
@@ -735,6 +1216,15 @@ class _PartCard extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text(
+                      p.category.label.toUpperCase(),
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        letterSpacing: 0.6,
+                        fontWeight: FontWeight.w700,
+                        color: muted,
+                      ),
+                    ),
                     Text(
                       p.title,
                       maxLines: 2,
@@ -746,73 +1236,88 @@ class _PartCard extends ConsumerWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      kes(p.priceKes),
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      where,
-                      style: const TextStyle(fontSize: 13, color: muted),
-                    ),
-                    Text(
                       [
                         p.fitment,
                         p.condition.label,
                         if (p.partNumber != null && p.partNumber!.isNotEmpty)
                           'No. ${p.partNumber}',
                       ].join(' · '),
-                      style: const TextStyle(fontSize: 13, color: muted),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12.5, color: muted),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      kes(p.priceKes),
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  key: Key('call-shop-${p.id}'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: forest,
-                    minimumSize: const Size.fromHeight(48),
-                    side: const BorderSide(color: hairline),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  onPressed: () => ref.read(dialerProvider)(p.shopPhone),
-                  icon: const Icon(Icons.call, size: 18),
-                  label: const Text('Call shop'),
-                ),
-              ),
-              if (onOrder != null) ...[
-                const SizedBox(width: 10),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.fromLTRB(8, 6, 4, 6),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF7F8F4),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                _StoreMark(p.shopName, size: 26),
+                const SizedBox(width: 8),
                 Expanded(
-                  child: FilledButton(
-                    key: Key('add-${p.id}'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: inBasket == 0 ? lime : forest,
-                      foregroundColor: inBasket == 0 ? forest : Colors.white,
-                      minimumSize: const Size.fromHeight(48),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        p.shopName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
                       ),
-                    ),
-                    onPressed: onOrder,
-                    child: Text(
-                      inBasket == 0 ? 'Add to order' : 'Added ($inBasket)',
-                    ),
+                      Text(
+                        [
+                          if (p.stockQty <= 2)
+                            'Only ${p.stockQty} left'
+                          else
+                            '${p.stockQty} in stock',
+                          if (p.distanceKm != null)
+                            '${p.distanceKm!.toStringAsFixed(1)} km',
+                          'One store has it',
+                        ].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: p.stockQty <= 2 ? warnInk : muted,
+                        ),
+                      ),
+                    ],
                   ),
+                ),
+                IconButton(
+                  key: Key('call-shop-${p.id}'),
+                  tooltip: 'Call ${p.shopName}',
+                  color: forest,
+                  onPressed: () => ref.read(dialerProvider)(p.shopPhone),
+                  icon: const Icon(Icons.call_outlined, size: 20),
                 ),
               ],
-            ],
+            ),
           ),
+          if (onOrder != null) ...[
+            const SizedBox(height: 10),
+            _addButton(p, inBasket, onOrder),
+          ],
         ],
       ),
     );

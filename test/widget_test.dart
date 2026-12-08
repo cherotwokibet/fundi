@@ -1225,6 +1225,68 @@ void main() {
       expect(found.single.category, PartCategory.suspension);
     });
 
+    testWidgets('compare prices puts the same part from two stores side by '
+        'side, cheapest first', (tester) async {
+      await pumpApp(tester, portal: Portal.garage);
+      final dir = account.directory;
+      final other = dir.addShop(
+        name: 'Sample: Industrial Area Parts',
+        phone: '+254711000003',
+        area: 'Industrial Area',
+        ownerPhone: '+254711000003',
+      );
+      final pads = dir.parts.firstWhere((p) => p.id == 'part1');
+      dir.parts.add(
+        PartListing(
+          id: 'part9',
+          shopId: other,
+          title: 'Brake pads, front',
+          category: pads.category,
+          partNumber: pads.partNumber,
+          priceKes: 2900,
+          stockQty: 3,
+        ),
+      );
+      await signIn(tester, '0711 000 001');
+      await tester.ensureVisible(find.byKey(const Key('open-parts')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('open-parts')));
+      await tester.pumpAndSettle();
+      expect(find.text('Compare prices'), findsOneWidget);
+      expect(find.byKey(const Key('compare-part9')), findsOneWidget);
+      expect(find.text('2 stores have it'), findsOneWidget);
+      expect(find.text('From KES 2,900 · save up to KES 500'), findsOneWidget);
+      expect(find.text('Lowest'), findsOneWidget);
+      expect(find.text('+KES 500'), findsOneWidget);
+      expect(
+        find.textContaining('1 part sold by more than one store'),
+        findsOneWidget,
+      );
+      // Used only: the alternator alone.
+      await tester.ensureVisible(find.byKey(const Key('parts-cond-used')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('parts-cond-used')));
+      await tester.pumpAndSettle();
+      expect(find.text('1 part in stock'), findsOneWidget);
+      expect(find.text('Alternator'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('parts-cond-any')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('parts-cond-any')));
+      await tester.pumpAndSettle();
+      // A to Z puts the alternator first.
+      await tester.ensureVisible(find.byKey(const Key('parts-sort')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('parts-sort')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('parts-sort-name')));
+      await tester.pumpAndSettle();
+      expect(find.text('A to Z'), findsOneWidget);
+      final alt = tester.getTopLeft(find.text('Alternator'));
+      final oil = tester.getTopLeft(find.text('Engine oil 5W-30, 4 litres'));
+      expect(alt.dy, lessThan(oil.dy));
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('an aisle shows only that kind of part', (tester) async {
       await pumpApp(tester, portal: Portal.garage);
       await signIn(tester, '0711 000 001');
