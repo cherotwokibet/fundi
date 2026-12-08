@@ -1110,187 +1110,395 @@ class OrderCard extends ConsumerWidget {
   final String who;
   final String phone;
 
-  /// Under the name; the time and status when not given.
+  /// Under the name.
   final String? subtitle;
 
-  /// Off where the order's group already says where it stands.
+  /// The buyer's view: where the order stands, step by step. Off on the
+  /// shop's board, where the column already says it.
   final bool showStatus;
+
+  /// The main step first (a full-width button), then smaller ones.
   final List<Widget> actions;
+
+  /// A new order the shop has not confirmed for this long is marked.
+  static const slowAfter = Duration(minutes: 15);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final o = order;
-    final initials = who
-        .replaceFirst('Sample: ', '')
-        .split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty)
-        .take(2)
-        .map((w) => w[0].toUpperCase())
-        .join();
+    final initials = storeInitials(who.replaceFirst('Sample: ', ''));
     const money = TextStyle(
       fontWeight: FontWeight.w600,
       fontFeatures: [FontFeature.tabularFigures()],
     );
+    final slow =
+        !showStatus &&
+        o.status == OrderStatus.placed &&
+        DateTime.now().difference(o.createdAt) >= slowAfter;
     return Container(
       key: Key('order-${o.id}'),
-      padding: const EdgeInsets.all(12),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: hairline),
+        border: Border.all(color: slow ? warnLine : hairline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                  color: tint,
-                  shape: BoxShape.circle,
-                ),
-                child: Text(
-                  initials,
+          // Order number, when, and how it reaches the buyer.
+          Container(
+            color: slow ? warnFill : const Color(0xFFF7F8F4),
+            padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
+            child: Row(
+              children: [
+                Text(
+                  '#${o.ref}',
                   style: const TextStyle(
-                    color: forest,
+                    fontSize: 12.5,
                     fontWeight: FontWeight.w800,
+                    letterSpacing: 0.4,
+                    color: ink,
+                    fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    slow
+                        ? 'Waiting ${agoText(o.createdAt).replaceFirst(' ago', '')}'
+                        : agoText(o.createdAt),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: slow ? warnInk : muted,
+                      fontWeight: slow ? FontWeight.w700 : FontWeight.w400,
+                    ),
+                  ),
+                ),
+                _HowItGoes(o),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
                   children: [
-                    Text(
-                      who,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
+                    Container(
+                      width: 38,
+                      height: 38,
+                      alignment: Alignment.center,
+                      decoration: const BoxDecoration(
+                        color: tint,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        initials,
+                        style: const TextStyle(
+                          color: forest,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            who,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              height: 1.25,
+                            ),
+                          ),
+                          if (subtitle != null)
+                            Text(
+                              subtitle!,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                color: muted,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (phone.isNotEmpty)
+                      IconButton.filledTonal(
+                        key: Key('call-order-${o.id}'),
+                        tooltip: 'Call $who',
+                        style: IconButton.styleFrom(
+                          backgroundColor: tint,
+                          foregroundColor: forest,
+                        ),
+                        onPressed: () => ref.read(dialerProvider)(phone),
+                        icon: const Icon(Icons.call, size: 19),
+                      ),
+                  ],
+                ),
+                if (showStatus) ...[
+                  const SizedBox(height: 12),
+                  OrderProgress(o),
+                ],
+                const SizedBox(height: 6),
+                for (final i in o.items)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 44,
+                          height: 44,
+                          child: AislePhoto(
+                            suggestAisle(i.title) ?? PartCategory.other,
+                            radius: 10,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                i.title,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                '${i.qty} × ${kes(i.unitPriceKes)}',
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(kes(i.qty * i.unitPriceKes), style: money),
+                      ],
+                    ),
+                  ),
+                const Divider(height: 14, color: Color(0xFFEEF0EC)),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Total',
+                        style: TextStyle(fontWeight: FontWeight.w800),
                       ),
                     ),
                     Text(
-                      subtitle ?? 'Ordered ${agoText(o.createdAt)}',
-                      style: const TextStyle(fontSize: 13, color: muted),
+                      kes(o.totalKes),
+                      style: money.copyWith(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 17,
+                      ),
                     ),
                   ],
                 ),
-              ),
-              if (phone.isNotEmpty)
-                IconButton.filledTonal(
-                  key: Key('call-order-${o.id}'),
-                  tooltip: 'Call $who',
-                  style: IconButton.styleFrom(
-                    backgroundColor: tint,
-                    foregroundColor: forest,
+                if (o.delivered)
+                  _OrderNote(
+                    icon: Icons.local_shipping_outlined,
+                    text:
+                        'Deliver to ${o.deliveryPlace ?? ''}'
+                        '${o.deliveryFeeKes > 0 ? ' · fee ${kes(o.deliveryFeeKes)}' : ''}',
+                    strong: true,
                   ),
-                  onPressed: () => ref.read(dialerProvider)(phone),
-                  icon: const Icon(Icons.call, size: 20),
-                ),
-            ],
-          ),
-          if (showStatus) ...[
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                decoration: BoxDecoration(
-                  color: switch (o.status) {
-                    OrderStatus.placed => lime,
-                    OrderStatus.confirmed => infoFill,
-                    OrderStatus.ready => warnFill,
-                    _ => tint,
-                  },
-                  borderRadius: BorderRadius.circular(99),
-                ),
-                child: Text(
-                  o.statusText,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12,
-                    color: forest,
+                if (o.note != null)
+                  _OrderNote(
+                    icon: Icons.chat_bubble_outline,
+                    text: '"${o.note}"',
                   ),
-                ),
-              ),
-            ),
-          ],
-          const SizedBox(height: 4),
-          for (final i in o.items)
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              decoration: const BoxDecoration(
-                border: Border(bottom: BorderSide(color: Color(0xFFEEF0EC))),
-              ),
-              child: Row(
-                children: [
-                  Expanded(child: Text('${i.qty} × ${i.title}')),
-                  const SizedBox(width: 8),
-                  Text(kes(i.qty * i.unitPriceKes), style: money),
+                if (actions.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  ...actions,
                 ],
-              ),
-            ),
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Total',
-                    style: TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                ),
-                Text(
-                  kes(o.totalKes),
-                  style: money.copyWith(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 16,
-                  ),
-                ),
               ],
             ),
           ),
-          if (o.delivered) ...[
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                const Icon(
-                  Icons.local_shipping_outlined,
-                  size: 16,
-                  color: forest,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Deliver to ${o.deliveryPlace ?? ''}'
-                    '${o.deliveryFeeKes > 0 ? ' · fee ${kes(o.deliveryFeeKes)}' : ''}',
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
-            ),
-          ],
-          if (o.note != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              '"${o.note}"',
-              style: const TextStyle(fontStyle: FontStyle.italic, color: muted),
-            ),
-          ],
-          if (actions.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: actions,
-            ),
-          ],
         ],
       ),
+    );
+  }
+}
+
+/// Pickup or delivery, as a small tag.
+class _HowItGoes extends StatelessWidget {
+  const _HowItGoes(this.o);
+  final PartsOrder o;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: o.delivered ? infoFill : Colors.white,
+      borderRadius: BorderRadius.circular(99),
+      border: Border.all(color: o.delivered ? infoFill : hairline),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          o.delivered
+              ? Icons.local_shipping_outlined
+              : Icons.storefront_outlined,
+          size: 14,
+          color: o.delivered ? infoInk : forest,
+        ),
+        const SizedBox(width: 4),
+        Text(
+          o.delivered ? 'Delivery' : 'Pickup',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: o.delivered ? infoInk : forest,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// A line under the total: where to deliver, or the buyer's note.
+class _OrderNote extends StatelessWidget {
+  const _OrderNote({
+    required this.icon,
+    required this.text,
+    this.strong = false,
+  });
+  final IconData icon;
+  final String text;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(top: 10),
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+    decoration: BoxDecoration(
+      color: const Color(0xFFF7F8F4),
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 16, color: forest),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
+              fontStyle: strong ? FontStyle.normal : FontStyle.italic,
+              color: strong ? ink : muted,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Where a buyer's order stands: the status in words, then the steps.
+class OrderProgress extends StatelessWidget {
+  const OrderProgress(this.o, {super.key});
+  final PartsOrder o;
+
+  @override
+  Widget build(BuildContext context) {
+    final cancelled = o.status == OrderStatus.cancelled;
+    final steps = [
+      'Ordered',
+      'Confirmed',
+      o.delivered ? 'On its way' : 'Ready',
+      o.delivered ? 'Arrived' : 'Picked up',
+    ];
+    final at = switch (o.status) {
+      OrderStatus.placed => 0,
+      OrderStatus.confirmed => 1,
+      OrderStatus.ready => 2,
+      OrderStatus.collected => 3,
+      OrderStatus.cancelled => -1,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(
+              switch (o.status) {
+                OrderStatus.placed => Icons.hourglass_top_rounded,
+                OrderStatus.confirmed => Icons.inventory_2_outlined,
+                OrderStatus.ready =>
+                  o.delivered
+                      ? Icons.local_shipping_outlined
+                      : Icons.storefront_outlined,
+                OrderStatus.collected => Icons.check_circle,
+                OrderStatus.cancelled => Icons.cancel_outlined,
+              },
+              size: 18,
+              color: cancelled ? alertInk : forest,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                o.statusText,
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: cancelled ? alertInk : forest,
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (!cancelled) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              for (final (i, label) in steps.indexed) ...[
+                if (i > 0) const SizedBox(width: 4),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        height: 5,
+                        decoration: BoxDecoration(
+                          color: i <= at ? forest : tint,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: i <= at ? ink : muted,
+                          fontWeight: i == at
+                              ? FontWeight.w800
+                              : FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ],
     );
   }
 }

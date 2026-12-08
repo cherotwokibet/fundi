@@ -24,6 +24,7 @@ import 'package:fundi/state/app_state.dart';
 import 'package:fundi/ui/admin_overview.dart';
 import 'package:fundi/ui/admin_screen.dart';
 import 'package:fundi/ui/home_screen.dart';
+import 'package:fundi/ui/parts_screen.dart';
 import 'package:fundi/ui/request_status_screen.dart';
 import 'package:fundi/ui/shop_screen.dart';
 
@@ -106,6 +107,49 @@ void main() {
     expect(suggestAisle('Side mirror'), PartCategory.body);
     expect(suggestAisle('Spark plugs'), isNotNull);
     expect(suggestAisle('Something odd'), isNull);
+  });
+
+  testWidgets('a shop sees which new orders have waited too long', (
+    tester,
+  ) async {
+    PartsOrder order(String id, Duration age) => PartsOrder(
+      id: id,
+      shopId: 's',
+      shopName: 'Shop',
+      shopPhone: '',
+      buyerName: 'Baraka',
+      buyerPhone: '',
+      status: OrderStatus.placed,
+      totalKes: 100,
+      createdAt: DateTime.now().subtract(age),
+      items: const [OrderItem(title: 'Oil filter', unitPriceKes: 100, qty: 1)],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: ListView(
+              children: [
+                OrderCard(
+                  order: order('a1', const Duration(minutes: 20)),
+                  who: 'Baraka',
+                  phone: '',
+                  showStatus: false,
+                ),
+                OrderCard(
+                  order: order('b2', const Duration(minutes: 2)),
+                  who: 'Baraka',
+                  phone: '',
+                  showStatus: false,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Waiting 20 min'), findsOneWidget);
+    expect(find.text('2 min ago'), findsOneWidget);
   });
 
   group('owner journeys', () {
@@ -929,7 +973,8 @@ void main() {
       await tester.tap(find.byKey(const Key('parts-my-orders')));
       await tester.pumpAndSettle();
       expect(find.text('Waiting for the shop'), findsOneWidget);
-      expect(find.text('2 × Alternator'), findsOneWidget);
+      expect(find.text('Alternator'), findsOneWidget);
+      expect(find.text('2 × KES 9,500'), findsOneWidget);
     });
 
     testWidgets('a mechanic orders several parts from one shop in one order', (
@@ -1088,7 +1133,8 @@ void main() {
       await tester.pump(ShopScreen.checkEvery);
       await tester.pumpAndSettle();
       expect(find.text('1 new order to confirm'), findsOneWidget);
-      expect(find.text('2 × Engine oil 5W-30, 4 litres'), findsOneWidget);
+      expect(find.text('Engine oil 5W-30, 4 litres'), findsOneWidget);
+      expect(find.text('2 × KES 4,200'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('shop-tab-parts')));
       await tester.pumpAndSettle();

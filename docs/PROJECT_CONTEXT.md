@@ -73,7 +73,18 @@ picture marked **Example photo**, so nobody takes it for the part.
 - **Store page:** the header is full-width with the store's photo behind the green,
   initials badge, back arrow and a readable WhatsApp icon.
 
-No database change. 87 Flutter tests, 17 SQL test files.
+- **Orders (shop and mechanic):** each order card shows its number, how long ago,
+  Pickup or Delivery, the buyer with a call button, each part with its aisle
+  picture and unit price, the total, the buyer's note, and one full-width next
+  step. A new order not confirmed after 15 minutes is marked **Waiting 20 min** in
+  amber. Shop board on a laptop: number tiles with icons (new orders in lime when
+  there are any), coloured columns, and an empty column says what lands there. On
+  a phone: a green summary card (shop, new / getting ready / ready counts), each
+  group with a line on what to do, and done orders as a short list. The mechanic's
+  **My parts orders** shows where each order stands in words and a four-step bar
+  (ordered, confirmed, ready or on its way, picked up or arrived).
+
+No database change. 88 Flutter tests, 17 SQL test files.
 
 ## Store parts on quotes, ordered for the job (7 Dec 2026)
 
