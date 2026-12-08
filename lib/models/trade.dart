@@ -103,6 +103,116 @@ enum PartCategory {
       values.firstWhere((v) => v.code == c, orElse: () => other);
 }
 
+/// The aisle a part most likely belongs in, from words in its name, or null
+/// when no word gives it away. Checked in this order, so "Brake disc kit
+/// with fluid" is Brakes, not Filters & oils.
+PartCategory? suggestAisle(String name) {
+  final n = ' ${name.toLowerCase()} ';
+  bool any(List<String> words) => words.any(n.contains);
+  if (any(['tyre', 'tire', ' rim', 'wheel nut', 'alloy wheel'])) {
+    return PartCategory.tyres;
+  }
+  if (any(['brake', ' pad', 'disc', 'rotor', 'caliper', ' drum', ' shoe'])) {
+    return PartCategory.brakes;
+  }
+  if (any([
+    'clutch',
+    'gearbox',
+    'gear box',
+    ' gear',
+    'cv joint',
+    'drive shaft',
+    'driveshaft',
+    'flywheel',
+    'transmission',
+    'axle',
+  ])) {
+    return PartCategory.transmission;
+  }
+  if (any([
+    'radiator',
+    'thermostat',
+    'water pump',
+    ' fan',
+    'coolant',
+    'hose',
+  ])) {
+    return PartCategory.cooling;
+  }
+  if (any(['filter', ' oil', 'atf', 'grease'])) {
+    return PartCategory.filters;
+  }
+  if (any([
+    'battery',
+    'alternator',
+    'starter',
+    'sensor',
+    'fuse',
+    'relay',
+    'wiring',
+    'ignition coil',
+  ])) {
+    return PartCategory.electrical;
+  }
+  if (any([
+    'shock',
+    'absorber',
+    'strut',
+    'spring',
+    'bush',
+    'link',
+    'control arm',
+    'ball joint',
+    'tie rod',
+    'rack end',
+    'steering',
+    'bearing',
+    'suspension',
+  ])) {
+    return PartCategory.suspension;
+  }
+  if (any([
+    'headlight',
+    'head light',
+    'tail light',
+    'lamp',
+    'bulb',
+    'mirror',
+    'bumper',
+    'door',
+    'bonnet',
+    'wiper',
+    'grille',
+    'grill',
+    'panel',
+    'windscreen',
+    'fender',
+  ])) {
+    return PartCategory.body;
+  }
+  if (any([
+    'engine',
+    'piston',
+    'gasket',
+    'timing',
+    ' belt',
+    'spark',
+    'plug',
+    'injector',
+    'fuel pump',
+    'mounting',
+    ' mount',
+    'valve',
+    'cylinder',
+    'turbo',
+    'camshaft',
+    'crankshaft',
+  ])) {
+    return PartCategory.engine;
+  }
+  return null;
+}
+
 /// A store as garages and mechanics see it, and as its owner sets it up.
 class Store {
   const Store({

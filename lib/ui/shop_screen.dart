@@ -8,6 +8,7 @@ import '../data/account_repository.dart';
 import '../models/trade.dart';
 import '../state/app_state.dart';
 import 'parts_screen.dart';
+import 'photos.dart';
 import 'store_admin.dart';
 import 'store_screen.dart';
 import 'theme.dart';
@@ -1142,7 +1143,11 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
   );
   late PartCondition condition =
       widget.part?.condition ?? PartCondition.brandNew;
-  late PartCategory category = widget.part?.category ?? PartCategory.other;
+  // A part still in Other gets the aisle its name suggests, new or old.
+  late PartCategory category = switch (widget.part?.category) {
+    final c? when c != PartCategory.other => c,
+    _ => suggestAisle(widget.part?.title ?? '') ?? PartCategory.other,
+  };
   late bool active = widget.part?.active ?? true;
   PickedPhoto? photo;
   bool busy = false;
@@ -1221,197 +1226,684 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
     }
   }
 
-  Future<void> _pickPhoto() async {
-    final p = await ref.read(photoPickerProvider)(camera: true);
+  /// Makes most cars in Kenya are; one tap adds or removes one.
+  static const _commonMakes = [
+    'Toyota',
+    'Nissan',
+    'Mazda',
+    'Subaru',
+    'Mitsubishi',
+    'Honda',
+    'Isuzu',
+    'Mercedes',
+  ];
+
+  /// True once the person picks an aisle; until then it follows the name.
+  late bool categoryChosen =
+      widget.part != null && widget.part!.category != PartCategory.other;
+
+  List<String> get _makeList => [
+    for (final m in makes.text.split(','))
+      if (m.trim().isNotEmpty) m.trim(),
+  ];
+
+  void _toggleMake(String m) {
+    final list = _makeList;
+    final i = list.indexWhere((x) => x.toLowerCase() == m.toLowerCase());
+    if (i >= 0) {
+      list.removeAt(i);
+    } else {
+      list.add(m);
+    }
+    makes.text = list.join(', ');
+    setState(() {});
+  }
+
+  void _nameChanged(String v) {
+    if (!categoryChosen) {
+      category = suggestAisle(v) ?? PartCategory.other;
+    }
+    setState(() {});
+  }
+
+  Future<void> _choosePhoto() async {
+    final camera = await showModalBottomSheet<bool>(
+      context: context,
+      constraints: sheetConstraints,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const Key('part-photo-camera'),
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Take a photo'),
+              onTap: () => Navigator.pop(sheet, true),
+            ),
+            ListTile(
+              key: const Key('part-photo-gallery'),
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose from gallery'),
+              onTap: () => Navigator.pop(sheet, false),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (camera == null) return;
+    final p = await ref.read(photoPickerProvider)(camera: camera);
     if (p != null) setState(() => photo = p);
   }
 
-  InputDecoration _box(String label, {String? hint, String? helper}) =>
-      InputDecoration(
-        labelText: label,
-        hintText: hint,
-        helperText: helper,
-        border: const OutlineInputBorder(),
-      );
+  InputDecoration _box(
+    String label, {
+    String? hint,
+    String? helper,
+    String? prefix,
+  }) => InputDecoration(
+    labelText: label,
+    hintText: hint,
+    helperText: helper,
+    prefixText: prefix,
+    filled: true,
+    fillColor: Colors.white,
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: hairline),
+    ),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: hairline),
+    ),
+  );
 
-  @override
-  Widget build(BuildContext context) {
-    final digits = [FilteringTextInputFormatter.digitsOnly];
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.part == null ? 'Add a part' : 'Change part'),
-      ),
-      body: ContentWidth(
-        child: Form(
-          key: form,
-          child: ListView(
-            key: const Key('part-form'),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            children: [
-              TextFormField(
-                key: const Key('part-title'),
-                controller: title,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: _box('What is it', hint: 'Front brake pads'),
-                validator: (v) => (v == null || v.trim().length < 3)
-                    ? 'Enter the part name'
-                    : null,
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                key: const Key('part-number'),
-                controller: number,
-                decoration: _box('Part number (optional)', hint: '04465-52180'),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                key: const Key('part-makes'),
-                controller: makes,
-                textCapitalization: TextCapitalization.words,
-                decoration: _box(
-                  'Car makes (optional)',
-                  hint: 'Toyota, Nissan',
-                  helper: 'Leave empty if it fits all makes.',
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: models,
-                textCapitalization: TextCapitalization.words,
-                decoration: _box('Models (optional)', hint: 'Probox, Succeed'),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: yearFrom,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: digits,
-                      decoration: _box('From year'),
-                      validator: _year,
+  /// What the part looks like in the store, as it is being filled in.
+  PartListing get _preview => PartListing(
+    id: widget.part?.id ?? 'preview',
+    shopId: widget.shopId,
+    title: title.text.trim().isEmpty ? 'Part name' : title.text.trim(),
+    priceKes: int.tryParse(price.text.trim()) ?? 0,
+    stockQty: int.tryParse(stock.text.trim()) ?? 0,
+    partNumber: _opt(number),
+    makes: _makeList,
+    models: _opt(models),
+    yearFrom: int.tryParse(yearFrom.text.trim()),
+    yearTo: int.tryParse(yearTo.text.trim()),
+    condition: condition,
+    photoPath: widget.part?.photoPath,
+    category: category,
+  );
+
+  Widget _photoBox({double height = 200}) {
+    final existing = widget.part?.photoPath;
+    final Widget inside;
+    if (photo != null) {
+      inside = Image.memory(photo!.bytes, fit: BoxFit.cover);
+    } else if (existing != null) {
+      inside = LayoutBuilder(
+        builder: (_, c) => PartPhoto(existing, size: c.maxWidth),
+      );
+    } else {
+      inside = Container(
+        decoration: BoxDecoration(
+          color: const Color(0xFFF1F6EC),
+          border: Border.all(color: const Color(0xFFB9CFA9), width: 1.5),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: const Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.add_a_photo_outlined, size: 34, color: forest),
+            SizedBox(height: 8),
+            Text(
+              'Add a photo',
+              style: TextStyle(fontWeight: FontWeight.w700, color: forest),
+            ),
+            SizedBox(height: 2),
+            Text(
+              'Parts with a photo sell faster',
+              style: TextStyle(fontSize: 12.5, color: muted),
+            ),
+          ],
+        ),
+      );
+    }
+    return Semantics(
+      button: true,
+      label: photo == null && existing == null
+          ? 'Add a photo'
+          : 'Change the photo',
+      child: InkWell(
+        key: const Key('part-photo'),
+        borderRadius: BorderRadius.circular(14),
+        onTap: busy ? null : _choosePhoto,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: SizedBox(
+            height: height,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                inside,
+                if (photo != null || existing != null)
+                  Positioned(
+                    right: 8,
+                    bottom: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.6),
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: const Text(
+                        'Change photo',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextFormField(
-                      controller: yearTo,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: digits,
-                      decoration: _box('To year'),
-                      validator: _year,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                'Aisle',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
-              const Text(
-                'Where buyers find it in your store.',
-                style: TextStyle(fontSize: 13, color: muted),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final c in PartCategory.values)
-                    ChoiceChip(
-                      key: Key('part-category-${c.code}'),
-                      label: Text(c.label),
-                      selected: category == c,
-                      onSelected: (_) => setState(() => category = c),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                'Condition',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 8,
-                children: [
-                  for (final c in PartCondition.values)
-                    ChoiceChip(
-                      key: Key('condition-${c.code}'),
-                      label: Text(c.label),
-                      selected: condition == c,
-                      onSelected: (_) => setState(() => condition = c),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      key: const Key('part-price'),
-                      controller: price,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: digits,
-                      decoration: _box('Price in KES'),
-                      validator: (v) =>
-                          (int.tryParse(v?.trim() ?? '') ?? 0) <= 0
-                          ? 'Enter the price'
-                          : null,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextFormField(
-                      key: const Key('part-stock'),
-                      controller: stock,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: digits,
-                      decoration: _box('How many in stock'),
-                      validator: (v) => int.tryParse(v?.trim() ?? '') == null
-                          ? 'Enter a number'
-                          : null,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              SwitchListTile(
-                key: const Key('part-active'),
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Show to garages and mechanics'),
-                value: active,
-                onChanged: (v) => setState(() => active = v),
-              ),
-              OutlinedButton.icon(
-                key: const Key('part-photo'),
-                onPressed: busy ? null : _pickPhoto,
-                icon: Icon(
-                  photo == null ? Icons.photo_camera_outlined : Icons.check,
-                ),
-                label: Text(
-                  photo == null ? 'Add a photo (optional)' : 'Photo added',
-                ),
-              ),
-              if (error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(error!, style: const TextStyle(color: danger)),
-                ),
-              const SizedBox(height: 16),
-              FilledButton(
-                key: const Key('part-save'),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(52),
-                ),
-                onPressed: busy ? null : _save,
-                child: const Text('Save'),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
     );
   }
+
+  @override
+  Widget build(BuildContext context) {
+    final digits = [FilteringTextInputFormatter.digitsOnly];
+    final wide = MediaQuery.sizeOf(context).width >= 920;
+    final suggested = !categoryChosen && suggestAisle(title.text) != null;
+    final save = FilledButton(
+      key: const Key('part-save'),
+      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+      onPressed: busy ? null : _save,
+      child: busy
+          ? const SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            )
+          : Text(widget.part == null ? 'Add to my store' : 'Save changes'),
+    );
+
+    final sections = <Widget>[
+      _FormSection(
+        step: 1,
+        title: 'What it is',
+        children: [
+          if (!wide) ...[_photoBox(), const SizedBox(height: 14)],
+          TextFormField(
+            key: const Key('part-title'),
+            controller: title,
+            textCapitalization: TextCapitalization.sentences,
+            onChanged: _nameChanged,
+            decoration: _box('Part name', hint: 'Front brake pads'),
+            validator: (v) => (v == null || v.trim().length < 3)
+                ? 'Enter the part name'
+                : null,
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            key: const Key('part-number'),
+            controller: number,
+            onChanged: (_) => setState(() {}),
+            decoration: _box(
+              'Part number (optional)',
+              hint: '04465-52180',
+              helper: 'Mechanics often search by number.',
+            ),
+          ),
+        ],
+      ),
+      _FormSection(
+        step: 2,
+        title: 'Which cars it fits',
+        subtitle: 'Leave the makes empty if it fits every car.',
+        children: [
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final m in _commonMakes)
+                FilterChip(
+                  key: Key('part-make-${m.toLowerCase()}'),
+                  label: Text(m),
+                  selected: _makeList.any(
+                    (x) => x.toLowerCase() == m.toLowerCase(),
+                  ),
+                  onSelected: (_) => _toggleMake(m),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            key: const Key('part-makes'),
+            controller: makes,
+            textCapitalization: TextCapitalization.words,
+            onChanged: (_) => setState(() {}),
+            decoration: _box(
+              'Makes',
+              hint: 'Toyota, Nissan',
+              helper: 'Type any other make, with commas between.',
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: models,
+            textCapitalization: TextCapitalization.words,
+            onChanged: (_) => setState(() {}),
+            decoration: _box('Models (optional)', hint: 'Probox, Succeed'),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: TextFormField(
+                  controller: yearFrom,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: digits,
+                  onChanged: (_) => setState(() {}),
+                  decoration: _box('From year', hint: '2012'),
+                  validator: _year,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextFormField(
+                  controller: yearTo,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: digits,
+                  onChanged: (_) => setState(() {}),
+                  decoration: _box('To year', hint: '2020'),
+                  validator: _year,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+      _FormSection(
+        step: 3,
+        title: 'Aisle and condition',
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const Text(
+                'Aisle',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              if (suggested)
+                Container(
+                  key: const Key('part-aisle-suggested'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: lime,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: const Text(
+                    'Picked from the name',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: forest,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const Text(
+            'Where garages find it in your store.',
+            style: TextStyle(fontSize: 13, color: muted),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final c in PartCategory.values)
+                ChoiceChip(
+                  key: Key('part-category-${c.code}'),
+                  label: Text(c.label),
+                  selected: category == c,
+                  onSelected: (_) => setState(() {
+                    category = c;
+                    categoryChosen = true;
+                  }),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'Condition',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final c in PartCondition.values)
+                ChoiceChip(
+                  key: Key('condition-${c.code}'),
+                  label: Text(c.label),
+                  selected: condition == c,
+                  onSelected: (_) => setState(() => condition = c),
+                ),
+            ],
+          ),
+        ],
+      ),
+      _FormSection(
+        step: 4,
+        title: 'Price and stock',
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: TextFormField(
+                  key: const Key('part-price'),
+                  controller: price,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: digits,
+                  onChanged: (_) => setState(() {}),
+                  decoration: _box('Price', prefix: 'KES '),
+                  validator: (v) => (int.tryParse(v?.trim() ?? '') ?? 0) <= 0
+                      ? 'Enter the price'
+                      : null,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextFormField(
+                  key: const Key('part-stock'),
+                  controller: stock,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: digits,
+                  onChanged: (_) => setState(() {}),
+                  decoration: _box('How many in stock'),
+                  validator: (v) => int.tryParse(v?.trim() ?? '') == null
+                      ? 'Enter a number'
+                      : null,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          SwitchListTile(
+            key: const Key('part-active'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Show in my store'),
+            subtitle: Text(
+              active
+                  ? 'Garages and mechanics can see and order it.'
+                  : 'Hidden. Only you and your team see it.',
+            ),
+            value: active,
+            onChanged: (v) => setState(() => active = v),
+          ),
+        ],
+      ),
+      if (error != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Text(error!, style: const TextStyle(color: danger)),
+        ),
+    ];
+
+    final preview = Column(
+      key: const Key('part-preview'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'How garages will see it',
+          style: TextStyle(fontWeight: FontWeight.w700, color: muted),
+        ),
+        const SizedBox(height: 8),
+        _PreviewCard(_preview, photo: photo),
+      ],
+    );
+
+    return Scaffold(
+      backgroundColor: consolePage,
+      appBar: AppBar(
+        backgroundColor: consolePage,
+        title: Text(widget.part == null ? 'Add a part' : 'Change part'),
+      ),
+      bottomNavigationBar: wide
+          ? null
+          : SafeArea(
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  border: Border(top: BorderSide(color: hairline)),
+                ),
+                child: save,
+              ),
+            ),
+      body: Form(
+        key: form,
+        child: wide
+            ? Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1060),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: ListView(
+                          key: const Key('part-form'),
+                          padding: const EdgeInsets.fromLTRB(24, 8, 12, 32),
+                          children: sections,
+                        ),
+                      ),
+                      SizedBox(
+                        width: 340,
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(12, 8, 24, 24),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _photoBox(height: 220),
+                              const SizedBox(height: 18),
+                              preview,
+                              const SizedBox(height: 18),
+                              save,
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : ContentWidth(
+                child: ListView(
+                  key: const Key('part-form'),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                  children: [...sections, preview, const SizedBox(height: 12)],
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+/// A numbered white card holding one part of the form.
+class _FormSection extends StatelessWidget {
+  const _FormSection({
+    required this.step,
+    required this.title,
+    required this.children,
+    this.subtitle,
+  });
+  final int step;
+  final String title;
+  final String? subtitle;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 14),
+    child: Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: hairline),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 26,
+                  height: 26,
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(
+                    color: forest,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    '$step',
+                    style: const TextStyle(
+                      color: lime,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (subtitle != null) ...[
+              const SizedBox(height: 4),
+              Padding(
+                padding: const EdgeInsets.only(left: 36),
+                child: Text(
+                  subtitle!,
+                  style: const TextStyle(fontSize: 13, color: muted),
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            ...children,
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// The part as a store card, updated while the form is filled in.
+class _PreviewCard extends StatelessWidget {
+  const _PreviewCard(this.p, {this.photo});
+  final PartListing p;
+  final PickedPhoto? photo;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: hairline),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AspectRatio(
+          aspectRatio: 4 / 3,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: photo != null
+                ? Image.memory(photo!.bytes, fit: BoxFit.cover)
+                : p.photoPath != null
+                ? LayoutBuilder(
+                    builder: (_, c) =>
+                        PartPhoto(p.photoPath!, size: c.maxWidth),
+                  )
+                : AislePhoto(p.category),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          p.category.label.toUpperCase(),
+          style: const TextStyle(
+            fontSize: 11,
+            letterSpacing: 0.6,
+            fontWeight: FontWeight.w700,
+            color: muted,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          p.title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          [
+            p.fitment,
+            p.condition.label,
+            if (p.partNumber != null) 'No. ${p.partNumber}',
+          ].join(' · '),
+          style: const TextStyle(fontSize: 13, color: muted),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                p.priceKes > 0 ? kes(p.priceKes) : 'KES —',
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+            Text(
+              p.stockQty > 0 ? 'In stock · ${p.stockQty}' : 'Out of stock',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: p.stockQty > 0 ? forest : warnInk,
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
 }

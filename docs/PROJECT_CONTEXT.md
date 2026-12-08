@@ -62,7 +62,18 @@ picture marked **Example photo**, so nobody takes it for the part.
   garage yard). **Owner home:** a mechanic photo behind *Car trouble?*, and on a
   laptop a photo card with the checks promise fills the empty space. No new steps.
 
-No database change. 86 Flutter tests, 17 SQL test files.
+- **Add / change a part (shop):** four numbered sections (what it is, which cars it
+  fits, aisle and condition, price and stock). Common makes are one-tap chips. The
+  aisle is picked from the part name (*brake pads* → Brakes) and marked **Picked
+  from the name** until the shop chooses one, so parts stop landing in Other; an
+  old part still in Other gets a suggestion when opened. Photo from camera or
+  gallery. A live card shows how garages will see the part; on a laptop the photo,
+  card and save button sit on the right, on a phone the save button stays at the
+  bottom.
+- **Store page:** the header is full-width with the store's photo behind the green,
+  initials badge, back arrow and a readable WhatsApp icon.
+
+No database change. 87 Flutter tests, 17 SQL test files.
 
 ## Store parts on quotes, ordered for the job (7 Dec 2026)
 

@@ -2443,6 +2443,7 @@ class PhoneActions extends ConsumerWidget {
     super.key,
     this.callKey,
     this.compact = false,
+    this.onDark = false,
   });
 
   /// +2547XXXXXXXX
@@ -2451,6 +2452,9 @@ class PhoneActions extends ConsumerWidget {
 
   /// Icons only (in tight rows).
   final bool compact;
+
+  /// On a dark background: WhatsApp's own light green, so the icon shows.
+  final bool onDark;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2465,7 +2469,11 @@ class PhoneActions extends ConsumerWidget {
         Uri.https('wa.me', '/$digits'),
         mode: LaunchMode.externalApplication,
       ),
-      icon: const Icon(Icons.chat_outlined, size: 18, color: Color(0xFF128C4A)),
+      icon: Icon(
+        Icons.chat_outlined,
+        size: 18,
+        color: onDark ? const Color(0xFF25D366) : const Color(0xFF128C4A),
+      ),
     );
     return Row(
       mainAxisSize: MainAxisSize.min,

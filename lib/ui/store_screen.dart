@@ -342,6 +342,15 @@ class _DirectoryState extends ConsumerState<StoreDirectory> {
   }
 }
 
+/// Up to two letters standing for a store, from its name.
+String storeInitials(String name) => name
+    .replaceFirst('Sample: ', '')
+    .split(RegExp(r'\s+'))
+    .where((w) => w.isNotEmpty)
+    .take(2)
+    .map((w) => w[0].toUpperCase())
+    .join();
+
 class _StoreCard extends StatelessWidget {
   const _StoreCard(this.s, {required this.onOpen});
   final Store s;
@@ -349,13 +358,7 @@ class _StoreCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final initials = s.name
-        .replaceFirst('Sample: ', '')
-        .split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty)
-        .take(2)
-        .map((w) => w[0].toUpperCase())
-        .join();
+    final initials = storeInitials(s.name);
     return Material(
       color: Colors.white,
       shape: RoundedRectangleBorder(
@@ -737,7 +740,6 @@ class _StorePageState extends ConsumerState<StorePage> {
     }
     return Scaffold(
       backgroundColor: consolePage,
-      appBar: AppBar(backgroundColor: forest, foregroundColor: Colors.white),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
@@ -1000,72 +1002,117 @@ class _StoreHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
+    width: double.infinity,
     decoration: BoxDecoration(
       color: forest,
       image: DecorationImage(
         image: AssetImage(storeCover(s.slug)),
         fit: BoxFit.cover,
         colorFilter: ColorFilter.mode(
-          forest.withValues(alpha: 0.86),
+          forest.withValues(alpha: 0.78),
           BlendMode.srcOver,
         ),
       ),
     ),
-    padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+    padding: EdgeInsets.fromLTRB(
+      16,
+      MediaQuery.paddingOf(context).top + 6,
+      16,
+      22,
+    ),
     child: ContentWidth(
       max: 1100,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(s.name, style: heading(28, color: Colors.white)),
-          const SizedBox(height: 4),
-          Text(
-            [s.area, ?s.hours].join(' · '),
-            style: const TextStyle(color: Color(0xFFCFDCD4), fontSize: 14),
-          ),
-          if (s.about != null) ...[
-            const SizedBox(height: 10),
-            Text(
-              s.about!,
-              style: const TextStyle(color: Colors.white, height: 1.4),
-            ),
-          ],
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _DarkChip(
-                s.delivers
-                    ? Icons.local_shipping_outlined
-                    : Icons.store_mall_directory_outlined,
-                s.delivers && s.deliveryNote != null
-                    ? '${s.deliveryText} · ${s.deliveryNote}'
-                    : s.deliveryText,
-              ),
-              if (s.pickupNote != null)
-                _DarkChip(Icons.place_outlined, 'Pickup: ${s.pickupNote}'),
-              Theme(
-                data: Theme.of(context).copyWith(
-                  outlinedButtonTheme: OutlinedButtonThemeData(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      iconColor: Colors.white,
-                      side: const BorderSide(color: Color(0x55FFFFFF)),
-                    ),
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (Navigator.canPop(context))
+              const Padding(
+                padding: EdgeInsets.only(bottom: 6),
+                child: BackButton(color: Colors.white),
+              )
+            else
+              const SizedBox(height: 14),
+            Row(
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: lime,
+                    borderRadius: BorderRadius.circular(14),
                   ),
-                  iconButtonTheme: IconButtonThemeData(
-                    style: IconButton.styleFrom(
-                      side: const BorderSide(color: Color(0x55FFFFFF)),
+                  child: Text(
+                    storeInitials(s.name),
+                    style: const TextStyle(
+                      color: forest,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 18,
                     ),
                   ),
                 ),
-                child: PhoneActions(s.phone, callKey: const Key('store-call')),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(s.name, style: heading(28, color: Colors.white)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            const SizedBox(height: 4),
+            Text(
+              [s.area, ?s.hours].join(' · '),
+              style: const TextStyle(color: Color(0xFFCFDCD4), fontSize: 14),
+            ),
+            if (s.about != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                s.about!,
+                style: const TextStyle(color: Colors.white, height: 1.4),
               ),
             ],
-          ),
-        ],
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _DarkChip(
+                  s.delivers
+                      ? Icons.local_shipping_outlined
+                      : Icons.store_mall_directory_outlined,
+                  s.delivers && s.deliveryNote != null
+                      ? '${s.deliveryText} · ${s.deliveryNote}'
+                      : s.deliveryText,
+                ),
+                if (s.pickupNote != null)
+                  _DarkChip(Icons.place_outlined, 'Pickup: ${s.pickupNote}'),
+                Theme(
+                  data: Theme.of(context).copyWith(
+                    outlinedButtonTheme: OutlinedButtonThemeData(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        iconColor: Colors.white,
+                        side: const BorderSide(color: Color(0x55FFFFFF)),
+                      ),
+                    ),
+                    iconButtonTheme: IconButtonThemeData(
+                      style: IconButton.styleFrom(
+                        side: const BorderSide(color: Color(0x55FFFFFF)),
+                      ),
+                    ),
+                  ),
+                  child: PhoneActions(
+                    s.phone,
+                    callKey: const Key('store-call'),
+                    onDark: true,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     ),
   );

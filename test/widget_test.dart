@@ -95,6 +95,19 @@ void main() {
     });
   });
 
+  test('a part name picks its aisle', () {
+    expect(suggestAisle('Front brake pads'), PartCategory.brakes);
+    expect(suggestAisle('Shock absorber'), PartCategory.suspension);
+    expect(suggestAisle('Alternator'), PartCategory.electrical);
+    expect(suggestAisle('Oil filter'), PartCategory.filters);
+    expect(suggestAisle('Radiator'), PartCategory.cooling);
+    expect(suggestAisle('Clutch kit'), PartCategory.transmission);
+    expect(suggestAisle('Tyre 195/65 R15'), PartCategory.tyres);
+    expect(suggestAisle('Side mirror'), PartCategory.body);
+    expect(suggestAisle('Spark plugs'), isNotNull);
+    expect(suggestAisle('Something odd'), isNull);
+  });
+
   group('owner journeys', () {
     late SampleProviderRepository repo;
     late SampleAccountRepository account;
@@ -1096,6 +1109,8 @@ void main() {
             )
             .first,
       );
+      // The aisle follows the name until the shop picks one.
+      expect(find.byKey(const Key('part-aisle-suggested')), findsOneWidget);
       await tester.enterText(find.byKey(const Key('part-price')), '6500');
       await tester.enterText(find.byKey(const Key('part-stock')), '4');
       await tester.scrollUntilVisible(
@@ -1114,6 +1129,7 @@ void main() {
       // The mechanic can now find it.
       final found = await mechanicParts.search(query: 'shock', make: 'nissan');
       expect(found.single.priceKes, 6500);
+      expect(found.single.category, PartCategory.suspension);
     });
 
     testWidgets('an aisle shows only that kind of part', (tester) async {
