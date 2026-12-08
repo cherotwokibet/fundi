@@ -303,6 +303,18 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Store: the Home page (8 Dec 2026)
+
+- Money that is ordered but not yet collected now says so: "KES 43,400 ordered" on the
+  30-day orders tile and on the chart, next to "Collected, 7 days".
+- All four number tiles open the matching tab (Collected and Orders now open Orders).
+- The chart names its best day ("Best day today: KES 43,400 from 4 orders · 4 orders in
+  14 days"), and each bar's tooltip gives the number of orders as well as the money.
+- A latest order opens in full, instead of only switching to the Orders tab.
+- "Parts in stock" says out of how many ("of 3 shown to buyers") when nothing is low.
+
+No database change. 101 Flutter tests, 18 SQL test files.
+
 ## Store: the Storefront page (8 Dec 2026)
 
 - Opening hours and the delivery fee get one-tap choices under the box: Mon–Sat

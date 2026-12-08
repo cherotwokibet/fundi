@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/trade.dart';
+import 'parts_screen.dart' show showShopOrder;
 import 'photos.dart';
 import 'theme.dart';
 
@@ -87,6 +88,14 @@ class StoreHomePanel extends StatelessWidget {
             .fold(0, (s, o) => s + o.totalKes),
     ];
 
+    final countByDay = [
+      for (final d in days)
+        live.where((o) {
+          final c = o.createdAt;
+          return c.year == d.year && c.month == d.month && c.day == d.day;
+        }).length,
+    ];
+
     // What sold most in 30 days.
     final top = <String, ({int qty, int kes})>{};
     for (final o in month) {
@@ -126,13 +135,15 @@ class StoreHomePanel extends StatelessWidget {
                   '${((week - lastWeek).abs() * 100 / lastWeek).round()}% '
                   'on last week',
         good: week >= lastWeek,
+        onTap: () => onTab(1),
       ),
       _Figure(
         key: const Key('home-kpi-orders'),
         label: 'Orders, 30 days',
         value: '${month.length}',
         icon: Icons.receipt_long_outlined,
-        note: kes(month.fold(0, (s, o) => s + o.totalKes)),
+        note: '${kes(month.fold(0, (s, o) => s + o.totalKes))} ordered',
+        onTap: () => onTab(1),
       ),
       _Figure(
         key: const Key('home-kpi-buyers'),
@@ -147,7 +158,9 @@ class StoreHomePanel extends StatelessWidget {
         label: 'Parts in stock',
         value: '$inStock',
         icon: Icons.inventory_2_outlined,
-        note: low.isEmpty ? 'None running low' : '${low.length} running low',
+        note: low.isEmpty
+            ? 'of ${active.length} shown to buyers'
+            : '${low.length} running low',
         good: low.isEmpty,
         onTap: () => onTab(2),
       ),
@@ -165,13 +178,13 @@ class StoreHomePanel extends StatelessWidget {
       key: const Key('home-chart'),
       title: 'Orders, last 14 days',
       trailing: Text(
-        kes(byDay.fold(0, (s, v) => s + v)),
+        '${kes(byDay.fold(0, (s, v) => s + v))} ordered',
         style: const TextStyle(
           fontWeight: FontWeight.w800,
           fontFeatures: [FontFeature.tabularFigures()],
         ),
       ),
-      child: _Bars(days: days, values: byDay),
+      child: _Bars(days: days, values: byDay, counts: countByDay),
     );
     final recentCard = _Card(
       key: const Key('home-recent'),
@@ -189,7 +202,7 @@ class StoreHomePanel extends StatelessWidget {
           : Column(
               children: [
                 for (final o in recent.take(6))
-                  _OrderRow(o, now: t, onTap: () => onTab(1)),
+                  _OrderRow(o, now: t, onTap: () => showShopOrder(context, o)),
               ],
             ),
     );
@@ -597,9 +610,12 @@ class _Quiet extends StatelessWidget {
 
 /// Order value per day as bars, today on the right.
 class _Bars extends StatelessWidget {
-  const _Bars({required this.days, required this.values});
+  const _Bars({required this.days, required this.values, required this.counts});
   final List<DateTime> days;
   final List<int> values;
+
+  /// Orders placed each day, for the tooltip and the best-day line.
+  final List<int> counts;
 
   @override
   Widget build(BuildContext context) {
@@ -624,7 +640,10 @@ class _Bars extends StatelessWidget {
                   for (final (i, v) in values.indexed)
                     Expanded(
                       child: Tooltip(
-                        message: '${days[i].day}/${days[i].month}: ${kes(v)}',
+                        message:
+                            '${days[i].day}/${days[i].month}: '
+                            '${counts[i]} ${counts[i] == 1 ? 'order' : 'orders'}'
+                            ' · ${kes(v)}',
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 3),
                           child: Container(
@@ -673,6 +692,26 @@ class _Bars extends StatelessWidget {
           const Text(
             'No orders in the last 14 days yet.',
             style: TextStyle(color: muted, fontSize: 13),
+          ),
+        ] else ...[
+          const SizedBox(height: 10),
+          Builder(
+            builder: (context) {
+              final best = values.indexOf(top);
+              final d = days[best];
+              final n = counts.fold(0, (a, b) => a + b);
+              return Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Best day ${best == days.length - 1 ? 'today' : '${d.day}/${d.month}'}'
+                  ': ${kes(top)} from ${counts[best]} '
+                  '${counts[best] == 1 ? 'order' : 'orders'} · '
+                  '$n ${n == 1 ? 'order' : 'orders'} in 14 days',
+                  key: const Key('home-best-day'),
+                  style: const TextStyle(color: muted, fontSize: 13),
+                ),
+              );
+            },
           ),
         ],
       ],

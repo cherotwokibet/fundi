@@ -1175,6 +1175,36 @@ void main() {
       );
       expect(find.text('1 new order to confirm'), findsOneWidget);
       expect(find.byKey(const Key('home-low-part2')), findsOneWidget);
+      // The chart names its best day; a latest order opens in full.
+      final placed = dir.orders.single.order;
+      await tester.scrollUntilVisible(
+        find.byKey(Key('home-order-${placed.id}')),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('store-home')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Best day today'), findsOneWidget);
+      await tester.tap(find.byKey(Key('home-order-${placed.id}')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('shop-order-view')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('shop-order-close')));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('home-todo-new')),
+        -200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('store-home')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
       // Needs-you-now opens the orders.
       await tester.tap(find.byKey(const Key('home-todo-new')));
       await tester.pumpAndSettle();
