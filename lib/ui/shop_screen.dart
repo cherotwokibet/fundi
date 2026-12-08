@@ -1909,7 +1909,7 @@ class _PartsPanelState extends State<_PartsPanel> {
       _PartsTile(
         key: const Key('parts-tile-sold'),
         icon: Icons.trending_up,
-        label: 'Sold, last 30 days',
+        label: 'Ordered, last 30 days',
         value: soldUnits == 0 ? 'None yet' : kes(soldKes),
         note: soldUnits == 0
             ? 'Orders show here'
@@ -2480,18 +2480,37 @@ class _Thumb extends StatelessWidget {
                 ),
             ],
           )
-        : Stack(
-            fit: StackFit.expand,
-            children: [
-              Opacity(opacity: 0.55, child: AislePhoto(p.category, radius: 10)),
-              const Center(
-                child: Icon(
+        // No photo: an empty box that asks for one, so it never passes
+        // for a real photo at a glance.
+        : Container(
+            key: Key('thumb-empty-${p.id}'),
+            decoration: BoxDecoration(
+              color: warnFill,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: warnLine),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
                   Icons.add_a_photo_outlined,
-                  size: 18,
-                  color: Colors.white,
+                  size: size >= 56 ? 20 : 17,
+                  color: warnInk,
                 ),
-              ),
-            ],
+                if (size >= 56)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 2),
+                    child: Text(
+                      'Add photo',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: warnInk,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
   );
 }
@@ -2705,10 +2724,13 @@ class _PartTable extends StatelessWidget {
                   ),
                   const SizedBox(
                     width: 90,
-                    child: Text(
-                      'SOLD · 30 D',
-                      textAlign: TextAlign.right,
-                      style: _head,
+                    child: Tooltip(
+                      message: 'Units ordered in the last 30 days',
+                      child: Text(
+                        'ORDERED',
+                        textAlign: TextAlign.right,
+                        style: _head,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 24),
@@ -2892,7 +2914,7 @@ class _PartCard extends StatelessWidget {
                           if (sold > 0)
                             Flexible(
                               child: Text(
-                                '$sold sold in 30 days',
+                                '$sold ordered in 30 days',
                                 key: Key('shop-sold-${p.id}'),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,

@@ -1324,7 +1324,7 @@ void main() {
       expect(find.text('3 of 3'), findsOneWidget);
       expect(find.text('KES 12,600'), findsOneWidget);
       await tester.ensureVisible(find.byKey(const Key('shop-sold-part3')));
-      expect(find.text('3 sold in 30 days'), findsOneWidget);
+      expect(find.text('3 ordered in 30 days'), findsOneWidget);
       // Every part needs a photo: the tile shows them.
       await tester.ensureVisible(find.byKey(const Key('parts-tile-photos')));
       await tester.pumpAndSettle();

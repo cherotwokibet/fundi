@@ -303,6 +303,16 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Store: Our parts, third look (8 Dec 2026)
+
+- "Sold" became "Ordered" (tile, column, and "N ordered in 30 days" on phones). The
+  numbers count every order not cancelled, collected or not, the same as Home's
+  "ordered".
+- A part with no photo shows an amber "Add photo" box instead of a faded stand-in photo
+  that could pass for a real one.
+
+No database change. 101 Flutter tests, 18 SQL test files.
+
 ## Store: the Home page (8 Dec 2026)
 
 - Money that is ordered but not yet collected now says so: "KES 43,400 ordered" on the
