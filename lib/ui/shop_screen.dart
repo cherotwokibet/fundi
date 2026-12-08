@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/account_repository.dart';
 import '../models/trade.dart';
 import '../state/app_state.dart';
+import 'admin_activity.dart' show whenText;
 import 'parts_screen.dart';
 import 'photos.dart';
 import 'store_admin.dart';
@@ -550,8 +551,9 @@ class _Group extends StatelessWidget {
   );
 }
 
-/// Orders by where they stand: new, getting ready, waiting for pickup.
-class _OrdersPanel extends StatelessWidget {
+/// Orders by where they stand: new, getting ready, waiting for pickup; and
+/// the ones already done, to look back on.
+class _OrdersPanel extends StatefulWidget {
   const _OrdersPanel({
     required this.orders,
     required this.parts,
@@ -570,18 +572,41 @@ class _OrdersPanel extends StatelessWidget {
   final void Function(PartListing) onEditPart;
 
   @override
+  State<_OrdersPanel> createState() => _OrdersPanelState();
+}
+
+class _OrdersPanelState extends State<_OrdersPanel> {
+  /// false: the open orders board; true: orders already done.
+  bool done = false;
+  String query = '';
+
+  bool _matches(PartsOrder o) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    return o.ref.toLowerCase().contains(q.replaceFirst('#', '')) ||
+        o.buyerName.toLowerCase().contains(q) ||
+        o.buyerPhone.contains(q) ||
+        o.items.any((i) => i.title.toLowerCase().contains(q));
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final orders = widget.orders;
+    final wide = widget.wide;
+    final line = widget.line;
     List<PartsOrder> by(OrderStatus s) => [
       for (final o in orders)
-        if (o.status == s) o,
+        if (o.status == s && _matches(o)) o,
     ];
     final fresh = by(OrderStatus.placed);
     final preparing = by(OrderStatus.confirmed);
     final ready = by(OrderStatus.ready);
-    final finished = [
+    final allFinished = [
       for (final o in orders)
         if (!o.status.isOpen) o,
-    ].take(10).toList();
+    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final finished = allFinished.where(_matches).toList();
+    final openCount = orders.where((o) => o.status.isOpen).length;
     final weekAgo = DateTime.now().subtract(const Duration(days: 7));
     final collected = orders
         .where(
@@ -590,7 +615,7 @@ class _OrdersPanel extends StatelessWidget {
         )
         .fold(0, (sum, o) => sum + o.totalKes);
     final low = [
-      for (final p in parts)
+      for (final p in widget.parts)
         if (p.active && p.stockQty <= lowStockAt) p,
     ]..sort((a, b) => a.stockQty.compareTo(b.stockQty));
 
@@ -626,41 +651,81 @@ class _OrdersPanel extends StatelessWidget {
       phone: o.buyerPhone,
       subtitle: 'Verified buyer',
       showStatus: false,
-      actions: actions(o),
+      actions: widget.actions(o),
     );
 
+    final viewSwitch = _ViewSwitch(
+      done: done,
+      open: openCount,
+      finished: allFinished.length,
+      onChanged: (v) => setState(() => done = v),
+      full: !wide,
+    );
+    final search = TextField(
+      key: const Key('shop-orders-search'),
+      onChanged: (v) => setState(() => query = v),
+      decoration: InputDecoration(
+        isDense: true,
+        hintText: 'Order number, buyer or part',
+        prefixIcon: const Icon(Icons.search, size: 20),
+        filled: true,
+        fillColor: Colors.white,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: hairline),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: hairline),
+        ),
+      ),
+    );
+    final lowStrip = low.isEmpty ? null : _LowStock(low, widget.onEditPart);
+
     if (!wide) {
+      final openEmpty = groups.every((g) => g.list.isEmpty);
       return ListView(
         key: const Key('shop-orders'),
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         children: [
-          _PhoneSummary(shopName: shopName, line: line, groups: groups),
-          if (orders.isEmpty) const _NoOrders(),
-          for (final g in groups)
-            if (g.list.isNotEmpty) ...[
-              const SizedBox(height: 20),
-              _Group(g.title, g.list.length, dot: g.color),
-              Padding(
-                padding: const EdgeInsets.only(left: 18, top: 2, bottom: 8),
-                child: Text(
-                  g.hint,
-                  style: const TextStyle(fontSize: 13, color: muted),
+          _PhoneSummary(shopName: widget.shopName, line: line, groups: groups),
+          if (orders.isEmpty)
+            const _NoOrders()
+          else ...[
+            const SizedBox(height: 12),
+            viewSwitch,
+            const SizedBox(height: 10),
+            search,
+            if (!done) ...[
+              if (openEmpty)
+                _Quiet(
+                  query.trim().isEmpty
+                      ? 'No open orders. New ones show up here by themselves.'
+                      : 'No open order matches that search.',
                 ),
-              ),
-              for (final o in g.list)
-                Padding(
-                  key: Key('group-${g.key}-${o.id}'),
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: card(o),
-                ),
+              for (final g in groups)
+                if (g.list.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  _Group(g.title, g.list.length, dot: g.color),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 18, top: 2, bottom: 8),
+                    child: Text(
+                      g.hint,
+                      style: const TextStyle(fontSize: 13, color: muted),
+                    ),
+                  ),
+                  for (final o in g.list)
+                    Padding(
+                      key: Key('group-${g.key}-${o.id}'),
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: card(o),
+                    ),
+                ],
+              if (lowStrip != null) ...[const SizedBox(height: 14), lowStrip],
+            ] else ...[
+              const SizedBox(height: 12),
+              _DoneList(finished, wide: false),
             ],
-          if (low.isNotEmpty) ...[
-            const SizedBox(height: 18),
-            _LowStock(low, onEditPart),
-          ],
-          if (finished.isNotEmpty) ...[
-            const SizedBox(height: 18),
-            _DoneList(finished),
           ],
         ],
       );
@@ -678,37 +743,36 @@ class _OrdersPanel extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Orders',
-                      style: TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    Text(
-                      line,
-                      key: const Key('shop-orders-line'),
-                      style: TextStyle(
-                        color: fresh.isEmpty ? muted : ink,
-                        fontWeight: fresh.isEmpty
-                            ? FontWeight.w400
-                            : FontWeight.w700,
-                      ),
+                    Text('Orders', style: heading(28)),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            line,
+                            key: const Key('shop-orders-line'),
+                            style: TextStyle(
+                              color: fresh.isEmpty ? muted : ink,
+                              fontWeight: fresh.isEmpty
+                                  ? FontWeight.w400
+                                  : FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        const Icon(Icons.sync, size: 14, color: muted),
+                        const SizedBox(width: 4),
+                        const Text(
+                          'Updates by itself',
+                          style: TextStyle(fontSize: 12.5, color: muted),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
-              const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.sync, size: 16, color: muted),
-                  SizedBox(width: 6),
-                  Text(
-                    'New orders show up by themselves',
-                    style: TextStyle(fontSize: 13, color: muted),
-                  ),
-                ],
-              ),
+              SizedBox(width: 300, child: search),
+              const SizedBox(width: 12),
+              viewSwitch,
             ],
           ),
           const SizedBox(height: 16),
@@ -757,62 +821,157 @@ class _OrdersPanel extends StatelessWidget {
               ],
             ],
           ),
+          if (lowStrip != null && !done) ...[
+            const SizedBox(height: 12),
+            lowStrip,
+          ],
           const SizedBox(height: 16),
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (i, g) in groups.indexed) ...[
-                  if (i > 0) const SizedBox(width: 12),
-                  Expanded(
-                    child: Container(
-                      key: Key('shop-col-${g.key}'),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: _column,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _Group(g.title, g.list.length, dot: g.color),
-                          const SizedBox(height: 10),
-                          Expanded(
-                            child: g.list.isEmpty
-                                ? _EmptyColumn(g)
-                                : ListView.separated(
-                                    itemCount: g.list.length,
-                                    separatorBuilder: (_, _) =>
-                                        const SizedBox(height: 10),
-                                    itemBuilder: (_, j) => card(g.list[j]),
-                                  ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(width: 16),
-                SizedBox(
-                  width: 280,
-                  child: ListView(
+            child: done
+                ? SingleChildScrollView(
                     padding: const EdgeInsets.only(bottom: 24),
+                    child: _DoneList(finished, wide: true),
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _LowStock(low, onEditPart),
-                      if (finished.isNotEmpty) ...[
-                        const SizedBox(height: 16),
-                        _DoneList(finished),
+                      for (final (i, g) in groups.indexed) ...[
+                        if (i > 0) const SizedBox(width: 14),
+                        Expanded(
+                          child: Container(
+                            key: Key('shop-col-${g.key}'),
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: _column,
+                              borderRadius: const BorderRadius.vertical(
+                                top: Radius.circular(16),
+                              ),
+                              border: Border(
+                                top: BorderSide(color: g.color, width: 3),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _Group(g.title, g.list.length, dot: g.color),
+                                const SizedBox(height: 10),
+                                Expanded(
+                                  child: g.list.isEmpty
+                                      ? Align(
+                                          alignment: Alignment.topCenter,
+                                          child: _EmptyColumn(g),
+                                        )
+                                      : ListView.separated(
+                                          itemCount: g.list.length,
+                                          separatorBuilder: (_, _) =>
+                                              const SizedBox(height: 10),
+                                          itemBuilder: (_, j) =>
+                                              card(g.list[j]),
+                                        ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ],
                     ],
                   ),
-                ),
-              ],
-            ),
           ),
         ],
       ),
     );
   }
+}
+
+/// Open orders or done ones, with how many of each.
+class _ViewSwitch extends StatelessWidget {
+  const _ViewSwitch({
+    required this.done,
+    required this.open,
+    required this.finished,
+    required this.onChanged,
+    this.full = false,
+  });
+
+  /// Fills the width, on a phone.
+  final bool full;
+  final bool done;
+  final int open;
+  final int finished;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget seg(bool value, String label, int n, String key) {
+      final on = done == value;
+      return Expanded(
+        child: Material(
+          color: on ? forest : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            key: Key(key),
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => onChanged(value),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      color: on ? Colors.white : ink,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '$n',
+                    style: TextStyle(
+                      color: on ? lime : muted,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      width: full ? double.infinity : 240,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: hairline),
+      ),
+      child: Row(
+        children: [
+          seg(false, 'Open', open, 'shop-orders-view-open'),
+          seg(true, 'Done', finished, 'shop-orders-view-done'),
+        ],
+      ),
+    );
+  }
+}
+
+class _Quiet extends StatelessWidget {
+  const _Quiet(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 28),
+    child: Text(
+      text,
+      textAlign: TextAlign.center,
+      style: const TextStyle(color: muted),
+    ),
+  );
 }
 
 /// One column of the orders board.
@@ -1062,105 +1221,281 @@ class _LowStock extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     key: const Key('shop-low-stock'),
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
     decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: hairline),
+      color: warnFill,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: warnLine),
     ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    child: Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        const Text(
-          'Running low',
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+        const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.warning_amber_rounded, size: 18, color: warnInk),
+            SizedBox(width: 6),
+            Text(
+              'Running low:',
+              style: TextStyle(color: warnInk, fontWeight: FontWeight.w700),
+            ),
+          ],
         ),
-        const SizedBox(height: 4),
-        if (parts.isEmpty)
-          const Text(
-            'Every part has more than 2 in stock.',
-            style: TextStyle(color: muted, fontSize: 13),
-          ),
         for (final p in parts)
-          InkWell(
-            key: Key('low-${p.id}'),
-            onTap: () => onEdit(p),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(
-                children: [
-                  Expanded(child: Text(p.title)),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: p.stockQty == 0 ? alertFill : warnFill,
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                    child: Text(
-                      p.stockQty == 0 ? 'Out' : '${p.stockQty} left',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: p.stockQty == 0 ? alertInk : warnInk,
+          Material(
+            color: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(99),
+              side: const BorderSide(color: warnLine),
+            ),
+            child: InkWell(
+              key: Key('low-${p.id}'),
+              borderRadius: BorderRadius.circular(99),
+              onTap: () => onEdit(p),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: p.title,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
-                    ),
+                      TextSpan(
+                        text: p.stockQty == 0
+                            ? '  ·  Out'
+                            : '  ·  ${p.stockQty} left',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: p.stockQty == 0 ? alertInk : warnInk,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                  style: const TextStyle(fontSize: 13, color: ink),
+                ),
               ),
             ),
           ),
+        const Text(
+          'Tap one to update the stock.',
+          style: TextStyle(color: warnInk, fontSize: 12.5),
+        ),
       ],
     ),
   );
 }
 
+/// Orders already collected, delivered or cancelled, newest first.
 class _DoneList extends StatelessWidget {
-  const _DoneList(this.orders);
+  const _DoneList(this.orders, {required this.wide});
   final List<PartsOrder> orders;
+  final bool wide;
+
+  static const _head = TextStyle(
+    fontSize: 12,
+    fontWeight: FontWeight.w700,
+    color: muted,
+    letterSpacing: 0.3,
+  );
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: hairline),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text(
-          'Done recently',
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    if (orders.isEmpty) {
+      return const _Quiet(
+        'Nothing here yet. Collected and cancelled orders show here.',
+      );
+    }
+    final total = orders
+        .where((o) => o.status == OrderStatus.collected)
+        .fold(0, (s, o) => s + o.totalKes);
+    String items(PartsOrder o) =>
+        o.items.map((i) => '${i.qty} × ${i.title}').join(', ');
+    Widget pill(PartsOrder o) {
+      final ok = o.status == OrderStatus.collected;
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(
+          color: ok ? tint : alertFill,
+          borderRadius: BorderRadius.circular(99),
         ),
-        for (final o in orders)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '${o.buyerName}\n${o.statusText}',
-                    style: const TextStyle(fontSize: 13),
-                  ),
-                ),
-                Text(
-                  kes(o.totalKes),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ],
-            ),
+        child: Text(
+          o.statusText,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: ok ? forest : alertInk,
           ),
-      ],
-    ),
-  );
+        ),
+      );
+    }
+
+    final money = TextStyle(
+      fontWeight: FontWeight.w700,
+      fontFeatures: const [FontFeature.tabularFigures()],
+      decoration: TextDecoration.none,
+    );
+    return Container(
+      key: const Key('shop-history'),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            color: const Color(0xFFF7F8F5),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: wide
+                ? const Row(
+                    children: [
+                      SizedBox(width: 80, child: Text('ORDER', style: _head)),
+                      Expanded(flex: 3, child: Text('BUYER', style: _head)),
+                      Expanded(flex: 4, child: Text('PARTS', style: _head)),
+                      Expanded(flex: 2, child: Text('PLACED', style: _head)),
+                      SizedBox(
+                        width: 110,
+                        child: Text(
+                          'TOTAL',
+                          textAlign: TextAlign.right,
+                          style: _head,
+                        ),
+                      ),
+                      SizedBox(width: 16),
+                      SizedBox(width: 110, child: Text('STATUS', style: _head)),
+                    ],
+                  )
+                : Text(
+                    '${orders.length} done · ${kes(total)} collected',
+                    style: _head,
+                  ),
+          ),
+          for (final o in orders)
+            Container(
+              key: Key('history-${o.id}'),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: const BoxDecoration(
+                border: Border(top: BorderSide(color: Color(0xFFEEF0EC))),
+              ),
+              child: wide
+                  ? Row(
+                      children: [
+                        SizedBox(
+                          width: 80,
+                          child: Text(
+                            '#${o.ref}',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        Expanded(
+                          flex: 3,
+                          child: Text(
+                            o.buyerName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        Expanded(
+                          flex: 4,
+                          child: Text(
+                            items(o),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: muted),
+                          ),
+                        ),
+                        Expanded(
+                          flex: 2,
+                          child: Text(
+                            whenText(o.createdAt, now: now),
+                            style: const TextStyle(color: muted),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 110,
+                          child: Text(
+                            kes(o.totalKes),
+                            textAlign: TextAlign.right,
+                            style: o.status == OrderStatus.cancelled
+                                ? money.copyWith(
+                                    color: muted,
+                                    decoration: TextDecoration.lineThrough,
+                                  )
+                                : money,
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        SizedBox(
+                          width: 110,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: pill(o),
+                          ),
+                        ),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '#${o.ref} · ${o.buyerName}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                '${whenText(o.createdAt, now: now)} · ${items(o)}',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: muted,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(kes(o.totalKes), style: money),
+                            const SizedBox(height: 2),
+                            pill(o),
+                          ],
+                        ),
+                      ],
+                    ),
+            ),
+          if (wide)
+            Container(
+              color: const Color(0xFFF7F8F5),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Text(
+                '${orders.length} ${orders.length == 1 ? 'order' : 'orders'} · '
+                '${kes(total)} collected',
+                textAlign: TextAlign.right,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 /// The shop's parts: price, stock, and whether garages can see each one.

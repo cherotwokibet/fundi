@@ -173,6 +173,16 @@ picture marked **Example photo**, so nobody takes it for the part.
   every order with its status. Uses the store's orders already loaded, so no
   new backend call.
 
+- **Store Orders, second pass:** the board now uses the full width (three
+  columns with a coloured top edge per stage), so part names no longer wrap.
+  **Running low** is a slim amber strip above the board with a chip per part
+  (tap to update stock). A search (order number, buyer, phone or part) and an
+  **Open · n / Done · n** switch sit by the title. **Done** is the order history:
+  a table on a laptop (order, buyer, parts, placed, total, status, and the total
+  collected) and a list on a phone; cancelled totals are struck through. On a
+  phone the switch fills the width and the running-low strip moves below the
+  orders.
+
 No database change. 89 Flutter tests, 17 SQL test files.
 
 ## Store parts on quotes, ordered for the job (7 Dec 2026)

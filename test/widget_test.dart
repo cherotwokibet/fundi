@@ -1133,6 +1133,8 @@ void main() {
       expect(find.text(buyer.name), findsOneWidget);
       expect(find.text('1 new order to confirm'), findsOneWidget);
       final order = dir.orders.single.order;
+      await tester.ensureVisible(find.byKey(Key('order-next-${order.id}')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(Key('order-next-${order.id}')));
       await tester.pumpAndSettle();
       expect(find.byKey(Key('group-preparing-${order.id}')), findsOneWidget);
@@ -1146,6 +1148,11 @@ void main() {
         note: 'Collect at 5',
       );
       await tester.pump(ShopScreen.checkEvery);
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const Key('shop-orders')),
+        const Offset(0, 1000),
+      );
       await tester.pumpAndSettle();
       expect(find.text('1 new order to confirm'), findsOneWidget);
       expect(find.text('Engine oil 5W-30, 4 litres'), findsOneWidget);
@@ -1547,6 +1554,26 @@ void main() {
       await tester.pumpAndSettle();
       expect(inColumn('new'), findsNothing);
       expect(inColumn('preparing'), findsOneWidget);
+      // Search narrows the board.
+      await tester.enterText(
+        find.byKey(const Key('shop-orders-search')),
+        'shock absorber',
+      );
+      await tester.pumpAndSettle();
+      expect(inColumn('preparing'), findsNothing);
+      await tester.enterText(find.byKey(const Key('shop-orders-search')), '');
+      await tester.pumpAndSettle();
+      // Done orders have their own list; a cancelled one lands there.
+      await SamplePartsRepository(
+        dir,
+        () => SampleDirectory.shopPhone,
+      ).updateOrder(order.id, OrderStatus.cancelled);
+      await tester.pump(ShopScreen.checkEvery);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('shop-orders-view-done')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(Key('history-${order.id}')), findsOneWidget);
+      expect(find.text('Cancelled'), findsOneWidget);
     });
 
     testWidgets('admin adds a shop worker, who signs in to the shop', (
