@@ -303,6 +303,17 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Trade sign-in: the one-message screens (8 Dec 2026)
+
+- "This number is not registered", "This number is not for the …" (wrong link), a paused
+  shop or listing, and "Could not load" now share one card: an icon, a plain heading,
+  what to do next, and a full-width button. Paused screens use the amber colour.
+- Someone added to more than one business picks it from clearer cards.
+- Reviewed and left as they are: the owner's rating card and sheet, Report a problem, and
+  the Are you safe? sheet. They were already short and clear.
+
+No database change. 101 Flutter tests, 18 SQL test files.
+
 ## Admin: parts shops and complaints (8 Dec 2026)
 
 - Parts shops: a count line ("1 shop · 1 open · 0 paused"). Each shop shows initials,

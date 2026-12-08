@@ -105,36 +105,21 @@ class _WrongPortalScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theirs = portalsOf(access);
-    return Scaffold(
-      appBar: AppBar(
+    return _NoticeScreen(
+      onSignOut: () => _signOut(ref),
+      note: _StatusNote(
+        icon: Icons.alt_route,
+        title: 'This number is not for the ${_portalName(portal)}',
+        body: 'Use the link for your work below. Save it on your phone.',
         actions: [
-          TextButton(
-            onPressed: () => _signOut(ref),
-            child: const Text('Sign out'),
-          ),
-        ],
-      ),
-      body: ContentWidth(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-          children: [
-            _StatusNote(
-              icon: Icons.alt_route,
-              title: 'This number is not for the ${_portalName(portal)}',
-              body: 'Use the link for your work below. Save it on your phone.',
+          for (final p in theirs)
+            FilledButton.icon(
+              key: Key('go-portal-${p.name}'),
+              onPressed: () => openPortal(context, p),
+              icon: const Icon(Icons.arrow_forward),
+              label: Text('Open the ${_portalName(p)}'),
             ),
-            const SizedBox(height: 20),
-            for (final p in theirs)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: FilledButton(
-                  key: Key('go-portal-${p.name}'),
-                  onPressed: () => openPortal(context, p),
-                  child: Text('Open the ${_portalName(p)}'),
-                ),
-              ),
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -195,17 +180,18 @@ class _RetryScreen extends StatelessWidget {
   final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(),
-    body: Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(message),
-          const SizedBox(height: 12),
-          FilledButton(onPressed: onRetry, child: const Text('Try again')),
-        ],
-      ),
+  Widget build(BuildContext context) => _NoticeScreen(
+    note: _StatusNote(
+      icon: Icons.wifi_off_rounded,
+      title: message,
+      body: 'Check your connection and try again.',
+      actions: [
+        FilledButton.icon(
+          onPressed: onRetry,
+          icon: const Icon(Icons.refresh),
+          label: const Text('Try again'),
+        ),
+      ],
     ),
   );
 }
@@ -220,28 +206,25 @@ class _NotRegisteredScreen extends ConsumerWidget {
   const _NotRegisteredScreen();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
-    appBar: AppBar(),
-    body: ContentWidth(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        children: [
-          const _StatusNote(
-            icon: Icons.person_search_outlined,
-            title: 'This number is not registered',
-            body:
-                'Our team adds every mechanic, garage and parts shop after visiting and checking them. '
-                'If we added you, sign in with the number you gave us. '
-                'Not added yet? Ask our team to visit you.',
-          ),
-          const SizedBox(height: 20),
-          FilledButton(
-            key: const Key('not-registered-sign-out'),
-            onPressed: () => _signOut(ref),
-            child: const Text('Use a different number'),
-          ),
-        ],
-      ),
+  Widget build(BuildContext context, WidgetRef ref) => _NoticeScreen(
+    note: _StatusNote(
+      icon: Icons.person_search_outlined,
+      title: 'This number is not registered',
+      body:
+          'Our team adds every mechanic, garage and parts shop after visiting '
+          'and checking them.',
+      points: const [
+        'If we added you, sign in with the number you gave us.',
+        'Not added yet? Ask our team to visit you.',
+      ],
+      actions: [
+        FilledButton.icon(
+          key: const Key('not-registered-sign-out'),
+          onPressed: () => _signOut(ref),
+          icon: const Icon(Icons.phone_outlined),
+          label: const Text('Use a different number'),
+        ),
+      ],
     ),
   );
 }
@@ -252,17 +235,13 @@ class _PausedScreen extends ConsumerWidget {
   final String body;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
-    appBar: AppBar(
-      actions: [
-        TextButton(
-          onPressed: () => _signOut(ref),
-          child: const Text('Sign out'),
-        ),
-      ],
-    ),
-    body: ContentWidth(
-      child: _StatusNote(icon: Icons.hourglass_top, title: title, body: body),
+  Widget build(BuildContext context, WidgetRef ref) => _NoticeScreen(
+    onSignOut: () => _signOut(ref),
+    note: _StatusNote(
+      icon: Icons.hourglass_top,
+      title: title,
+      body: body,
+      warn: true,
     ),
   );
 }
@@ -276,7 +255,9 @@ class _ChooserScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
+      backgroundColor: page,
       appBar: AppBar(
+        backgroundColor: page,
         title: const Text('Your work'),
         actions: [
           TextButton(
@@ -289,17 +270,46 @@ class _ChooserScreen extends ConsumerWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Text(
+                'You work with more than one business. Pick one.',
+                style: TextStyle(color: muted),
+              ),
+            ),
             for (final m in memberships)
               Card(
                 margin: const EdgeInsets.only(bottom: 10),
+                elevation: 0,
+                color: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: const BorderSide(color: hairline),
+                ),
                 child: ListTile(
-                  key: Key('choose-${m.orgId}'),
-                  leading: Icon(
-                    m.kind == OrgKind.shop
-                        ? Icons.storefront_outlined
-                        : Icons.build_outlined,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 6,
                   ),
-                  title: Text(m.orgName),
+                  key: Key('choose-${m.orgId}'),
+                  leading: Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: tint,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      m.kind == OrgKind.shop
+                          ? Icons.storefront_outlined
+                          : Icons.build_outlined,
+                      color: forest,
+                    ),
+                  ),
+                  title: Text(
+                    m.orgName,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
                   subtitle: Text(
                     m.kind == OrgKind.shop
                         ? 'Parts shop'
@@ -1056,6 +1066,7 @@ class _ManageScreen extends ConsumerWidget {
                     icon: Icons.block,
                     title: 'Your listing is paused',
                     body: 'Owners cannot see you right now. Contact support.',
+                    warn: true,
                   ),
                 ]
               : [
@@ -1077,31 +1088,109 @@ class _ManageScreen extends ConsumerWidget {
   }
 }
 
+/// A plain page for one message: signed out, paused, wrong link.
+class _NoticeScreen extends StatelessWidget {
+  const _NoticeScreen({required this.note, this.onSignOut});
+  final Widget note;
+  final VoidCallback? onSignOut;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: page,
+    appBar: AppBar(
+      backgroundColor: page,
+      automaticallyImplyLeading: Navigator.of(context).canPop(),
+      actions: [
+        if (onSignOut != null)
+          TextButton(onPressed: onSignOut, child: const Text('Sign out')),
+      ],
+    ),
+    body: ContentWidth(
+      max: 520,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [note],
+      ),
+    ),
+  );
+}
+
+/// One message in a card: an icon, what happened, and what to do.
 class _StatusNote extends StatelessWidget {
   const _StatusNote({
     required this.icon,
     required this.title,
     required this.body,
+    this.points = const [],
+    this.actions = const [],
+    this.warn = false,
   });
   final IconData icon;
   final String title;
   final String body;
+  final List<String> points;
+  final List<Widget> actions;
+  final bool warn;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 48),
+    return Container(
+      margin: const EdgeInsets.only(top: 32),
+      padding: const EdgeInsets.fromLTRB(22, 26, 22, 22),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: hairline),
+      ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(icon, size: 44, color: brandGreen),
-          const SizedBox(height: 12),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: warn ? warnFill : tint,
+                borderRadius: BorderRadius.circular(16),
+                border: warn ? Border.all(color: warnLine) : null,
+              ),
+              child: Icon(icon, size: 26, color: warn ? warnInk : forest),
+            ),
           ),
+          const SizedBox(height: 16),
+          Text(title, style: heading(22)),
           const SizedBox(height: 6),
-          Text(body, textAlign: TextAlign.center),
+          Text(body, style: const TextStyle(color: muted, height: 1.4)),
+          if (points.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            for (final p in points)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(top: 2),
+                      child: Icon(
+                        Icons.check_circle_outline,
+                        size: 17,
+                        color: forest,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(p)),
+                  ],
+                ),
+              ),
+          ],
+          if (actions.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            for (final (i, a) in actions.indexed) ...[
+              if (i > 0) const SizedBox(height: 10),
+              SizedBox(height: 50, child: a),
+            ],
+          ],
         ],
       ),
     );
