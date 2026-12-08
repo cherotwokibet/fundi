@@ -151,6 +151,18 @@ picture marked **Example photo**, so nobody takes it for the part.
   aisle's example picture faded with a camera on it. No parts yet shows *List
   your first part*.
 
+- **Storefront (store admin):** the details in three numbered cards: 1 About
+  your store (what you sell, opening hours), 2 Pickup (where buyers collect),
+  3 Delivery (a We deliver switch, then the fee in KES and where and when).
+  A **live preview** of the top of the store page (cover photo, name, area and
+  hours, about, pickup, delivery fee) follows what is typed. A checklist says
+  how complete the page is. The address card has See it as buyers do, Copy
+  link and Share on WhatsApp. A **save bar** stays pinned at the bottom and
+  says *You have changes buyers do not see yet*, *Saved. Buyers see it now.* or
+  the error. On a laptop the form is on the left and preview, checklist and
+  address on the right. The About box grows with its text so dragging over it
+  scrolls the page on a phone.
+
 No database change. 89 Flutter tests, 17 SQL test files.
 
 ## Store parts on quotes, ordered for the job (7 Dec 2026)

@@ -8,6 +8,7 @@ import '../models/trade.dart';
 import '../state/app_state.dart';
 import 'admin_activity.dart' show whenText;
 import 'admin_screen.dart' show PhoneActions, AdminEmpty;
+import 'photos.dart';
 import 'theme.dart';
 
 String _friendly(Object e) => e is AccountException
@@ -724,8 +725,26 @@ class _StorefrontState extends ConsumerState<StorefrontPanel> {
         hintText: hint,
         helperText: helper,
         helperMaxLines: 2,
-        border: const OutlineInputBorder(),
+        filled: true,
+        fillColor: Colors.white,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: hairline),
+        ),
       );
+
+  /// Something typed differs from what buyers see now.
+  bool _dirty(Store s) =>
+      about.text.trim() != (s.about ?? '').trim() ||
+      hours.text.trim() != (s.hours ?? '').trim() ||
+      pickup.text.trim() != (s.pickupNote ?? '').trim() ||
+      delivers != s.delivers ||
+      (delivers &&
+          ((int.tryParse(fee.text.trim()) ?? 0) != s.deliveryFeeKes ||
+              deliveryNote.text.trim() != (s.deliveryNote ?? '').trim()));
+
+  void _changed(String _) => setState(() => saved = null);
 
   @override
   Widget build(BuildContext context) {
@@ -738,219 +757,809 @@ class _StorefrontState extends ConsumerState<StorefrontPanel> {
         _fill(s);
         final link = storeLink(s);
         final edit = widget.isOwner;
-        return ListView(
-          key: const Key('storefront-panel'),
-          padding: widget.wide
-              ? const EdgeInsets.fromLTRB(24, 20, 24, 24)
-              : const EdgeInsets.fromLTRB(16, 4, 16, 24),
-          children: [
-            if (widget.wide)
-              const Text(
-                'Storefront',
-                style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
-              ),
-            const Text(
-              'Your store\'s own page. Only garages and mechanics Fundi has checked can open it.',
-              style: TextStyle(color: muted),
-            ),
-            const SizedBox(height: 14),
+        final wide = widget.wide;
+        final dirty = edit && _dirty(s);
+
+        final checks = [
+          ('Say what you sell', about.text.trim().isNotEmpty),
+          ('Opening hours', hours.text.trim().isNotEmpty),
+          ('Where buyers collect', pickup.text.trim().isNotEmpty),
+          (
+            'Delivery: on, with where you go',
+            delivers && deliveryNote.text.trim().isNotEmpty,
+          ),
+        ];
+
+        final share = _ShareCard(
+          store: s,
+          link: link,
+          onPreview: () => widget.onPreview(s),
+        );
+        final preview = _LivePreview(
+          store: s,
+          about: about.text.trim(),
+          hours: hours.text.trim(),
+          pickup: pickup.text.trim(),
+          delivers: delivers,
+          fee: int.tryParse(fee.text.trim()) ?? 0,
+        );
+        final progress = _Checklist(checks);
+
+        final form = <Widget>[
+          if (!edit)
             Container(
-              padding: const EdgeInsets.all(16),
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: forest,
-                borderRadius: BorderRadius.circular(16),
+                color: infoFill,
+                borderRadius: BorderRadius.circular(12),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: const Row(
                 children: [
-                  const Text(
-                    'Your store\'s address',
-                    style: TextStyle(color: Color(0xFFCFDCD4), fontSize: 13),
-                  ),
-                  const SizedBox(height: 4),
-                  SelectableText(
-                    link,
-                    key: const Key('store-link'),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
+                  Icon(Icons.lock_outline, size: 18, color: infoInk),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'What buyers see (only the store owner can change it)',
+                      style: TextStyle(color: infoInk),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      FilledButton.icon(
-                        key: const Key('store-preview'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: lime,
-                          foregroundColor: forest,
-                          minimumSize: const Size(0, 44),
-                        ),
-                        onPressed: () => widget.onPreview(s),
-                        icon: const Icon(Icons.visibility_outlined, size: 18),
-                        label: const Text('See it as buyers do'),
-                      ),
-                      OutlinedButton.icon(
-                        key: const Key('store-copy'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          side: const BorderSide(color: Color(0x66FFFFFF)),
-                        ),
-                        onPressed: () async {
-                          final messenger = ScaffoldMessenger.of(context);
-                          await Clipboard.setData(ClipboardData(text: link));
-                          messenger.showSnackBar(
-                            const SnackBar(content: Text('Link copied.')),
-                          );
-                        },
-                        icon: const Icon(Icons.copy, size: 18),
-                        label: const Text('Copy link'),
-                      ),
-                      OutlinedButton.icon(
-                        key: const Key('store-share'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          side: const BorderSide(color: Color(0x66FFFFFF)),
-                        ),
-                        onPressed: () => launchUrl(
-                          Uri.https('wa.me', '/', {
-                            'text':
-                                'Order spare parts from ${s.name} on Fundi: $link',
-                          }),
-                          mode: LaunchMode.externalApplication,
-                        ),
-                        icon: const Icon(Icons.chat_outlined, size: 18),
-                        label: const Text('Share on WhatsApp'),
-                      ),
-                    ],
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 18),
-            Text(
-              edit
-                  ? 'What buyers see'
-                  : 'What buyers see (only the store owner can change it)',
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('store-about'),
-              controller: about,
-              enabled: edit,
-              maxLength: 300,
-              maxLines: 3,
-              minLines: 2,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: _box(
-                'About the store',
-                hint: 'Genuine and ex-Japan parts for Toyota and Nissan',
-              ),
-            ),
-            const SizedBox(height: 6),
-            TextField(
-              key: const Key('store-hours'),
-              controller: hours,
-              enabled: edit,
-              maxLength: 80,
-              decoration: _box('Opening hours', hint: 'Mon–Sat 8:00–18:00'),
-            ),
-            const SizedBox(height: 6),
-            TextField(
-              key: const Key('store-pickup'),
-              controller: pickup,
-              enabled: edit,
-              maxLength: 200,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: _box(
-                'Where buyers collect',
-                hint: 'Kirinyaga Road, next to the petrol station',
-              ),
-            ),
-            SwitchListTile(
-              key: const Key('store-delivers'),
-              contentPadding: EdgeInsets.zero,
-              title: const Text(
-                'We deliver',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
-              subtitle: const Text('Buyers can choose delivery at checkout.'),
-              value: delivers,
-              onChanged: edit ? (v) => setState(() => delivers = v) : null,
-            ),
-            if (delivers) ...[
-              const SizedBox(height: 6),
+          _Section(
+            n: 1,
+            title: 'About your store',
+            hint: 'The first thing buyers read on your page.',
+            children: [
               TextField(
-                key: const Key('store-fee'),
-                controller: fee,
+                key: const Key('store-about'),
+                controller: about,
                 enabled: edit,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                onChanged: _changed,
+                maxLength: 300,
+                // Grows with the text, so a drag over it scrolls the page.
+                maxLines: null,
+                minLines: 2,
+                scrollPhysics: const NeverScrollableScrollPhysics(),
+                textCapitalization: TextCapitalization.sentences,
                 decoration: _box(
-                  'Delivery fee in KES',
-                  hint: '300',
-                  helper: '0 means free. Added to the order total.',
+                  'What you sell',
+                  hint: 'Genuine and ex-Japan parts for Toyota and Nissan',
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 6),
               TextField(
-                key: const Key('store-delivery-note'),
-                controller: deliveryNote,
+                key: const Key('store-hours'),
+                controller: hours,
                 enabled: edit,
+                onChanged: _changed,
+                maxLength: 80,
+                decoration: _box('Opening hours', hint: 'Mon–Sat 8:00–18:00'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _Section(
+            n: 2,
+            title: 'Pickup',
+            hint: 'Every order can be collected from the store.',
+            children: [
+              TextField(
+                key: const Key('store-pickup'),
+                controller: pickup,
+                enabled: edit,
+                onChanged: _changed,
                 maxLength: 200,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: _box(
-                  'Where and when you deliver',
-                  hint: 'Within Nairobi, same day before 3pm',
+                  'Where buyers collect',
+                  hint: 'Kirinyaga Road, next to the petrol station',
                 ),
               ),
             ],
-            if (error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(error!, style: const TextStyle(color: danger)),
-              ),
-            if (saved != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  saved!,
-                  style: const TextStyle(
-                    color: Color(0xFF135C37),
-                    fontWeight: FontWeight.w600,
+          ),
+          const SizedBox(height: 12),
+          _Section(
+            n: 3,
+            title: 'Delivery',
+            hint: 'Optional. Buyers choose it at checkout.',
+            children: [
+              Material(
+                color: delivers ? tint : const Color(0xFFF6F7F3),
+                borderRadius: BorderRadius.circular(12),
+                child: SwitchListTile(
+                  key: const Key('store-delivers'),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
                   ),
+                  secondary: const Icon(
+                    Icons.local_shipping_outlined,
+                    color: forest,
+                  ),
+                  title: const Text(
+                    'We deliver',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: const Text(
+                    'Buyers can choose delivery at checkout.',
+                  ),
+                  value: delivers,
+                  onChanged: edit
+                      ? (v) => setState(() {
+                          delivers = v;
+                          saved = null;
+                        })
+                      : null,
                 ),
               ),
-            if (edit) ...[
-              const SizedBox(height: 14),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: FilledButton(
-                  key: const Key('store-save'),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(200, 52),
+              if (delivers) ...[
+                const SizedBox(height: 14),
+                TextField(
+                  key: const Key('store-fee'),
+                  controller: fee,
+                  enabled: edit,
+                  onChanged: _changed,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: _box(
+                    'Delivery fee in KES',
+                    hint: '300',
+                    helper: '0 means free. Added to the order total.',
+                  ).copyWith(prefixText: 'KES '),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const Key('store-delivery-note'),
+                  controller: deliveryNote,
+                  enabled: edit,
+                  onChanged: _changed,
+                  maxLength: 200,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: _box(
+                    'Where and when you deliver',
+                    hint: 'Within Nairobi, same day before 3pm',
                   ),
-                  onPressed: busy ? null : _save,
-                  child: busy
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            color: Colors.white,
+                ),
+              ],
+            ],
+          ),
+        ];
+
+        final bar = !edit
+            ? null
+            : _SaveBar(
+                busy: busy,
+                dirty: dirty,
+                error: error,
+                saved: saved,
+                onSave: _save,
+              );
+
+        final title = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (wide) Text('Storefront', style: heading(28)),
+            const Text(
+              'Your store\'s own page. Only garages and mechanics Fundi has checked can open it.',
+              style: TextStyle(color: muted),
+            ),
+          ],
+        );
+
+        if (wide) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: ListView(
+                        key: const Key('storefront-panel'),
+                        padding: const EdgeInsets.fromLTRB(24, 20, 12, 24),
+                        children: [
+                          title,
+                          const SizedBox(height: 16),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 720),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: form,
+                            ),
                           ),
-                        )
-                      : const Text('Save'),
+                        ],
+                      ),
+                    ),
+                    SizedBox(
+                      width: 400,
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(12, 20, 24, 24),
+                        children: [
+                          const _SideLabel('Live preview'),
+                          preview,
+                          const SizedBox(height: 16),
+                          progress,
+                          const SizedBox(height: 16),
+                          share,
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
+              ?bar,
             ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: ListView(
+                key: const Key('storefront-panel'),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                children: [
+                  title,
+                  const SizedBox(height: 12),
+                  share,
+                  const SizedBox(height: 16),
+                  ...form,
+                  const SizedBox(height: 16),
+                  progress,
+                  const SizedBox(height: 18),
+                  const _SideLabel('How buyers see it'),
+                  preview,
+                ],
+              ),
+            ),
+            ?bar,
           ],
         );
       },
+    );
+  }
+}
+
+class _SideLabel extends StatelessWidget {
+  const _SideLabel(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 8, left: 2),
+    child: Text(
+      text.toUpperCase(),
+      style: const TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        color: muted,
+        letterSpacing: 0.6,
+      ),
+    ),
+  );
+}
+
+/// A numbered card holding part of the storefront form.
+class _Section extends StatelessWidget {
+  const _Section({
+    required this.n,
+    required this.title,
+    required this.hint,
+    required this.children,
+  });
+  final int n;
+  final String title;
+  final String hint;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.white,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(18),
+      side: const BorderSide(color: hairline),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                  color: forest,
+                  shape: BoxShape.circle,
+                ),
+                child: Text(
+                  '$n',
+                  style: const TextStyle(
+                    color: lime,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      hint,
+                      style: const TextStyle(color: muted, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          ...children,
+        ],
+      ),
+    ),
+  );
+}
+
+/// The store's address, with see, copy and share.
+class _ShareCard extends StatelessWidget {
+  const _ShareCard({
+    required this.store,
+    required this.link,
+    required this.onPreview,
+  });
+  final Store store;
+  final String link;
+  final VoidCallback onPreview;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: forest,
+      borderRadius: BorderRadius.circular(18),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Row(
+          children: [
+            Icon(Icons.link, size: 16, color: lime),
+            SizedBox(width: 6),
+            Text(
+              'Your store\'s address',
+              style: TextStyle(color: Color(0xFFCFDCD4), fontSize: 13),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: SelectableText(
+            link,
+            key: const Key('store-link'),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Send it to garages and mechanics you already sell to. They order '
+          'from your page, and you see every order here.',
+          style: TextStyle(color: Color(0xFFCFDCD4), fontSize: 12.5),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            FilledButton.icon(
+              key: const Key('store-preview'),
+              style: FilledButton.styleFrom(
+                backgroundColor: lime,
+                foregroundColor: forest,
+                minimumSize: const Size(0, 44),
+              ),
+              onPressed: onPreview,
+              icon: const Icon(Icons.visibility_outlined, size: 18),
+              label: const Text('See it as buyers do'),
+            ),
+            OutlinedButton.icon(
+              key: const Key('store-copy'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: const BorderSide(color: Color(0x66FFFFFF)),
+                minimumSize: const Size(0, 44),
+              ),
+              onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                await Clipboard.setData(ClipboardData(text: link));
+                messenger.showSnackBar(
+                  const SnackBar(content: Text('Link copied.')),
+                );
+              },
+              icon: const Icon(Icons.copy, size: 18),
+              label: const Text('Copy link'),
+            ),
+            OutlinedButton.icon(
+              key: const Key('store-share'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: const BorderSide(color: Color(0x66FFFFFF)),
+                minimumSize: const Size(0, 44),
+              ),
+              onPressed: () => launchUrl(
+                Uri.https('wa.me', '/', {
+                  'text':
+                      'Order spare parts from ${store.name} on Fundi: $link',
+                }),
+                mode: LaunchMode.externalApplication,
+              ),
+              icon: const Icon(Icons.chat_outlined, size: 18),
+              label: const Text('Share on WhatsApp'),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+/// How complete the store's page is.
+class _Checklist extends StatelessWidget {
+  const _Checklist(this.checks);
+  final List<(String, bool)> checks;
+
+  @override
+  Widget build(BuildContext context) {
+    final done = checks.where((c) => c.$2).length;
+    return Container(
+      key: const Key('store-checklist'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  done == checks.length
+                      ? 'Your page is complete'
+                      : 'Your page: $done of ${checks.length} done',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              if (done == checks.length)
+                const Icon(Icons.verified, color: Color(0xFF2E7D32)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(99),
+            child: LinearProgressIndicator(
+              value: done / checks.length,
+              minHeight: 6,
+              backgroundColor: const Color(0xFFEFF1EC),
+              color: done == checks.length ? const Color(0xFF2E7D32) : forest,
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (final (label, ok) in checks)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                children: [
+                  Icon(
+                    ok ? Icons.check_circle : Icons.radio_button_unchecked,
+                    size: 18,
+                    color: ok ? const Color(0xFF2E7D32) : muted,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        color: ok ? muted : ink,
+                        decoration: ok ? TextDecoration.lineThrough : null,
+                        decorationColor: muted,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 6),
+          const Text(
+            'Complete pages get more orders: buyers know when to come and how '
+            'they get the part.',
+            style: TextStyle(color: muted, fontSize: 12.5),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The top of the store page as buyers see it, following what is typed.
+class _LivePreview extends StatelessWidget {
+  const _LivePreview({
+    required this.store,
+    required this.about,
+    required this.hours,
+    required this.pickup,
+    required this.delivers,
+    required this.fee,
+  });
+  final Store store;
+  final String about;
+  final String hours;
+  final String pickup;
+  final bool delivers;
+  final int fee;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget perk(IconData icon, String title, String text) => Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: tint,
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Icon(icon, size: 17, color: forest),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+                Text(
+                  text,
+                  style: const TextStyle(color: muted, fontSize: 12.5),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    return Container(
+      key: const Key('store-live-preview'),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: hairline),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x14000000),
+            blurRadius: 18,
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 130,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                AssetPhoto(storeCover(store.slug), cacheWidth: 800),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0x22000000), Color(0xCC0E2219)],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 14,
+                  right: 14,
+                  bottom: 12,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: lime,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: const Text(
+                          'Parts store on Fundi',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: forest,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        store.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: heading(19, color: Colors.white),
+                      ),
+                      Text(
+                        [
+                          store.area,
+                          if (hours.isNotEmpty) hours,
+                        ].where((t) => t.isNotEmpty).join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFFE3ECE6),
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  about.isEmpty
+                      ? 'Say what you sell, so buyers know they are in the right place.'
+                      : about,
+                  style: TextStyle(
+                    color: about.isEmpty ? muted : ink,
+                    fontStyle: about.isEmpty
+                        ? FontStyle.italic
+                        : FontStyle.normal,
+                  ),
+                ),
+                perk(
+                  Icons.storefront_outlined,
+                  'Pick up at the store',
+                  pickup.isEmpty ? 'Free' : pickup,
+                ),
+                if (delivers)
+                  perk(
+                    Icons.local_shipping_outlined,
+                    'Delivery',
+                    fee == 0 ? 'Free delivery' : 'KES $fee per order',
+                  ),
+                perk(
+                  Icons.verified_outlined,
+                  'Checked by Fundi',
+                  'Pay the store when you collect or receive',
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Save, always in reach, saying whether anything is unsaved.
+class _SaveBar extends StatelessWidget {
+  const _SaveBar({
+    required this.busy,
+    required this.dirty,
+    required this.error,
+    required this.saved,
+    required this.onSave,
+  });
+  final bool busy;
+  final bool dirty;
+  final String? error;
+  final String? saved;
+  final VoidCallback onSave;
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, color, text) = error != null
+        ? (Icons.error_outline, danger, error!)
+        : saved != null
+        ? (Icons.check_circle, const Color(0xFF135C37), saved!)
+        : dirty
+        ? (
+            Icons.edit_outlined,
+            warnInk,
+            'You have changes buyers do not see yet',
+          )
+        : (Icons.cloud_done_outlined, muted, 'Buyers see what is here');
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: hairline)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: [
+            Icon(icon, size: 18, color: color),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                text,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: color,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13.5,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            FilledButton(
+              key: const Key('store-save'),
+              style: FilledButton.styleFrom(
+                backgroundColor: dirty ? lime : forest,
+                foregroundColor: dirty ? forest : Colors.white,
+                minimumSize: const Size(120, 48),
+                textStyle: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              onPressed: busy ? null : onSave,
+              child: busy
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2.5),
+                    )
+                  : const Text('Save'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
