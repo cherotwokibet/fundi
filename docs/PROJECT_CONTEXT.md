@@ -213,8 +213,15 @@ picture marked **Example photo**, so nobody takes it for the part.
   the order number"); an order still waiting says it can be cancelled until
   the store confirms. Done and All are grouped by month, in two columns on a
   laptop that leave no gaps between cards.
+- **Store list, second pass:** the banner adds a line of facts (stores, parts
+  in stock, how many deliver). Under it, a strip shows the buyer's open orders
+  ("1 order is ready for you", in lime when something is ready) and opens My
+  orders. Stores can be narrowed to **All stores**, **Delivers** or **Ordered
+  before**, and sorted by most parts, nearest or A to Z. Store cards have a
+  taller cover with tags ("You ordered here 2 times", "Delivers"), the store's
+  badge over the photo, where it is, and an **Open store** line.
 
-No database change. 93 Flutter tests, 17 SQL test files.
+No database change. 94 Flutter tests, 17 SQL test files.
 
 ## Store parts on quotes, ordered for the job (7 Dec 2026)
 

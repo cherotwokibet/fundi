@@ -1381,6 +1381,50 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('the store list shows open orders, the stores you buy from, '
+        'and filters', (tester) async {
+      await pumpApp(tester, portal: Portal.store);
+      final dir = account.directory;
+      dir.claim(SampleDirectory.mechanicPhone);
+      final buyer = dir.listingOwnedBy(SampleDirectory.mechanicPhone)!;
+      await SamplePartsRepository(
+        dir,
+        () => SampleDirectory.mechanicPhone,
+      ).placeOrder(buyerId: buyer.id, lines: [(partId: 'part1', qty: 1)]);
+      await signIn(tester, '0711 000 001');
+      expect(find.byKey(const Key('stores-facts')), findsOneWidget);
+      expect(find.text('1 order with a store'), findsOneWidget);
+      const slug = 'sample-kirinyaga-road-spares';
+      await tester.ensureVisible(find.byKey(const Key('store-mine-$slug')));
+      await tester.pumpAndSettle();
+      expect(find.text('You ordered here'), findsOneWidget);
+      // Ordered before keeps the store; Delivers keeps it too (it delivers).
+      await tester.ensureVisible(find.byKey(const Key('stores-show-mine')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('stores-show-mine')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('store-card-$slug')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('stores-show-delivers')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('stores-show-delivers')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('store-card-$slug')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('stores-sort')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('stores-sort')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('stores-sort-name')));
+      await tester.pumpAndSettle();
+      expect(find.text('A to Z'), findsOneWidget);
+      // The strip opens My orders.
+      await tester.ensureVisible(find.byKey(const Key('stores-orders-strip')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('stores-orders-strip')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('my-orders')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('the order placed page opens My orders', (tester) async {
       await pumpApp(tester, portal: Portal.store);
       await signIn(tester, '0711 000 001');

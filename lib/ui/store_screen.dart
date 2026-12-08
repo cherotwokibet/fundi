@@ -164,9 +164,74 @@ class StoreDirectory extends ConsumerStatefulWidget {
   ConsumerState<StoreDirectory> createState() => _DirectoryState();
 }
 
+enum _StoreShow { all, delivers, mine }
+
+enum _StoreSort {
+  parts('Most parts'),
+  near('Nearest'),
+  name('A to Z');
+
+  const _StoreSort(this.label);
+  final String label;
+}
+
 class _DirectoryState extends ConsumerState<StoreDirectory> {
   late Future<List<Store>> stores = ref.read(partsProvider).stores();
   Timer? debounce;
+
+  /// This buyer's orders: what is open, and the stores they buy from.
+  List<PartsOrder> mine = [];
+  _StoreShow show = _StoreShow.all;
+  _StoreSort sort = _StoreSort.parts;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMine();
+  }
+
+  Future<void> _loadMine() async {
+    final ids = [for (final b in widget.access.buyers) b.orgId];
+    if (ids.isEmpty) return;
+    try {
+      final rows = await ref.read(partsProvider).buyerOrders(ids);
+      if (mounted) setState(() => mine = rows);
+    } catch (_) {
+      // The store list works without it.
+    }
+  }
+
+  List<Store> _arrange(List<Store> all) {
+    final count = <String, int>{};
+    for (final o in mine) {
+      count[o.shopId] = (count[o.shopId] ?? 0) + 1;
+    }
+    final list = [
+      for (final s in all)
+        if (switch (show) {
+          _StoreShow.all => true,
+          _StoreShow.delivers => s.delivers,
+          _StoreShow.mine => count.containsKey(s.id),
+        })
+          s,
+    ];
+    int byName(Store a, Store b) =>
+        a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    list.sort(switch (sort) {
+      _StoreSort.parts => (a, b) {
+        final c = b.partsCount.compareTo(a.partsCount);
+        return c != 0 ? c : byName(a, b);
+      },
+      _StoreSort.near => (a, b) {
+        final x = a.distanceKm ?? double.infinity;
+        final y = b.distanceKm ?? double.infinity;
+        final c = x.compareTo(y);
+        return c != 0 ? c : byName(a, b);
+      },
+      _StoreSort.name => byName,
+    });
+    return list;
+  }
 
   @override
   void dispose() {
@@ -249,11 +314,15 @@ class _DirectoryState extends ConsumerState<StoreDirectory> {
               ),
             ),
           );
-          void openOrders() => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => BuyerOrdersScreen(access: widget.access),
-            ),
-          );
+          Future<void> openOrders() async {
+            await Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => BuyerOrdersScreen(access: widget.access),
+              ),
+            );
+            _loadMine();
+          }
+
           final orders = buyer == null
               ? null
               : wide
@@ -381,19 +450,57 @@ class _DirectoryState extends ConsumerState<StoreDirectory> {
                                     ),
                                   ),
                                   const SizedBox(height: 14),
-                                  FilledButton.icon(
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: lime,
-                                      foregroundColor: forest,
-                                      minimumSize: const Size(0, 46),
-                                    ),
-                                    onPressed: _searchAll,
-                                    icon: const Icon(Icons.compare_arrows),
-                                    label: const Text('Compare prices'),
+                                  Wrap(
+                                    spacing: 10,
+                                    runSpacing: 10,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      FilledButton.icon(
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: lime,
+                                          foregroundColor: forest,
+                                          minimumSize: const Size(0, 46),
+                                        ),
+                                        onPressed: _searchAll,
+                                        icon: const Icon(Icons.compare_arrows),
+                                        label: const Text('Compare prices'),
+                                      ),
+                                      FutureBuilder<List<Store>>(
+                                        future: stores,
+                                        builder: (context, snap) {
+                                          final l = snap.data;
+                                          if (l == null || l.isEmpty) {
+                                            return const SizedBox.shrink();
+                                          }
+                                          final parts = l.fold(
+                                            0,
+                                            (a, s) => a + s.partsCount,
+                                          );
+                                          final deliver = l
+                                              .where((s) => s.delivers)
+                                              .length;
+                                          return Text(
+                                            '${l.length} ${l.length == 1 ? 'store' : 'stores'}'
+                                            ' · $parts parts in stock'
+                                            ' · $deliver with delivery',
+                                            key: const Key('stores-facts'),
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),
                             ),
+                            if (mine.any((o) => o.status.isOpen)) ...[
+                              const SizedBox(height: 12),
+                              _OrdersStrip(mine, onOpen: openOrders),
+                            ],
                             const SizedBox(height: 22),
                             const _SectionTitle('Shop by aisle'),
                             const SizedBox(height: 10),
@@ -431,6 +538,14 @@ class _DirectoryState extends ConsumerState<StoreDirectory> {
                               const SizedBox(height: 10),
                               findBox,
                             ],
+                            const SizedBox(height: 12),
+                            _StoreFilters(
+                              show: show,
+                              sort: sort,
+                              hasMine: mine.isNotEmpty,
+                              onShow: (v) => setState(() => show = v),
+                              onSort: (v) => setState(() => sort = v),
+                            ),
                             const SizedBox(height: 14),
                             FutureBuilder<List<Store>>(
                               future: stores,
@@ -457,6 +572,39 @@ class _DirectoryState extends ConsumerState<StoreDirectory> {
                                     body: 'Fundi adds parts shops after checking them.',
                                   );
                                 }
+                                final shown = _arrange(list);
+                                final ordered = <String, int>{};
+                                for (final o in mine) {
+                                  ordered[o.shopId] =
+                                      (ordered[o.shopId] ?? 0) + 1;
+                                }
+                                if (shown.isEmpty) {
+                                  return Container(
+                                    key: const Key('stores-none'),
+                                    padding: const EdgeInsets.all(24),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(color: hairline),
+                                    ),
+                                    child: Column(
+                                      children: [
+                                        Text(
+                                          show == _StoreShow.delivers
+                                              ? 'None of these stores delivers yet.'
+                                              : 'You have not ordered from any of these stores yet.',
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(color: muted),
+                                        ),
+                                        TextButton(
+                                          onPressed: () => setState(
+                                            () => show = _StoreShow.all,
+                                          ),
+                                          child: const Text('Show all stores'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                }
                                 return LayoutBuilder(
                                   builder: (context, c) {
                                     final cols = c.maxWidth >= 1000
@@ -471,11 +619,12 @@ class _DirectoryState extends ConsumerState<StoreDirectory> {
                                       spacing: gap,
                                       runSpacing: gap,
                                       children: [
-                                        for (final s in list)
+                                        for (final s in shown)
                                           SizedBox(
                                             width: w,
                                             child: _StoreCard(
                                               s,
+                                              orders: ordered[s.id] ?? 0,
                                               onOpen: () =>
                                                   widget.onOpen(s.slug),
                                             ),
@@ -616,9 +765,12 @@ String storeInitials(String name) => name
     .join();
 
 class _StoreCard extends StatelessWidget {
-  const _StoreCard(this.s, {required this.onOpen});
+  const _StoreCard(this.s, {required this.onOpen, this.orders = 0});
   final Store s;
   final VoidCallback onOpen;
+
+  /// How many times this buyer has ordered here.
+  final int orders;
 
   @override
   Widget build(BuildContext context) {
@@ -626,69 +778,111 @@ class _StoreCard extends StatelessWidget {
     return Material(
       color: Colors.white,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         side: const BorderSide(color: hairline),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: Key('store-card-${s.slug}'),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         onTap: onOpen,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(
-              height: 104,
-              child: AssetPhoto(storeCover(s.slug), cacheWidth: 800),
+              height: 132,
+              child: Stack(
+                fit: StackFit.expand,
+                clipBehavior: Clip.none,
+                children: [
+                  AssetPhoto(storeCover(s.slug), cacheWidth: 800),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0x00000000), Color(0x8C0F2A1F)],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 12,
+                    top: 12,
+                    right: 12,
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        if (orders > 0)
+                          _CoverTag(
+                            key: Key('store-mine-${s.slug}'),
+                            icon: Icons.history,
+                            text: orders == 1
+                                ? 'You ordered here'
+                                : 'You ordered here $orders times',
+                            fill: lime,
+                          ),
+                        if (s.delivers)
+                          _CoverTag(
+                            icon: Icons.local_shipping_outlined,
+                            text: 'Delivers',
+                            fill: Colors.white,
+                          ),
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    left: 16,
+                    bottom: -22,
+                    child: Container(
+                      width: 52,
+                      height: 52,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: forest,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: Colors.white, width: 3),
+                      ),
+                      child: Text(
+                        initials,
+                        style: const TextStyle(
+                          color: lime,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 17,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 30, 16, 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Text(
+                    s.name,
+                    style: const TextStyle(
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
                   Row(
                     children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: forest,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
+                      const Icon(Icons.place_outlined, size: 15, color: muted),
+                      const SizedBox(width: 4),
+                      Flexible(
                         child: Text(
-                          initials,
-                          style: const TextStyle(
-                            color: lime,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 17,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              s.name,
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            Text(
-                              [
-                                s.area,
-                                if (s.distanceKm != null)
-                                  '${s.distanceKm!.toStringAsFixed(1)} km away',
-                              ].join(' · '),
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: muted,
-                              ),
-                            ),
-                          ],
+                          [
+                            s.area,
+                            if (s.distanceKm != null)
+                              '${s.distanceKm!.toStringAsFixed(1)} km away',
+                          ].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13, color: muted),
                         ),
                       ),
                     ],
@@ -720,12 +914,254 @@ class _StoreCard extends StatelessWidget {
                       if (s.hours != null) _Chip(Icons.schedule, s.hours!),
                     ],
                   ),
+                  const Divider(height: 24, color: Color(0xFFEEF0EC)),
+                  const Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Trade prices for checked garages',
+                          style: TextStyle(fontSize: 12.5, color: muted),
+                        ),
+                      ),
+                      Text(
+                        'Open store',
+                        style: TextStyle(
+                          color: forest,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      SizedBox(width: 4),
+                      Icon(Icons.arrow_forward, size: 18, color: forest),
+                    ],
+                  ),
                 ],
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// A small tag on a store's cover photo.
+class _CoverTag extends StatelessWidget {
+  const _CoverTag({
+    super.key,
+    required this.icon,
+    required this.text,
+    required this.fill,
+  });
+  final IconData icon;
+  final String text;
+  final Color fill;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+    decoration: BoxDecoration(
+      color: fill,
+      borderRadius: BorderRadius.circular(99),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: forest),
+        const SizedBox(width: 4),
+        Text(
+          text,
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: forest,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// The buyer's open orders, on top of the store list.
+class _OrdersStrip extends StatelessWidget {
+  const _OrdersStrip(this.orders, {required this.onOpen});
+  final List<PartsOrder> orders;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final open = [
+      for (final o in orders)
+        if (o.status.isOpen) o,
+    ];
+    final ready = open.where((o) => o.status == OrderStatus.ready).length;
+    final line = ready > 0
+        ? (ready == 1
+              ? '1 order is ready for you'
+              : '$ready orders are ready for you')
+        : open.length == 1
+        ? '1 order with a store'
+        : '${open.length} orders with the stores';
+    final rest = open.length - ready;
+    return Material(
+      color: ready > 0 ? lime : Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: ready > 0 ? lime : hairline),
+      ),
+      child: InkWell(
+        key: const Key('stores-orders-strip'),
+        borderRadius: BorderRadius.circular(16),
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: ready > 0 ? forest : tint,
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(
+                  ready > 0
+                      ? Icons.notifications_active_outlined
+                      : Icons.receipt_long_outlined,
+                  color: ready > 0 ? lime : forest,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      line,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: forest,
+                      ),
+                    ),
+                    Text(
+                      ready > 0 && rest > 0
+                          ? '$rest more on the way through the stores.'
+                          : ready > 0
+                          ? 'Collect it, or it is on its way.'
+                          : 'You get a text at each step.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: ready > 0 ? forest : muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Text(
+                'My orders',
+                style: TextStyle(fontWeight: FontWeight.w700, color: forest),
+              ),
+              const Icon(Icons.chevron_right, color: forest),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// All stores, the ones that deliver, or the ones this buyer orders from;
+/// and the order they come in.
+class _StoreFilters extends StatelessWidget {
+  const _StoreFilters({
+    required this.show,
+    required this.sort,
+    required this.hasMine,
+    required this.onShow,
+    required this.onSort,
+  });
+  final _StoreShow show;
+  final _StoreSort sort;
+  final bool hasMine;
+  final ValueChanged<_StoreShow> onShow;
+  final ValueChanged<_StoreSort> onSort;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget chip(_StoreShow v, String label, IconData icon) {
+      final on = show == v;
+      return ChoiceChip(
+        key: Key('stores-show-${v.name}'),
+        avatar: Icon(icon, size: 16, color: on ? lime : forest),
+        label: Text(label),
+        selected: on,
+        showCheckmark: false,
+        selectedColor: forest,
+        backgroundColor: Colors.white,
+        side: BorderSide(color: on ? forest : hairline),
+        labelStyle: TextStyle(
+          color: on ? Colors.white : ink,
+          fontWeight: FontWeight.w600,
+        ),
+        onSelected: (_) => onShow(v),
+      );
+    }
+
+    return Row(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                chip(_StoreShow.all, 'All stores', Icons.storefront_outlined),
+                const SizedBox(width: 8),
+                chip(
+                  _StoreShow.delivers,
+                  'Delivers',
+                  Icons.local_shipping_outlined,
+                ),
+                if (hasMine) ...[
+                  const SizedBox(width: 8),
+                  chip(_StoreShow.mine, 'Ordered before', Icons.history),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        PopupMenuButton<_StoreSort>(
+          key: const Key('stores-sort'),
+          tooltip: 'Sort stores',
+          initialValue: sort,
+          onSelected: onSort,
+          itemBuilder: (_) => [
+            for (final v in _StoreSort.values)
+              PopupMenuItem(
+                key: Key('stores-sort-${v.name}'),
+                value: v,
+                child: Text(v.label),
+              ),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.sort, size: 18, color: forest),
+                const SizedBox(width: 4),
+                Text(
+                  sort.label,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: forest,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
