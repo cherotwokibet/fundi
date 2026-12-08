@@ -122,6 +122,14 @@ picture marked **Example photo**, so nobody takes it for the part.
   number, total, pickup or delivery), *What happens next* as a timeline, the
   parts and total, Call and WhatsApp, and Back to the store pinned at the bottom.
 
+- **My parts orders (buyer):** a green header that says how things stand (*1
+  order is ready for you*) with Open, Ready and Spent in 30 days; filters
+  **Open · n / Done · n / All · n** (Open first when anything is open) and a
+  search by part, store or order number. Each order shows its progress bar,
+  part pictures and total; Cancel order (only before the store confirms) asks
+  first. Two columns on a laptop, pull down to refresh, and an empty state
+  with Find parts.
+
 No database change. 89 Flutter tests, 17 SQL test files.
 
 ## Store parts on quotes, ordered for the job (7 Dec 2026)

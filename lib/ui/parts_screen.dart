@@ -1039,14 +1039,47 @@ class BuyerOrdersScreen extends ConsumerStatefulWidget {
   ConsumerState<BuyerOrdersScreen> createState() => _BuyerOrdersState();
 }
 
+enum _OrdersView {
+  open('Open'),
+  done('Done'),
+  all('All');
+
+  const _OrdersView(this.label);
+  final String label;
+}
+
 class _BuyerOrdersState extends ConsumerState<BuyerOrdersScreen> {
   late Future<List<PartsOrder>> rows = _load();
+  _OrdersView? view;
+  String query = '';
 
   Future<List<PartsOrder>> _load() => ref.read(partsProvider).buyerOrders([
     for (final b in widget.access.buyers) b.orgId,
   ]);
 
   Future<void> _cancel(PartsOrder o) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Cancel this order?'),
+        content: Text(
+          'Order #${o.ref} from ${o.shopName}. The store has not confirmed it yet.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d, false),
+            child: const Text('Keep it'),
+          ),
+          FilledButton(
+            key: const Key('cancel-order-yes'),
+            style: FilledButton.styleFrom(backgroundColor: danger),
+            onPressed: () => Navigator.pop(d, true),
+            child: const Text('Cancel order'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     try {
       await ref.read(partsProvider).updateOrder(o.id, OrderStatus.cancelled);
@@ -1060,51 +1093,347 @@ class _BuyerOrdersState extends ConsumerState<BuyerOrdersScreen> {
     });
   }
 
+  Future<void> _refresh() async {
+    final next = _load();
+    setState(() => rows = next);
+    await next;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: consolePage,
+      backgroundColor: const Color(0xFFF3F4F1),
       appBar: AppBar(
-        backgroundColor: consolePage,
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.white,
+        shape: const Border(bottom: BorderSide(color: hairline)),
         title: const Text('My parts orders'),
       ),
-      body: ContentWidth(
-        child: FutureBuilder<List<PartsOrder>>(
-          future: rows,
-          builder: (context, snap) {
-            if (snap.connectionState != ConnectionState.done) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (snap.hasError) {
-              return Center(child: Text(_friendly(snap.error!)));
-            }
-            final list = snap.data!;
-            if (list.isEmpty) {
-              return const Center(child: Text('No parts orders yet.'));
-            }
-            return ListView.separated(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              itemCount: list.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
-              itemBuilder: (_, i) {
-                final o = list[i];
-                return OrderCard(
+      body: FutureBuilder<List<PartsOrder>>(
+        future: rows,
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done && !snap.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snap.hasError) {
+            return Center(child: Text(_friendly(snap.error!)));
+          }
+          final list = snap.data!;
+          if (list.isEmpty) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 72,
+                      height: 72,
+                      decoration: const BoxDecoration(
+                        color: tint,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.receipt_long_outlined,
+                        size: 34,
+                        color: forest,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text('No parts orders yet', style: heading(22)),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Orders you send to parts stores show here, with where each one stands.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: muted),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Find parts'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+          final open = [
+            for (final o in list)
+              if (o.status.isOpen) o,
+          ];
+          final done = [
+            for (final o in list)
+              if (!o.status.isOpen) o,
+          ];
+          final v =
+              view ?? (open.isNotEmpty ? _OrdersView.open : _OrdersView.all);
+          final monthAgo = DateTime.now().subtract(const Duration(days: 30));
+          final spent = list
+              .where(
+                (o) =>
+                    o.status == OrderStatus.collected &&
+                    o.createdAt.isAfter(monthAgo),
+              )
+              .fold(0, (sum, o) => sum + o.totalKes);
+          final ready = open.where((o) => o.status == OrderStatus.ready).length;
+          final q = query.trim().toLowerCase();
+          final shown = [
+            for (final o in switch (v) {
+              _OrdersView.open => open,
+              _OrdersView.done => done,
+              _OrdersView.all => list,
+            })
+              if (q.isEmpty ||
+                  o.shopName.toLowerCase().contains(q) ||
+                  o.ref.toLowerCase().contains(q) ||
+                  o.items.any((i) => i.title.toLowerCase().contains(q)))
+                o,
+          ];
+          return RefreshIndicator(
+            onRefresh: _refresh,
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final wide = box.maxWidth >= 900;
+                Widget card(PartsOrder o) => OrderCard(
                   order: o,
                   who: o.shopName,
                   phone: o.shopPhone,
+                  subtitle: o.requestId == null ? null : 'For a job',
                   actions: [
                     if (o.status == OrderStatus.placed)
-                      TextButton(
+                      OutlinedButton.icon(
                         key: Key('cancel-order-${o.id}'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: danger,
+                          side: const BorderSide(color: hairline),
+                          minimumSize: const Size.fromHeight(44),
+                        ),
                         onPressed: () => _cancel(o),
-                        child: const Text('Cancel order'),
+                        icon: const Icon(Icons.close, size: 18),
+                        label: const Text('Cancel order'),
                       ),
                   ],
                 );
+                return ListView(
+                  key: const Key('my-orders'),
+                  padding: EdgeInsets.zero,
+                  children: [
+                    ContentWidth(
+                      max: 1100,
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          wide ? 24 : 12,
+                          wide ? 20 : 12,
+                          wide ? 24 : 12,
+                          32,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _OrdersHeader(
+                              open: open.length,
+                              ready: ready,
+                              spent: spent,
+                              wide: wide,
+                            ),
+                            const SizedBox(height: 16),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                for (final x in _OrdersView.values)
+                                  ChoiceChip(
+                                    key: Key('my-orders-${x.name}'),
+                                    label: Text(
+                                      '${x.label} · ${switch (x) {
+                                        _OrdersView.open => open.length,
+                                        _OrdersView.done => done.length,
+                                        _OrdersView.all => list.length,
+                                      }}',
+                                    ),
+                                    selected: v == x,
+                                    showCheckmark: false,
+                                    selectedColor: forest,
+                                    backgroundColor: Colors.white,
+                                    side: BorderSide(
+                                      color: v == x ? forest : hairline,
+                                    ),
+                                    labelStyle: TextStyle(
+                                      color: v == x ? Colors.white : ink,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                    onSelected: (_) => setState(() => view = x),
+                                  ),
+                                SizedBox(
+                                  width: wide ? 320 : double.infinity,
+                                  child: TextField(
+                                    key: const Key('my-orders-search'),
+                                    onChanged: (t) => setState(() => query = t),
+                                    decoration: InputDecoration(
+                                      isDense: true,
+                                      hintText: 'Search by part, store or order number',
+                                      prefixIcon: const Icon(
+                                        Icons.search,
+                                        size: 20,
+                                      ),
+                                      filled: true,
+                                      fillColor: Colors.white,
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(99),
+                                        borderSide: const BorderSide(
+                                          color: hairline,
+                                        ),
+                                      ),
+                                      enabledBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(99),
+                                        borderSide: const BorderSide(
+                                          color: hairline,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                            if (shown.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 32,
+                                ),
+                                child: Text(
+                                  q.isNotEmpty
+                                      ? 'No order matches that search.'
+                                      : v == _OrdersView.open
+                                      ? 'No open orders. Everything has been collected or cancelled.'
+                                      : 'Nothing here yet.',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(color: muted),
+                                ),
+                              )
+                            else if (wide)
+                              LayoutBuilder(
+                                builder: (context, c) {
+                                  const gap = 14.0;
+                                  final w = (c.maxWidth - gap) / 2;
+                                  return Wrap(
+                                    spacing: gap,
+                                    runSpacing: gap,
+                                    children: [
+                                      for (final o in shown)
+                                        SizedBox(width: w, child: card(o)),
+                                    ],
+                                  );
+                                },
+                              )
+                            else
+                              for (final o in shown)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: card(o),
+                                ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                );
               },
-            );
-          },
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// The numbers on top of a buyer's orders.
+class _OrdersHeader extends StatelessWidget {
+  const _OrdersHeader({
+    required this.open,
+    required this.ready,
+    required this.spent,
+    required this.wide,
+  });
+  final int open;
+  final int ready;
+  final int spent;
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget figure(String value, String label, {bool hot = false}) => Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: hot ? lime : Colors.white.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(14),
         ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: hot ? forest : Colors.white,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: hot ? forest : const Color(0xFFCFE0D6),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    return Container(
+      padding: EdgeInsets.all(wide ? 22 : 16),
+      decoration: BoxDecoration(
+        color: forest,
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            ready > 0
+                ? (ready == 1
+                      ? '1 order is ready for you'
+                      : '$ready orders are ready for you')
+                : open > 0
+                ? 'Your orders on their way through the stores'
+                : 'All your orders are done',
+            style: heading(wide ? 24 : 20, color: Colors.white),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Stores text you at each step. Pull down to check for news.',
+            style: TextStyle(color: Color(0xFFCFE0D6), fontSize: 13),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              figure('$open', 'Open'),
+              const SizedBox(width: 8),
+              figure('$ready', 'Ready', hot: ready > 0),
+              const SizedBox(width: 8),
+              figure(kes(spent), 'Spent, 30 days'),
+            ],
+          ),
+        ],
       ),
     );
   }
