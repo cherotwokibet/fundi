@@ -110,6 +110,18 @@ picture marked **Example photo**, so nobody takes it for the part.
   on a laptop. The page ends with the store's details and how buying works. On a
   laptop the cart bar floats bottom-right.
 
+- **Checkout:** three numbered steps: 1 Your cart (part pictures, − qty +, line
+  totals), 2 How do you get it (pickup or delivery side by side on wider screens,
+  then where to deliver), 3 a note for the store. An **Order summary** (store,
+  parts, delivery or pickup fee, total, pay the store on arrival or collection,
+  the store confirms first, cancel until confirmed) sits on the right on a
+  laptop with the send button; on a phone it ends the page and **Send order ·
+  KES …** stays pinned at the bottom, with any error (like *Say where to
+  deliver*) shown right above it. Ordering for a job says so at the top. An
+  empty cart offers Back to shopping. **Order sent:** a green card (order
+  number, total, pickup or delivery), *What happens next* as a timeline, the
+  parts and total, Call and WhatsApp, and Back to the store pinned at the bottom.
+
 No database change. 89 Flutter tests, 17 SQL test files.
 
 ## Store parts on quotes, ordered for the job (7 Dec 2026)

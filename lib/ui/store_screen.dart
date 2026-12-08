@@ -2873,91 +2873,181 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
         final s = widget.cart.store;
         if (s == null) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Your order')),
-            body: const AdminEmpty(
-              icon: Icons.shopping_cart_outlined,
-              title: 'Your cart is empty',
-              body: 'Add parts from a store, then come back here.',
+            backgroundColor: _page,
+            appBar: AppBar(
+              backgroundColor: Colors.white,
+              title: const Text('Checkout'),
+            ),
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 72,
+                      height: 72,
+                      decoration: const BoxDecoration(
+                        color: tint,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.shopping_cart_outlined,
+                        size: 34,
+                        color: forest,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text('Your cart is empty', style: heading(22)),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Add parts from a store, then come back here.',
+                      style: TextStyle(color: muted),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Back to shopping'),
+                    ),
+                  ],
+                ),
+              ),
             ),
           );
         }
         final fee = how == Fulfilment.delivery ? s.deliveryFeeKes : 0;
-        return Scaffold(
-          backgroundColor: consolePage,
-          appBar: AppBar(
-            backgroundColor: consolePage,
-            title: const Text('Your order'),
-          ),
-          body: ContentWidth(
-            max: 640,
-            child: ListView(
-              key: const Key('checkout'),
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
-              children: [
-                Text(
-                  widget.requestId == null
-                      ? 'From ${s.name}'
-                      : 'From ${s.name}, for this job',
-                  style: const TextStyle(color: muted),
+        final total = widget.cart.subtotal + fee;
+        final count = widget.cart.count;
+        final sendButton = buyer == null
+            ? const Text(
+                'Only garages and mechanics can order. Admins can look around.',
+                style: TextStyle(color: muted),
+              )
+            : FilledButton(
+                key: const Key('place-order'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(54),
+                  backgroundColor: forest,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                 ),
-                const SizedBox(height: 10),
-                _Card(
-                  children: [
-                    for (final l in widget.cart.lines.values)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    l.part.title,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  Text(
-                                    '${kes(l.part.priceKes)} each',
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      color: muted,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            QtyStepper(
-                              id: 'co-${l.part.id}',
-                              qty: l.qty,
-                              max: l.part.stockQty,
-                              onChanged: (n) =>
-                                  widget.cart.setQty(l.part.id, n),
-                            ),
-                          ],
+                onPressed: busy ? null : _place,
+                child: busy
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: Colors.white,
                         ),
+                      )
+                    : Text('Send order · ${kes(total)}'),
+              );
+        final forJob = widget.requestId == null
+            ? null
+            : Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: infoFill,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.build_outlined, color: infoInk, size: 20),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Ordering for this job. The order shows on the job.',
+                        style: TextStyle(color: infoInk),
                       ),
+                    ),
                   ],
                 ),
-                const SizedBox(height: 16),
-                const Text(
-                  'How do you get it?',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              );
+        final items = _Step(
+          n: 1,
+          title: 'Your cart',
+          trailing: Text(
+            '$count ${count == 1 ? 'item' : 'items'}',
+            style: const TextStyle(color: muted),
+          ),
+          children: [
+            for (final (i, l) in widget.cart.lines.values.indexed)
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(
+                  border: i == 0
+                      ? null
+                      : const Border(top: BorderSide(color: Color(0xFFEEF0EC))),
                 ),
-                const SizedBox(height: 8),
-                _Choice(
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 60,
+                      height: 60,
+                      child: l.part.photoPath == null
+                          ? AislePhoto(l.part.category)
+                          : PartPhoto(
+                              l.part.photoPath!,
+                              size: 60,
+                              fit: BoxFit.contain,
+                              background: Colors.white,
+                            ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l.part.title,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          Text(
+                            '${kes(l.part.priceKes)} each',
+                            style: const TextStyle(fontSize: 13, color: muted),
+                          ),
+                          const SizedBox(height: 6),
+                          QtyStepper(
+                            id: 'co-${l.part.id}',
+                            qty: l.qty,
+                            max: l.part.stockQty,
+                            onChanged: (n) => widget.cart.setQty(l.part.id, n),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      kes(l.part.priceKes * l.qty),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        );
+        final getIt = _Step(
+          n: 2,
+          title: 'How do you get it?',
+          children: [
+            LayoutBuilder(
+              builder: (context, c) {
+                final side = c.maxWidth >= 520;
+                final pickup = _Choice(
                   key: const Key('fulfil-pickup'),
                   on: how == Fulfilment.pickup,
                   icon: Icons.store_mall_directory_outlined,
-                  title: 'Pick it up',
-                  body: s.pickupNote == null
-                      ? 'From ${s.area}. Free.'
-                      : '${s.pickupNote}. Free.',
+                  title: 'Pick it up · free',
+                  body: s.pickupNote ?? 'From ${s.area}',
                   onTap: () => setState(() => how = Fulfilment.pickup),
-                ),
-                const SizedBox(height: 8),
-                _Choice(
+                );
+                final delivery = _Choice(
                   key: const Key('fulfil-delivery'),
                   on: how == Fulfilment.delivery,
                   icon: Icons.local_shipping_outlined,
@@ -2970,120 +3060,340 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
                   onTap: s.delivers
                       ? () => setState(() => how = Fulfilment.delivery)
                       : null,
-                ),
-                if (how == Fulfilment.delivery) ...[
-                  const SizedBox(height: 10),
-                  TextField(
-                    key: const Key('delivery-place'),
-                    controller: place,
-                    maxLength: 200,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: const InputDecoration(
-                      labelText: 'Where to deliver',
-                      hintText: 'Garage name, road and a landmark',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 10),
-                TextField(
-                  key: const Key('order-note'),
-                  controller: note,
-                  maxLength: 300,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    labelText: 'Note for the store (optional)',
-                    hintText: 'Collect at 4pm, or call before you send',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                if (widget.access.buyers.length > 1) ...[
-                  const SizedBox(height: 4),
-                  DropdownButtonFormField<Membership>(
-                    initialValue: buyer,
-                    decoration: const InputDecoration(
-                      labelText: 'Ordering for',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: [
-                      for (final b in widget.access.buyers)
-                        DropdownMenuItem(value: b, child: Text(b.orgName)),
+                );
+                if (!side) {
+                  return Column(
+                    children: [pickup, const SizedBox(height: 8), delivery],
+                  );
+                }
+                return IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: pickup),
+                      const SizedBox(width: 10),
+                      Expanded(child: delivery),
                     ],
-                    onChanged: (b) => setState(() => buyer = b),
+                  ),
+                );
+              },
+            ),
+            if (how == Fulfilment.delivery) ...[
+              const SizedBox(height: 12),
+              TextField(
+                key: const Key('delivery-place'),
+                controller: place,
+                maxLength: 200,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: _field(
+                  'Where to deliver',
+                  'Garage name, road and a landmark',
+                  Icons.place_outlined,
+                ),
+              ),
+            ],
+          ],
+        );
+        final extra = _Step(
+          n: 3,
+          title: 'Anything the store should know?',
+          children: [
+            TextField(
+              key: const Key('order-note'),
+              controller: note,
+              maxLength: 300,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: _field(
+                'Note for the store (optional)',
+                'Collect at 4pm, or call before you send',
+                Icons.chat_bubble_outline,
+              ),
+            ),
+            if (widget.access.buyers.length > 1) ...[
+              const SizedBox(height: 4),
+              DropdownButtonFormField<Membership>(
+                initialValue: buyer,
+                decoration: _field('Ordering for', null, Icons.badge_outlined),
+                items: [
+                  for (final b in widget.access.buyers)
+                    DropdownMenuItem(value: b, child: Text(b.orgName)),
+                ],
+                onChanged: (b) => setState(() => buyer = b),
+              ),
+            ],
+          ],
+        );
+        Widget summary({required bool withButton}) => Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: hairline),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Order summary',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: forest,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      storeInitials(s.name),
+                      style: const TextStyle(
+                        color: lime,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'From ${s.name}',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
                   ),
                 ],
-                const SizedBox(height: 16),
-                _Card(
-                  children: [
-                    _Sum('Parts', kes(widget.cart.subtotal)),
-                    if (how == Fulfilment.delivery)
-                      _Sum('Delivery', fee == 0 ? 'Free' : kes(fee)),
-                    const Divider(height: 20),
-                    _Sum('Total', kes(widget.cart.subtotal + fee), bold: true),
-                    const SizedBox(height: 6),
-                    Text(
-                      how == Fulfilment.delivery
-                          ? 'Pay the store when it arrives. Paying in the app comes later.'
-                          : 'Pay the store when you collect. Paying in the app comes later.',
-                      style: const TextStyle(fontSize: 12.5, color: muted),
-                    ),
-                  ],
+              ),
+              const Divider(height: 24),
+              _Sum('Parts ($count)', kes(widget.cart.subtotal)),
+              _Sum(
+                how == Fulfilment.delivery ? 'Delivery' : 'Pickup',
+                fee == 0 ? 'Free' : kes(fee),
+              ),
+              const Divider(height: 20),
+              _Sum('Total', kes(total), bold: true),
+              const SizedBox(height: 12),
+              for (final (icon, text) in [
+                (
+                  Icons.payments_outlined,
+                  how == Fulfilment.delivery
+                      ? 'Pay the store when it arrives. Paying in the app comes later.'
+                      : 'Pay the store when you collect. Paying in the app comes later.',
                 ),
+                (
+                  Icons.verified_outlined,
+                  'The store confirms before getting it ready.',
+                ),
+                (Icons.undo, 'You can cancel until the store confirms.'),
+              ])
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(icon, size: 16, color: forest),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          text,
+                          style: const TextStyle(fontSize: 12.5, color: muted),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (withButton) ...[
                 if (error != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
                     child: Text(error!, style: const TextStyle(color: danger)),
                   ),
                 const SizedBox(height: 16),
-                if (buyer == null)
-                  const Text(
-                    'Only garages and mechanics can order. Admins can look around.',
-                    style: TextStyle(color: muted),
-                  )
-                else
-                  FilledButton(
-                    key: const Key('place-order'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(54),
-                    ),
-                    onPressed: busy ? null : _place,
-                    child: busy
-                        ? const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              color: Colors.white,
-                            ),
-                          )
-                        : Text(
-                            'Send order · ${kes(widget.cart.subtotal + fee)}',
-                          ),
-                  ),
+                sendButton,
               ],
-            ),
+            ],
           ),
+        );
+        return Scaffold(
+          backgroundColor: _page,
+          appBar: AppBar(
+            backgroundColor: Colors.white,
+            surfaceTintColor: Colors.white,
+            shape: const Border(bottom: BorderSide(color: hairline)),
+            title: const Text('Checkout'),
+          ),
+          body: LayoutBuilder(
+            builder: (context, box) {
+              final wide = box.maxWidth >= 900;
+              if (wide) {
+                return SingleChildScrollView(
+                  key: const Key('checkout'),
+                  child: ContentWidth(
+                    max: 1100,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 24, 24, 40),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                ?forJob,
+                                items,
+                                const SizedBox(height: 14),
+                                getIt,
+                                const SizedBox(height: 14),
+                                extra,
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 24),
+                          SizedBox(
+                            width: 360,
+                            child: summary(withButton: true),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }
+              return ListView(
+                key: const Key('checkout'),
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+                children: [
+                  ?forJob,
+                  items,
+                  const SizedBox(height: 12),
+                  getIt,
+                  const SizedBox(height: 12),
+                  extra,
+                  const SizedBox(height: 12),
+                  summary(withButton: false),
+                ],
+              );
+            },
+          ),
+          bottomNavigationBar: MediaQuery.sizeOf(context).width >= 900
+              ? null
+              : SafeArea(
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      border: Border(top: BorderSide(color: hairline)),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (error != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.error_outline,
+                                  color: danger,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    error!,
+                                    style: const TextStyle(color: danger),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        sendButton,
+                      ],
+                    ),
+                  ),
+                ),
         );
       },
     );
   }
+
+  InputDecoration _field(String label, String? hint, IconData icon) =>
+      InputDecoration(
+        labelText: label,
+        hintText: hint,
+        prefixIcon: Icon(icon, size: 20),
+        filled: true,
+        fillColor: Colors.white,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: hairline),
+        ),
+      );
 }
 
-class _Card extends StatelessWidget {
-  const _Card({required this.children});
+/// One numbered part of the checkout.
+class _Step extends StatelessWidget {
+  const _Step({
+    required this.n,
+    required this.title,
+    required this.children,
+    this.trailing,
+  });
+  final int n;
+  final String title;
   final List<Widget> children;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(16, 8, 12, 12),
+    padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(20),
       border: Border.all(color: hairline),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: children,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 26,
+              height: 26,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(
+                color: forest,
+                shape: BoxShape.circle,
+              ),
+              child: Text(
+                '$n',
+                style: const TextStyle(
+                  color: lime,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            ?trailing,
+          ],
+        ),
+        const SizedBox(height: 12),
+        ...children,
+      ],
     ),
   );
 }
@@ -3188,62 +3498,207 @@ class _Placed extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final steps = o.delivered
-        ? const ['Sent', 'Confirmed', 'On the way', 'Delivered']
-        : const ['Sent', 'Confirmed', 'Ready to collect', 'Collected'];
+    final steps = [
+      ('Sent', 'Your order is with the store.'),
+      ('Confirmed by the store', 'Usually within the hour. You get a text.'),
+      o.delivered
+          ? ('On the way', 'To ${o.deliveryPlace ?? 'you'}.')
+          : ('Ready to collect', 'We text you when it is ready.'),
+      o.delivered
+          ? ('Delivered', 'Pay the store when it arrives.')
+          : ('Collected', 'Pay the store when you collect.'),
+    ];
     return Scaffold(
-      backgroundColor: consolePage,
-      appBar: AppBar(
-        backgroundColor: consolePage,
-        automaticallyImplyLeading: false,
-      ),
-      body: ContentWidth(
-        max: 560,
-        child: ListView(
-          key: const Key('order-done'),
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-          children: [
-            const Icon(Icons.check_circle, color: Color(0xFF135C37), size: 56),
-            const SizedBox(height: 12),
-            Text('Order sent to ${o.shopName}', style: heading(26)),
-            const SizedBox(height: 6),
-            Text(
-              'Order ${o.ref} · ${kes(o.totalKes)}. '
-              'The store confirms it, usually within the hour. You get a text at each step.',
-              style: const TextStyle(color: muted, height: 1.4),
-            ),
-            const SizedBox(height: 20),
-            for (final (i, t) in steps.indexed)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(
-                  children: [
-                    Icon(
-                      i == 0
-                          ? Icons.check_circle
-                          : Icons.radio_button_unchecked,
-                      color: i == 0 ? const Color(0xFF135C37) : muted,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 10),
-                    Text(
-                      t,
-                      style: TextStyle(
-                        fontWeight: i == 0 ? FontWeight.w700 : FontWeight.w400,
-                      ),
-                    ),
-                  ],
+      backgroundColor: _page,
+      bottomNavigationBar: SafeArea(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(top: BorderSide(color: hairline)),
+          ),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 600),
+              child: FilledButton(
+                key: const Key('done-back'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
                 ),
+                onPressed: onBack,
+                child: const Text('Back to the store'),
               ),
-            const SizedBox(height: 12),
-            PhoneActions(o.shopPhone, callKey: const Key('done-call-store')),
-            const SizedBox(height: 20),
-            FilledButton(
-              key: const Key('done-back'),
-              onPressed: onBack,
-              child: const Text('Back to the store'),
             ),
-          ],
+          ),
+        ),
+      ),
+      body: SafeArea(
+        child: ContentWidth(
+          max: 600,
+          child: SingleChildScrollView(
+            key: const Key('order-done'),
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 32),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(22),
+                  decoration: BoxDecoration(
+                    color: forest,
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 56,
+                        height: 56,
+                        decoration: const BoxDecoration(
+                          color: lime,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.check, color: forest, size: 32),
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        'Order sent to ${o.shopName}',
+                        style: heading(26, color: Colors.white),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Order #${o.ref} · ${kes(o.totalKes)} · '
+                        '${o.delivered ? 'Delivery' : 'Pickup'}',
+                        style: const TextStyle(
+                          color: Color(0xFFDCE8E0),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: hairline),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'What happens next',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      for (final (i, (t, d)) in steps.indexed)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Column(
+                              children: [
+                                Icon(
+                                  i == 0
+                                      ? Icons.check_circle
+                                      : Icons.radio_button_unchecked,
+                                  color: i == 0
+                                      ? const Color(0xFF135C37)
+                                      : muted,
+                                  size: 22,
+                                ),
+                                if (i < steps.length - 1)
+                                  Container(
+                                    width: 2,
+                                    height: 30,
+                                    color: i == 0
+                                        ? const Color(0xFF135C37)
+                                        : tint,
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      t,
+                                      style: TextStyle(
+                                        fontWeight: i == 0
+                                            ? FontWeight.w800
+                                            : FontWeight.w600,
+                                      ),
+                                    ),
+                                    Text(
+                                      d,
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        color: muted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: hairline),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final i in o.items)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(
+                            children: [
+                              Expanded(child: Text('${i.qty} × ${i.title}')),
+                              Text(
+                                kes(i.qty * i.unitPriceKes),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      const Divider(height: 20),
+                      _Sum('Total', kes(o.totalKes), bold: true),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Questions about the order? Call the store.',
+                        style: TextStyle(color: muted, fontSize: 13),
+                      ),
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: PhoneActions(
+                          o.shopPhone,
+                          callKey: const Key('done-call-store'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
