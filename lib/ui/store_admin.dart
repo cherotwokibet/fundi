@@ -1496,6 +1496,12 @@ class _StorefrontState extends ConsumerState<StorefrontPanel> {
 
   void _changed(String _) => setState(() => saved = null);
 
+  /// Fill a field from a quick pick, as if typed.
+  void _pick(TextEditingController c, String v) {
+    c.text = v;
+    _changed(v);
+  }
+
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<Store?>(
@@ -1587,6 +1593,20 @@ class _StorefrontState extends ConsumerState<StorefrontPanel> {
                 maxLength: 80,
                 decoration: _box('Opening hours', hint: 'Mon–Sat 8:00–18:00'),
               ),
+              if (edit)
+                _QuickPicks(
+                  keyPrefix: 'hours-pick',
+                  current: hours.text.trim(),
+                  options: const [
+                    ('Mon–Sat 8:00–18:00', 'Mon–Sat 8:00–18:00'),
+                    (
+                      'Mon–Fri 8:00–17:00, Sat 8:00–13:00',
+                      'Weekdays, Sat half day',
+                    ),
+                    ('Every day 7:00–19:00', 'Every day 7:00–19:00'),
+                  ],
+                  onPick: (v) => _pick(hours, v),
+                ),
             ],
           ),
           const SizedBox(height: 12),
@@ -1658,6 +1678,18 @@ class _StorefrontState extends ConsumerState<StorefrontPanel> {
                     helper: '0 means free. Added to the order total.',
                   ).copyWith(prefixText: 'KES '),
                 ),
+                if (edit)
+                  _QuickPicks(
+                    keyPrefix: 'fee-pick',
+                    current: fee.text.trim(),
+                    options: const [
+                      ('0', 'Free'),
+                      ('200', 'KES 200'),
+                      ('300', 'KES 300'),
+                      ('500', 'KES 500'),
+                    ],
+                    onPick: (v) => _pick(fee, v),
+                  ),
                 const SizedBox(height: 12),
                 TextField(
                   key: const Key('store-delivery-note'),
@@ -1975,6 +2007,50 @@ class _ShareCard extends StatelessWidget {
   );
 }
 
+/// One-tap answers under a field; the field can still be typed in.
+class _QuickPicks extends StatelessWidget {
+  const _QuickPicks({
+    required this.keyPrefix,
+    required this.current,
+    required this.options,
+    required this.onPick,
+  });
+  final String keyPrefix;
+  final String current;
+
+  /// (value written to the field, label on the chip).
+  final List<(String, String)> options;
+  final ValueChanged<String> onPick;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 2, bottom: 4),
+    child: Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final (i, (value, label)) in options.indexed)
+          ChoiceChip(
+            key: Key('$keyPrefix-$i'),
+            label: Text(label),
+            selected: current == value,
+            showCheckmark: false,
+            visualDensity: VisualDensity.compact,
+            selectedColor: tint,
+            backgroundColor: Colors.white,
+            side: BorderSide(color: current == value ? forest : hairline),
+            labelStyle: TextStyle(
+              color: ink,
+              fontSize: 13,
+              fontWeight: current == value ? FontWeight.w700 : FontWeight.w500,
+            ),
+            onSelected: (_) => onPick(value),
+          ),
+      ],
+    ),
+  );
+}
+
 /// How complete the store's page is.
 class _Checklist extends StatelessWidget {
   const _Checklist(this.checks);
@@ -2022,36 +2098,49 @@ class _Checklist extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          for (final (label, ok) in checks)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Row(
-                children: [
-                  Icon(
-                    ok ? Icons.check_circle : Icons.radio_button_unchecked,
-                    size: 18,
-                    color: ok ? const Color(0xFF2E7D32) : muted,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      label,
-                      style: TextStyle(
-                        color: ok ? muted : ink,
-                        decoration: ok ? TextDecoration.lineThrough : null,
-                        decorationColor: muted,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+          if (done == checks.length)
+            const Text(
+              'Buyers know what you sell, when you are open, and how they get '
+              'the part.',
+              style: TextStyle(color: muted, fontSize: 13),
+            )
+          else ...[
+            const Text(
+              'Still to add:',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
             ),
-          const SizedBox(height: 6),
-          const Text(
-            'Complete pages get more orders: buyers know when to come and how '
-            'they get the part.',
-            style: TextStyle(color: muted, fontSize: 12.5),
-          ),
+            for (final (label, ok) in checks)
+              if (!ok)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Row(
+                    children: [
+                      Icon(
+                        ok ? Icons.check_circle : Icons.radio_button_unchecked,
+                        size: 18,
+                        color: ok ? const Color(0xFF2E7D32) : muted,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          label,
+                          style: TextStyle(
+                            color: ok ? muted : ink,
+                            decoration: ok ? TextDecoration.lineThrough : null,
+                            decorationColor: muted,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            const SizedBox(height: 6),
+            const Text(
+              'Complete pages get more orders: buyers know when to come and how '
+              'they get the part.',
+              style: TextStyle(color: muted, fontSize: 12.5),
+            ),
+          ],
         ],
       ),
     );

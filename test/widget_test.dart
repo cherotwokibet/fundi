@@ -2076,9 +2076,26 @@ void main() {
         find.textContaining('/store/sample-kirinyaga-road-spares'),
         findsOneWidget,
       );
-      await tester.enterText(
-        find.byKey(const Key('store-hours')),
-        'Mon–Sun 7:00–19:00',
+      // Hours with one tap from the usual choices.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('hours-pick-2')),
+        120,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('storefront-panel')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('hours-pick-2')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('store-hours')))
+            .controller!
+            .text,
+        'Every day 7:00–19:00',
       );
       await tester.scrollUntilVisible(
         find.byKey(const Key('store-fee')),
@@ -2096,13 +2113,16 @@ void main() {
       await tester.tap(find.byKey(const Key('store-save')));
       await tester.pumpAndSettle();
       expect(find.textContaining('between KES 0 and 5,000'), findsOneWidget);
-      await tester.enterText(find.byKey(const Key('store-fee')), '250');
+      await tester.ensureVisible(find.byKey(const Key('fee-pick-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('fee-pick-1')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('store-save')));
       await tester.pumpAndSettle();
       expect(find.text('Saved. Buyers see it now.'), findsOneWidget);
       final shop = dir.shops.first;
-      expect(shop.hours, 'Mon–Sun 7:00–19:00');
-      expect(shop.deliveryFeeKes, 250);
+      expect(shop.hours, 'Every day 7:00–19:00');
+      expect(shop.deliveryFeeKes, 200);
 
       // Our parts: one more in stock with one tap.
       await tester.tap(find.byKey(const Key('shop-tab-parts')));

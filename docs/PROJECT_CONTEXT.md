@@ -303,6 +303,16 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Store: the Storefront page (8 Dec 2026)
+
+- Opening hours and the delivery fee get one-tap choices under the box: Mon–Sat
+  8:00–18:00, Weekdays with Saturday half day, Every day 7:00–19:00; Free, KES 200, 300,
+  500. The box can still be typed in, and the chip of the current answer is highlighted.
+- The checklist lists only what is still missing ("Still to add"). Once all four are
+  done it shrinks to one line instead of a crossed-out list.
+
+No database change. 101 Flutter tests, 18 SQL test files.
+
 ## Store: the Customers page (8 Dec 2026)
 
 - Phone: one dark summary card (sales in the last 30 days, then last 7 days, orders and
