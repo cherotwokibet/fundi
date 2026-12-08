@@ -3194,6 +3194,15 @@ void main() {
       await tester.enterText(find.byKey(const Key('line-1-price')), '1700');
       await tester.pumpAndSettle();
       expect(find.text('Total KES 4,600'), findsOneWidget);
+      // Two of a part shows the sum, and the total stays in the footer.
+      expect(find.text('2 × KES 1,700 = KES 3,400'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('quote-footer')),
+          matching: find.byKey(const Key('quote-send')),
+        ),
+        findsOneWidget,
+      );
       await tester.dragUntilVisible(
         find.byKey(const Key('quote-send')),
         find.byType(ListView).last,

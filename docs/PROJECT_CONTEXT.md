@@ -303,6 +303,17 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Garage: the quote form (8 Dec 2026)
+
+- Each line is a card with its number, the Labour, Part or Other choice, and a remove
+  button. The quantity box reads "Qty", and a line of two or more shows the sum
+  ("2 × KES 1,700 = KES 3,400").
+- On a phone the total and Send stay pinned at the bottom while the lines scroll.
+- On a wide screen the form sits beside "What the owner sees": the quote exactly as the
+  owner will get it, updating as lines are filled in, with Send under it.
+
+No database change. 101 Flutter tests, 18 SQL test files.
+
 ## Car owner: mechanic profile fixed, browse polish (8 Dec 2026)
 
 - **Bug fixed:** a mechanic's profile showed only the Call button and an

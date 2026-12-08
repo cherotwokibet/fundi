@@ -254,180 +254,426 @@ class _QuoteFormState extends ConsumerState<QuoteFormScreen> {
     });
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final digits = [FilteringTextInputFormatter.digitsOnly];
-    return Scaffold(
-      appBar: AppBar(title: const Text('Send a quote')),
-      body: ContentWidth(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-          children: [
-            const Text(
-              'List the work and parts with prices. The owner sees the total and taps '
-              'Approve or Decline. Sending a new quote replaces one they have not answered.',
-            ),
-            const SizedBox(height: 12),
-            for (var i = 0; i < lines.length; i++)
-              Card(
-                margin: const EdgeInsets.only(bottom: 10),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Wrap(
-                        spacing: 6,
-                        children: [
-                          for (final k in QuoteLineKind.values)
-                            ChoiceChip(
-                              key: Key('line-$i-kind-${k.name}'),
-                              label: Text(k.label),
-                              selected: lines[i].kind == k,
-                              onSelected: (_) => setState(() {
-                                lines[i].kind = k;
-                                if (k != QuoteLineKind.part) {
-                                  lines[i].store = null;
-                                }
-                              }),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      TextField(
-                        key: Key('line-$i-description'),
-                        controller: lines[i].description,
-                        textCapitalization: TextCapitalization.sentences,
-                        onChanged: (_) => setState(() {}),
-                        decoration: InputDecoration(
-                          labelText: lines[i].kind == QuoteLineKind.part
-                              ? 'Part'
-                              : 'What you will do',
-                          hintText: lines[i].kind == QuoteLineKind.part
-                              ? 'Front brake pads'
-                              : 'Replace front brake pads',
-                          border: const OutlineInputBorder(),
-                        ),
-                      ),
-                      if (lines[i].store case final p?) ...[
-                        const SizedBox(height: 6),
-                        Row(
-                          key: Key('line-$i-store'),
-                          children: [
-                            const Icon(
-                              Icons.storefront_outlined,
-                              size: 16,
-                              color: forest,
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                'From ${p.shopName} · store price ${kes(p.priceKes)}'
-                                ' · ${p.stockQty} in stock',
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  color: forest,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          SizedBox(
-                            width: 90,
-                            child: TextField(
-                              key: Key('line-$i-qty'),
-                              controller: lines[i].qty,
-                              keyboardType: TextInputType.number,
-                              inputFormatters: digits,
-                              onChanged: (_) => setState(() {}),
-                              decoration: const InputDecoration(
-                                labelText: 'How many',
-                                border: OutlineInputBorder(),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextField(
-                              key: Key('line-$i-price'),
-                              controller: lines[i].price,
-                              keyboardType: TextInputType.number,
-                              inputFormatters: digits,
-                              onChanged: (_) => setState(() {}),
-                              decoration: const InputDecoration(
-                                labelText: 'Price each, KES',
-                                border: OutlineInputBorder(),
-                              ),
-                            ),
-                          ),
-                          if (lines.length > 1)
-                            IconButton(
-                              key: Key('line-$i-remove'),
-                              tooltip: 'Remove line',
-                              onPressed: () =>
-                                  setState(() => lines.removeAt(i).dispose()),
-                              icon: const Icon(Icons.close),
-                            ),
-                        ],
-                      ),
-                    ],
+  /// The quote as the owner will see it, from what is filled in so far.
+  Quote get _preview => Quote(
+    id: 'preview',
+    requestId: widget.requestId,
+    status: QuoteStatus.sent,
+    totalKes: _total,
+    createdAt: DateTime.now(),
+    lines: [
+      for (final l in _filled)
+        QuoteLine(
+          kind: l.kind,
+          description: l.description.text.trim().isEmpty
+              ? '…'
+              : l.description.text.trim(),
+          qty: l.qtyValue < 1 ? 1 : l.qtyValue,
+          unitPriceKes: l.priceValue < 0 ? 0 : l.priceValue,
+          listingId: l.kind == QuoteLineKind.part ? l.store?.id : null,
+        ),
+    ],
+    note: note.text.trim().isEmpty ? null : note.text.trim(),
+  );
+
+  Widget _line(int i, List<TextInputFormatter> digits) {
+    final l = lines[i];
+    final lineTotal = l.priceValue < 0 ? null : l.priceValue * l.qtyValue;
+    return Container(
+      key: Key('line-$i'),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(14, 10, 6, 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 24,
+                height: 24,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                  color: forest,
+                  shape: BoxShape.circle,
+                ),
+                child: Text(
+                  '${i + 1}',
+                  style: const TextStyle(
+                    color: lime,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
-            if (lines.length < 20)
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  OutlinedButton.icon(
-                    key: const Key('line-add'),
-                    onPressed: () => setState(() => lines.add(_LineDraft())),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Add a line'),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final k in QuoteLineKind.values)
+                      ChoiceChip(
+                        key: Key('line-$i-kind-${k.name}'),
+                        label: Text(k.label),
+                        visualDensity: VisualDensity.compact,
+                        showCheckmark: false,
+                        selectedColor: tint,
+                        backgroundColor: Colors.white,
+                        side: BorderSide(
+                          color: l.kind == k ? forest : hairline,
+                        ),
+                        labelStyle: TextStyle(
+                          color: ink,
+                          fontWeight: l.kind == k
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
+                        selected: l.kind == k,
+                        onSelected: (_) => setState(() {
+                          l.kind = k;
+                          if (k != QuoteLineKind.part) l.store = null;
+                        }),
+                      ),
+                  ],
+                ),
+              ),
+              if (lines.length > 1)
+                IconButton(
+                  key: Key('line-$i-remove'),
+                  tooltip: 'Remove this line',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => setState(() => lines.removeAt(i).dispose()),
+                  icon: const Icon(Icons.close, color: muted),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  key: Key('line-$i-description'),
+                  controller: l.description,
+                  textCapitalization: TextCapitalization.sentences,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    labelText: l.kind == QuoteLineKind.part
+                        ? 'Part'
+                        : l.kind == QuoteLineKind.labour
+                        ? 'What you will do'
+                        : 'What it is',
+                    hintText: l.kind == QuoteLineKind.part
+                        ? 'Front brake pads'
+                        : 'Replace front brake pads',
+                    border: const OutlineInputBorder(),
                   ),
-                  OutlinedButton.icon(
-                    key: const Key('line-add-store'),
-                    onPressed: _fromStore,
-                    icon: const Icon(Icons.storefront_outlined),
-                    label: const Text('Add a part from a store'),
+                ),
+                if (l.store case final p?) ...[
+                  const SizedBox(height: 6),
+                  Row(
+                    key: Key('line-$i-store'),
+                    children: [
+                      const Icon(
+                        Icons.storefront_outlined,
+                        size: 16,
+                        color: forest,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'From ${p.shopName} · store price ${kes(p.priceKes)}'
+                          ' · ${p.stockQty} in stock',
+                          style: const TextStyle(fontSize: 12.5, color: forest),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
+                const SizedBox(height: 8),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 76,
+                      child: TextField(
+                        key: Key('line-$i-qty'),
+                        controller: l.qty,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: digits,
+                        textAlign: TextAlign.center,
+                        onChanged: (_) => setState(() {}),
+                        decoration: const InputDecoration(
+                          labelText: 'Qty',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        key: Key('line-$i-price'),
+                        controller: l.price,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: digits,
+                        onChanged: (_) => setState(() {}),
+                        decoration: const InputDecoration(
+                          labelText: 'Price each',
+                          prefixText: 'KES ',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (lineTotal != null && l.qtyValue > 1)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      '${l.qtyValue} × ${kes(l.priceValue)} = ${kes(lineTotal)}',
+                      key: Key('line-$i-total'),
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(
+                        color: muted,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final digits = [FilteringTextInputFormatter.digitsOnly];
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final count = _filled.length;
+    final totalText = Text(
+      'Total ${kes(_total)}',
+      key: const Key('quote-form-total'),
+      style: heading(wide ? 26 : 22),
+    );
+    Widget sendButton(String label) => FilledButton.icon(
+      key: const Key('quote-send'),
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(0, 52),
+        backgroundColor: forest,
+        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+      ),
+      onPressed: busy ? null : _send,
+      icon: busy
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.5,
+                color: Colors.white,
               ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('quote-note'),
-              controller: note,
-              maxLength: 500,
-              decoration: const InputDecoration(
-                labelText: 'Note to the owner (optional)',
-                hintText: 'The pads are worn down to the metal',
-                border: OutlineInputBorder(),
+            )
+          : const Icon(Icons.send_rounded, size: 18),
+      label: Text(label),
+    );
+    final errorText = error == null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              error!,
+              key: const Key('quote-error'),
+              style: const TextStyle(
+                color: danger,
+                fontWeight: FontWeight.w600,
               ),
             ),
-            Text(
-              'Total ${kes(_total)}',
-              key: const Key('quote-form-total'),
-              style: heading(22),
+          );
+
+    final form = <Widget>[
+      const Text(
+        'List the work and the parts, with prices. The owner sees the total '
+        'and taps Approve or Decline. Start work only after they approve.',
+        style: TextStyle(color: muted),
+      ),
+      const SizedBox(height: 14),
+      for (var i = 0; i < lines.length; i++) _line(i, digits),
+      if (lines.length < 20)
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              key: const Key('line-add'),
+              onPressed: () => setState(() => lines.add(_LineDraft())),
+              icon: const Icon(Icons.add),
+              label: const Text('Add a line'),
             ),
-            if (error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(error!, style: const TextStyle(color: danger)),
-              ),
-            const SizedBox(height: 12),
-            FilledButton(
-              key: const Key('quote-send'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(52),
-              ),
-              onPressed: busy ? null : _send,
-              child: const Text('Send the quote'),
+            OutlinedButton.icon(
+              key: const Key('line-add-store'),
+              onPressed: _fromStore,
+              icon: const Icon(Icons.storefront_outlined),
+              label: const Text('Add a part from a store'),
             ),
           ],
+        ),
+      const SizedBox(height: 16),
+      TextField(
+        key: const Key('quote-note'),
+        controller: note,
+        maxLength: 500,
+        minLines: 2,
+        maxLines: 4,
+        textCapitalization: TextCapitalization.sentences,
+        onChanged: (_) => setState(() {}),
+        decoration: const InputDecoration(
+          labelText: 'Note to the owner (optional)',
+          hintText: 'The pads are worn down to the metal',
+          border: OutlineInputBorder(),
+          filled: true,
+          fillColor: Colors.white,
+        ),
+      ),
+      const SizedBox(height: 8),
+      const Text(
+        'Sending a new quote replaces one the owner has not answered.',
+        style: TextStyle(color: muted, fontSize: 12.5),
+      ),
+    ];
+
+    if (wide) {
+      return Scaffold(
+        backgroundColor: page,
+        appBar: AppBar(
+          backgroundColor: page,
+          title: const Text('Send a quote'),
+        ),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1060),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: ListView(
+                    key: const Key('quote-form'),
+                    padding: const EdgeInsets.fromLTRB(24, 8, 12, 32),
+                    children: form,
+                  ),
+                ),
+                SizedBox(
+                  width: 380,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 24, 24),
+                    child: Container(
+                      key: const Key('quote-preview'),
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: hairline),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Text(
+                            'WHAT THE OWNER SEES',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              letterSpacing: 0.6,
+                              fontWeight: FontWeight.w700,
+                              color: muted,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          if (count == 0)
+                            const Padding(
+                              padding: EdgeInsets.only(bottom: 12),
+                              child: Text(
+                                'Lines show here as you fill them in.',
+                                style: TextStyle(color: muted),
+                              ),
+                            )
+                          else ...[
+                            QuoteLines(_preview),
+                            const SizedBox(height: 16),
+                          ],
+                          // The preview shows the total once there are lines.
+                          if (count == 0) ...[
+                            totalText,
+                            const SizedBox(height: 12),
+                          ],
+                          ?errorText,
+                          sendButton('Send the quote'),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: page,
+      appBar: AppBar(backgroundColor: page, title: const Text('Send a quote')),
+      // The total and Send stay in reach while the lines scroll.
+      bottomNavigationBar: SafeArea(
+        child: Container(
+          key: const Key('quote-footer'),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(top: BorderSide(color: hairline)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ?errorText,
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: totalText,
+                        ),
+                        Text(
+                          count == 1 ? '1 line' : '$count lines',
+                          style: const TextStyle(color: muted, fontSize: 12.5),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  sendButton('Send'),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+      body: ContentWidth(
+        max: 640,
+        child: ListView(
+          key: const Key('quote-form'),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          children: form,
         ),
       ),
     );
