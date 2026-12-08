@@ -303,6 +303,20 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Store: the Customers page (8 Dec 2026)
+
+- Phone: one dark summary card (sales in the last 30 days, then last 7 days, orders and
+  buyers) replaces four tiles that filled the screen. Sorting is one "Spent most" menu
+  beside the count, instead of chips running off the edge.
+- A customer's panel adds when they first and last ordered and how often they order,
+  "Waiting with you" for their open orders (each opens in full), and a nudge to call if
+  they have gone quiet. The list is now headed "All orders".
+- Fixed: the average per order counted orders not yet collected, while "Spent" counts
+  only collected ones, so it came out too low. It now divides by collected orders, in the
+  panel and in the table. The 30-day orders tile no longer shows that wrong average.
+
+No database change. 101 Flutter tests, 18 SQL test files.
+
 ## Store: past orders open in full (8 Dec 2026)
 
 - Orders, Done: filter chips All, Collected and Cancelled, each with a count. Every row

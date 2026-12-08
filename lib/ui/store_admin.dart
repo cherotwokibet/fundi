@@ -225,9 +225,7 @@ class _CustomersState extends ConsumerState<StoreCustomersPanel> {
             'Orders, last 30 days',
             '${sum.orders30d}',
             Icons.receipt_long_outlined,
-            note: sum.orders30d == 0
-                ? 'No orders yet'
-                : 'Average ${kes(sum.sales30dKes ~/ sum.orders30d)}',
+            note: sum.orders30d == 0 ? 'No orders yet' : 'Placed, open or done',
           ),
           _Stat(
             'stat-customers-30',
@@ -324,16 +322,7 @@ class _CustomersState extends ConsumerState<StoreCustomersPanel> {
                 ],
               )
             else
-              LayoutBuilder(
-                builder: (context, c) => Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    for (final st in stats)
-                      SizedBox(width: (c.maxWidth - 10) / 2, child: st),
-                  ],
-                ),
-              ),
+              _PhoneSummary(sum: sum),
             if (quiet > 0) ...[
               const SizedBox(height: 14),
               Material(
@@ -395,20 +384,52 @@ class _CustomersState extends ConsumerState<StoreCustomersPanel> {
                     sorts,
                   ],
                 )
-              else ...[
+              else
                 search,
-                const SizedBox(height: 10),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: sorts,
-                ),
-              ],
               const SizedBox(height: 10),
-              Text(
-                shown.length == people.length
-                    ? '${people.length} ${people.length == 1 ? 'customer' : 'customers'} · tap one to see their orders'
-                    : '${shown.length} of ${people.length}',
-                style: const TextStyle(color: muted, fontSize: 13),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      shown.length == people.length
+                          ? '${people.length} ${people.length == 1 ? 'customer' : 'customers'} · tap one to see their orders'
+                          : '${shown.length} of ${people.length}',
+                      style: const TextStyle(color: muted, fontSize: 13),
+                    ),
+                  ),
+                  if (!wide)
+                    PopupMenuButton<_Sort>(
+                      key: const Key('customers-sort'),
+                      initialValue: sort,
+                      onSelected: (v) => setState(() => sort = v),
+                      itemBuilder: (_) => [
+                        for (final o in _Sort.values)
+                          PopupMenuItem(
+                            key: Key('customers-sort-${o.name}'),
+                            value: o,
+                            child: Text(o.label),
+                          ),
+                      ],
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.sort, size: 18, color: forest),
+                            const SizedBox(width: 4),
+                            Text(
+                              sort.label,
+                              style: const TextStyle(
+                                color: forest,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const Icon(Icons.arrow_drop_down, color: forest),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
               ),
               const SizedBox(height: 8),
               if (shown.isEmpty)
@@ -427,6 +448,12 @@ class _CustomersState extends ConsumerState<StoreCustomersPanel> {
                   shown,
                   now: now,
                   top: top,
+                  paid: {
+                    for (final e in byCustomer.entries)
+                      e.key: e.value
+                          .where((o) => o.status == OrderStatus.collected)
+                          .length,
+                  },
                   onOpen: (c) => _open(c, byCustomer[c.id]!, now),
                 )
               else
@@ -443,6 +470,85 @@ class _CustomersState extends ConsumerState<StoreCustomersPanel> {
           ],
         );
       },
+    );
+  }
+}
+
+/// On a phone: the month's sales large, three smaller numbers under it.
+class _PhoneSummary extends StatelessWidget {
+  const _PhoneSummary({required this.sum});
+  final StoreSummary sum;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget mini(String key, String value, String label) => Expanded(
+      child: Container(
+        key: Key(key),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Color(0xFFCFE0D6), fontSize: 12),
+            ),
+          ],
+        ),
+      ),
+    );
+    return Container(
+      key: const Key('customers-summary'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: forest,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Sales, last 30 days',
+            style: TextStyle(color: Color(0xFFCFE0D6), fontSize: 13),
+          ),
+          Text(
+            kes(sum.sales30dKes),
+            key: const Key('stat-sales-30'),
+            style: heading(28).copyWith(color: Colors.white),
+          ),
+          const Text(
+            'Collected or delivered',
+            style: TextStyle(color: lime, fontSize: 12.5),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              mini('stat-sales-7', kes(sum.sales7dKes), 'Last 7 days'),
+              const SizedBox(width: 8),
+              mini('stat-orders-30', '${sum.orders30d}', 'Orders'),
+              const SizedBox(width: 8),
+              mini('stat-customers-30', '${sum.customers30d}', 'Buyers'),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -672,11 +778,15 @@ class _CustomerTable extends StatelessWidget {
     this.people, {
     required this.now,
     required this.top,
+    required this.paid,
     required this.onOpen,
   });
   final List<StoreCustomer> people;
   final DateTime now;
   final int top;
+
+  /// Collected orders per customer: what the average is taken over.
+  final Map<String, int> paid;
   final ValueChanged<StoreCustomer> onOpen;
 
   static const _num = TextStyle(
@@ -768,7 +878,9 @@ class _CustomerTable extends StatelessWidget {
                   Expanded(
                     flex: 2,
                     child: Text(
-                      kes(c.orders == 0 ? 0 : c.spentKes ~/ c.orders),
+                      kes(
+                        (paid[c.id] ?? 0) == 0 ? 0 : c.spentKes ~/ paid[c.id]!,
+                      ),
                       style: const TextStyle(
                         fontFeatures: [FontFeature.tabularFigures()],
                       ),
@@ -926,6 +1038,34 @@ class _CustomerDetail extends StatelessWidget {
     final most = buys.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     final badges = _badges(c, now);
+    final kept = [
+      for (final o in orders)
+        if (o.status != OrderStatus.cancelled) o,
+    ];
+    final open = [
+      for (final o in orders)
+        if (o.status.isOpen) o,
+    ];
+    final paid = orders.where((o) => o.status == OrderStatus.collected).length;
+    final first = orders.isEmpty ? null : orders.last.createdAt;
+    final gapDays = kept.length < 2
+        ? null
+        : (kept.first.createdAt.difference(kept.last.createdAt).inHours /
+                  24 /
+                  (kept.length - 1))
+              .round();
+    final quiet =
+        now.difference(c.lastOrderAt) >= StoreCustomersPanel.quietAfter;
+    Widget fact(IconData icon, String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: muted),
+          const SizedBox(width: 8),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 13.5))),
+        ],
+      ),
+    );
     Widget figure(String label, String value) => Expanded(
       child: Container(
         padding: const EdgeInsets.all(12),
@@ -1002,9 +1142,108 @@ class _CustomerDetail extends StatelessWidget {
             const SizedBox(width: 8),
             figure('Spent', kes(c.spentKes)),
             const SizedBox(width: 8),
-            figure('Average', kes(c.orders == 0 ? 0 : c.spentKes ~/ c.orders)),
+            // Spent counts collected orders only, so the average does too.
+            figure('Average', kes(paid == 0 ? 0 : c.spentKes ~/ paid)),
           ],
         ),
+        const SizedBox(height: 14),
+        Column(
+          key: const Key('customer-facts'),
+          children: [
+            if (first != null)
+              fact(
+                Icons.event_outlined,
+                'First order ${whenText(first, now: now)}',
+              ),
+            fact(
+              Icons.history,
+              'Last order ${whenText(c.lastOrderAt, now: now)}',
+            ),
+            if (gapDays != null)
+              fact(
+                Icons.repeat,
+                gapDays <= 1
+                    ? 'Orders about every day'
+                    : 'Orders about every $gapDays days',
+              ),
+          ],
+        ),
+        if (quiet)
+          Container(
+            key: const Key('customer-quiet'),
+            margin: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: warnFill,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: warnLine),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.phone_callback_outlined, color: warnInk, size: 20),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'No order in over a month. A call often brings them back.',
+                    style: TextStyle(color: warnInk),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (open.isNotEmpty) ...[
+          heading_('Waiting with you'),
+          for (final o in open)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Material(
+                color: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: const BorderSide(color: hairline),
+                ),
+                child: InkWell(
+                  key: Key('customer-open-${o.id}'),
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => showShopOrder(context, o),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '#${o.ref} · ${kes(o.totalKes)}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                o.items
+                                    .map((i) => '${i.qty} × ${i.title}')
+                                    .join(', '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: muted,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _OrderPill(o),
+                        const Icon(Icons.chevron_right, color: muted),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
         if (most.isNotEmpty) ...[
           heading_('Buys most'),
           for (final e in most.take(3))
@@ -1035,7 +1274,7 @@ class _CustomerDetail extends StatelessWidget {
               ),
             ),
         ],
-        heading_('Orders'),
+        heading_('All orders'),
         if (orders.isEmpty)
           const Text('No orders to show.', style: TextStyle(color: muted))
         else

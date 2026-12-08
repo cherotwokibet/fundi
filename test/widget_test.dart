@@ -2031,12 +2031,14 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Sample: Baraka Mobile Mechanic'), findsOneWidget);
-      await tester.ensureVisible(
-        find.byKey(const Key('customers-sort-recent')),
-      );
+      // On a phone, sorting is one menu.
+      await tester.ensureVisible(find.byKey(const Key('customers-sort')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('customers-sort')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('customers-sort-recent')));
       await tester.pumpAndSettle();
+      expect(find.text('Ordered lately'), findsOneWidget);
       expect(find.text('Sample: Baraka Mobile Mechanic'), findsOneWidget);
       // One order is not yet a regular; they are new this month.
       await tester.enterText(find.byKey(const Key('customers-search')), '');
@@ -2056,6 +2058,8 @@ void main() {
       expect(find.byKey(const Key('customer-detail')), findsOneWidget);
       expect(find.byKey(Key('customer-order-$id')), findsOneWidget);
       expect(find.text('Buys most'), findsOneWidget);
+      expect(find.byKey(const Key('customer-facts')), findsOneWidget);
+      expect(find.textContaining('First order'), findsOneWidget);
       await tester.tap(find.byKey(Key('customer-order-$id')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('shop-order-view')), findsOneWidget);
