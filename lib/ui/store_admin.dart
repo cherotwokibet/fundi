@@ -32,7 +32,7 @@ String storeLink(Store s) {
 
 /// Customers: the garages and mechanics who buy here, best first, with the
 /// month's numbers on top.
-class StoreCustomersPanel extends ConsumerWidget {
+class StoreCustomersPanel extends ConsumerStatefulWidget {
   const StoreCustomersPanel({
     super.key,
     required this.shopId,
@@ -41,14 +41,61 @@ class StoreCustomersPanel extends ConsumerWidget {
   final String shopId;
   final bool wide;
 
+  /// A regular has ordered this many times.
+  static const regularAt = 3;
+
+  /// A customer with no order for this long has gone quiet.
+  static const quietAfter = Duration(days: 30);
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<StoreCustomersPanel> createState() => _CustomersState();
+}
+
+enum _Sort {
+  spent('Spent most'),
+  orders('Most orders'),
+  recent('Ordered lately');
+
+  const _Sort(this.label);
+  final String label;
+}
+
+class _CustomersState extends ConsumerState<StoreCustomersPanel> {
+  late final Future<(StoreSummary, List<StoreCustomer>)> data = () {
     final parts = ref.read(partsProvider);
+    return Future.wait<Object>([
+      parts.storeSummary(widget.shopId),
+      parts.storeCustomers(widget.shopId),
+    ]).then((r) => (r[0] as StoreSummary, r[1] as List<StoreCustomer>));
+  }();
+  String query = '';
+  _Sort sort = _Sort.spent;
+
+  List<StoreCustomer> _shown(List<StoreCustomer> all) {
+    final q = query.trim().toLowerCase();
+    final list = [
+      for (final c in all)
+        if (q.isEmpty ||
+            c.name.toLowerCase().contains(q) ||
+            c.area.toLowerCase().contains(q) ||
+            c.phone.contains(q))
+          c,
+    ];
+    list.sort(
+      (a, b) => switch (sort) {
+        _Sort.spent => b.spentKes.compareTo(a.spentKes),
+        _Sort.orders => b.orders.compareTo(a.orders),
+        _Sort.recent => b.lastOrderAt.compareTo(a.lastOrderAt),
+      },
+    );
+    return list;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = widget.wide;
     return FutureBuilder<(StoreSummary, List<StoreCustomer>)>(
-      future: Future.wait<Object>([
-        parts.storeSummary(shopId),
-        parts.storeCustomers(shopId),
-      ]).then((r) => (r[0] as StoreSummary, r[1] as List<StoreCustomer>)),
+      future: data,
       builder: (context, snap) {
         if (snap.hasError) {
           return Center(child: Text(_friendly(snap.error!)));
@@ -57,30 +104,41 @@ class StoreCustomersPanel extends ConsumerWidget {
           return const Center(child: CircularProgressIndicator());
         }
         final (sum, people) = snap.data!;
-        Widget stat(String k, String label, String value) => Container(
-          key: Key(k),
-          width: wide ? 200 : double.infinity,
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: hairline),
+        final shown = _shown(people);
+        final now = DateTime.now();
+        final quiet = people
+            .where(
+              (c) =>
+                  now.difference(c.lastOrderAt) >=
+                  StoreCustomersPanel.quietAfter,
+            )
+            .length;
+        final stats = [
+          _Stat(
+            'stat-sales-30',
+            'Sales, last 30 days',
+            kes(sum.sales30dKes),
+            Icons.payments_outlined,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: const TextStyle(fontSize: 13, color: muted)),
-              const SizedBox(height: 4),
-              Text(
-                value,
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ],
+          _Stat(
+            'stat-sales-7',
+            'Sales, last 7 days',
+            kes(sum.sales7dKes),
+            Icons.trending_up,
           ),
-        );
+          _Stat(
+            'stat-orders-30',
+            'Orders, last 30 days',
+            '${sum.orders30d}',
+            Icons.receipt_long_outlined,
+          ),
+          _Stat(
+            'stat-customers-30',
+            'Customers, last 30 days',
+            '${sum.customers30d}',
+            Icons.groups_outlined,
+          ),
+        ];
         return ListView(
           padding: wide
               ? const EdgeInsets.fromLTRB(24, 20, 24, 24)
@@ -89,102 +147,489 @@ class StoreCustomersPanel extends ConsumerWidget {
             if (wide)
               const Text(
                 'Customers',
-                style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
+                style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
               ),
             const Text(
               'Garages and mechanics who order from you. Only checked ones can.',
               style: TextStyle(color: muted),
             ),
             const SizedBox(height: 14),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                stat(
-                  'stat-sales-30',
-                  'Sales, last 30 days',
-                  kes(sum.sales30dKes),
+            if (wide)
+              Row(
+                children: [
+                  for (final (i, st) in stats.indexed) ...[
+                    if (i > 0) const SizedBox(width: 12),
+                    Expanded(child: st),
+                  ],
+                ],
+              )
+            else
+              LayoutBuilder(
+                builder: (context, c) => Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    for (final st in stats)
+                      SizedBox(width: (c.maxWidth - 10) / 2, child: st),
+                  ],
                 ),
-                stat('stat-sales-7', 'Sales, last 7 days', kes(sum.sales7dKes)),
-                stat(
-                  'stat-orders-30',
-                  'Orders, last 30 days',
-                  '${sum.orders30d}',
-                ),
-                stat(
-                  'stat-customers-30',
-                  'Customers, last 30 days',
-                  '${sum.customers30d}',
-                ),
-              ],
-            ),
+              ),
             const SizedBox(height: 6),
             const Text(
               'Sales count orders collected or delivered.',
               style: TextStyle(fontSize: 12.5, color: muted),
             ),
-            const SizedBox(height: 16),
+            if (quiet > 0) ...[
+              const SizedBox(height: 14),
+              Container(
+                key: const Key('customers-quiet'),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: warnFill,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: warnLine),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.phone_callback_outlined, color: warnInk),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        quiet == 1
+                            ? '1 customer has not ordered in over a month. A call often brings them back.'
+                            : '$quiet customers have not ordered in over a month. A call often brings them back.',
+                        style: const TextStyle(color: warnInk),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 18),
             if (people.isEmpty)
               const AdminEmpty(
                 icon: Icons.groups_outlined,
                 title: 'No customers yet',
                 body: 'Share your store link with garages you know. It is on the Storefront tab.',
               )
-            else
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: hairline),
-                ),
-                child: Column(
-                  children: [
-                    for (final (i, c) in people.indexed)
-                      Container(
-                        key: Key('customer-${c.id}'),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        decoration: BoxDecoration(
-                          border: i == 0
-                              ? null
-                              : const Border(
-                                  top: BorderSide(color: Color(0xFFEEF0EC)),
-                                ),
+            else ...[
+              Builder(
+                builder: (context) {
+                  final search = SizedBox(
+                    width: wide ? 320 : double.infinity,
+                    child: TextField(
+                      key: const Key('customers-search'),
+                      onChanged: (v) => setState(() => query = v),
+                      decoration: InputDecoration(
+                        hintText: 'Search by name, area or phone',
+                        prefixIcon: const Icon(Icons.search),
+                        isDense: true,
+                        filled: true,
+                        fillColor: Colors.white,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: const BorderSide(color: hairline),
                         ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: const BorderSide(color: hairline),
+                        ),
+                      ),
+                    ),
+                  );
+                  final chips = [
+                    for (final o in _Sort.values)
+                      ChoiceChip(
+                        key: Key('customers-sort-${o.name}'),
+                        label: Text(o.label),
+                        selected: sort == o,
+                        showCheckmark: false,
+                        selectedColor: forest,
+                        backgroundColor: Colors.white,
+                        side: BorderSide(color: sort == o ? forest : hairline),
+                        labelStyle: TextStyle(
+                          color: sort == o ? Colors.white : ink,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        onSelected: (_) => setState(() => sort = o),
+                      ),
+                  ];
+                  if (wide) {
+                    return Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [search, ...chips],
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      search,
+                      const SizedBox(height: 10),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
                         child: Row(
                           children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    c.name,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  Text(
-                                    '${c.area} · ${c.orders} ${c.orders == 1 ? 'order' : 'orders'} · '
-                                    '${kes(c.spentKes)} · last ${whenText(c.lastOrderAt)}',
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      color: muted,
-                                    ),
-                                  ),
-                                ],
+                            for (final ch in chips)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: ch,
                               ),
-                            ),
-                            if (c.phone.isNotEmpty)
-                              PhoneActions(c.phone, compact: true),
                           ],
                         ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 10),
+              Text(
+                shown.length == people.length
+                    ? '${people.length} ${people.length == 1 ? 'customer' : 'customers'}'
+                    : '${shown.length} of ${people.length}',
+                style: const TextStyle(color: muted, fontSize: 13),
+              ),
+              const SizedBox(height: 8),
+              if (shown.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 24),
+                  child: Text(
+                    'No customer matches that search.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: muted),
+                  ),
+                )
+              else if (wide)
+                _CustomerTable(shown, now: now)
+              else
+                for (final c in shown)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: _CustomerCard(c, now: now),
+                  ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _Stat extends StatelessWidget {
+  const _Stat(this.k, this.label, this.value, this.icon);
+  final String k;
+  final String label;
+  final String value;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: Key(k),
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: hairline),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: tint,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, size: 18, color: forest),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12.5, color: muted),
+        ),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            value,
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+String _initials(String name) => name
+    .replaceFirst('Sample: ', '')
+    .split(RegExp(r'\s+'))
+    .where((w) => w.isNotEmpty)
+    .take(2)
+    .map((w) => w[0].toUpperCase())
+    .join();
+
+/// Regular, or gone quiet: what to do about this customer, if anything.
+List<Widget> _badges(StoreCustomer c, DateTime now) => [
+  if (c.orders >= StoreCustomersPanel.regularAt)
+    const _Badge('Regular', tint, forest),
+  if (now.difference(c.lastOrderAt) >= StoreCustomersPanel.quietAfter)
+    const _Badge('Gone quiet', warnFill, warnInk),
+];
+
+class _Badge extends StatelessWidget {
+  const _Badge(this.text, this.fill, this.ink);
+  final String text;
+  final Color fill;
+  final Color ink;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+    decoration: BoxDecoration(
+      color: fill,
+      borderRadius: BorderRadius.circular(99),
+    ),
+    child: Text(
+      text,
+      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: ink),
+    ),
+  );
+}
+
+class _Avatar extends StatelessWidget {
+  const _Avatar(this.name);
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 40,
+    height: 40,
+    alignment: Alignment.center,
+    decoration: const BoxDecoration(color: tint, shape: BoxShape.circle),
+    child: Text(
+      _initials(name),
+      style: const TextStyle(
+        color: forest,
+        fontWeight: FontWeight.w800,
+        fontSize: 13,
+      ),
+    ),
+  );
+}
+
+/// On a laptop: one row per customer, with the numbers in columns.
+class _CustomerTable extends StatelessWidget {
+  const _CustomerTable(this.people, {required this.now});
+  final List<StoreCustomer> people;
+  final DateTime now;
+
+  static const _num = TextStyle(
+    fontWeight: FontWeight.w700,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
+  static const _head = TextStyle(
+    fontSize: 12,
+    fontWeight: FontWeight.w700,
+    color: muted,
+    letterSpacing: 0.3,
+  );
+
+  @override
+  Widget build(BuildContext context) => Container(
+    clipBehavior: Clip.antiAlias,
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: hairline),
+    ),
+    child: Column(
+      children: [
+        Container(
+          color: const Color(0xFFF7F8F4),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: const Row(
+            children: [
+              Expanded(flex: 5, child: Text('CUSTOMER', style: _head)),
+              Expanded(flex: 2, child: Text('ORDERS', style: _head)),
+              Expanded(flex: 3, child: Text('SPENT', style: _head)),
+              Expanded(flex: 3, child: Text('LAST ORDER', style: _head)),
+              SizedBox(width: 116),
+            ],
+          ),
+        ),
+        for (final (i, c) in people.indexed)
+          Container(
+            key: Key('customer-${c.id}'),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              border: i == 0
+                  ? null
+                  : const Border(top: BorderSide(color: Color(0xFFEEF0EC))),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 5,
+                  child: Row(
+                    children: [
+                      _Avatar(c.name),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  c.name,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                ..._badges(c, now),
+                              ],
+                            ),
+                            if (c.area.isNotEmpty)
+                              Text(
+                                c.area,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: muted,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(flex: 2, child: Text('${c.orders}', style: _num)),
+                Expanded(flex: 3, child: Text(kes(c.spentKes), style: _num)),
+                Expanded(
+                  flex: 3,
+                  child: Text(
+                    whenText(c.lastOrderAt, now: now),
+                    style: const TextStyle(color: muted),
+                  ),
+                ),
+                SizedBox(
+                  width: 116,
+                  child: c.phone.isEmpty
+                      ? null
+                      : Align(
+                          alignment: Alignment.centerRight,
+                          child: PhoneActions(c.phone, compact: true),
+                        ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+/// On a phone: a card per customer, the numbers side by side.
+class _CustomerCard extends StatelessWidget {
+  const _CustomerCard(this.c, {required this.now});
+  final StoreCustomer c;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget figure(String label, String value) => Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(fontSize: 12, color: muted)),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontWeight: FontWeight.w700,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+    final badges = _badges(c, now);
+    return Container(
+      key: Key('customer-${c.id}'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              _Avatar(c.name),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      c.name,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                    if (c.area.isNotEmpty)
+                      Text(
+                        c.area,
+                        style: const TextStyle(fontSize: 13, color: muted),
                       ),
                   ],
                 ),
               ),
+            ],
+          ),
+          if (badges.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(spacing: 6, runSpacing: 4, children: badges),
           ],
-        );
-      },
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF7F8F4),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                figure('Orders', '${c.orders}'),
+                figure('Spent', kes(c.spentKes)),
+                figure('Last order', whenText(c.lastOrderAt, now: now)),
+              ],
+            ),
+          ),
+          if (c.phone.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: PhoneActions(c.phone),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

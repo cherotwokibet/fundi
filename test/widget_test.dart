@@ -1331,6 +1331,22 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Sample: Baraka Mobile Mechanic'), findsOneWidget);
       expect(find.textContaining('KES 3,400'), findsWidgets);
+      // Search narrows the list; a search with no match says so.
+      await tester.enterText(
+        find.byKey(const Key('customers-search')),
+        'nobody here',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('No customer matches that search.'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('customers-search')),
+        'kasarani',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Sample: Baraka Mobile Mechanic'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('customers-sort-recent')));
+      await tester.pumpAndSettle();
+      expect(find.text('Sample: Baraka Mobile Mechanic'), findsOneWidget);
 
       // Storefront: the address, and the owner changes the details.
       await tester.tap(find.byKey(const Key('shop-tab-storefront')));

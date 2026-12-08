@@ -84,6 +84,14 @@ picture marked **Example photo**, so nobody takes it for the part.
   **My parts orders** shows where each order stands in words and a four-step bar
   (ordered, confirmed, ready or on its way, picked up or arrived).
 
+- **Customers (shop):** four number tiles with icons (two by two on a phone), a
+  search by name, area or phone, and sort by spent most, most orders or ordered
+  lately. On a laptop a table (customer, orders, spent, last order, call and
+  WhatsApp); on a phone a card per customer with the three numbers side by side.
+  **Regular** marks 3 or more orders; **Gone quiet** marks no order for 30 days,
+  and a note on top says how many have gone quiet, since a call often brings them
+  back.
+
 No database change. 88 Flutter tests, 17 SQL test files.
 
 ## Store parts on quotes, ordered for the job (7 Dec 2026)
