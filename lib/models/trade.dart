@@ -671,6 +671,24 @@ class PartDraft {
     description: l.description,
   );
 
+  /// The same part with a few things changed; everything else is kept.
+  PartDraft copyWith({int? priceKes, int? stockQty, bool? active}) => PartDraft(
+    id: id,
+    shopId: shopId,
+    title: title,
+    partNumber: partNumber,
+    makes: makes,
+    models: models,
+    yearFrom: yearFrom,
+    yearTo: yearTo,
+    condition: condition,
+    priceKes: priceKes ?? this.priceKes,
+    stockQty: stockQty ?? this.stockQty,
+    active: active ?? this.active,
+    category: category,
+    description: description,
+  );
+
   Map<String, dynamic> toRow() => {
     'description': description,
     'category': category.code,

@@ -282,6 +282,27 @@ letters** to each part.
 
 98 Flutter tests, 18 SQL test files.
 
+## Our parts (store admin), second pass (8 Dec 2026)
+
+- Four numbers on top, each a way into the list: **Shown to buyers** (8 of 9,
+  stock value), **Sold, last 30 days** (KES and parts, from the store's own
+  orders; tap to sort by best sellers), **To restock** (out and running low;
+  tap to see them) and **Need a photo** (and how many have no description).
+- A **No photo** filter next to In stock, Running low, Out of stock and
+  Hidden; a **Best sellers** sort.
+- Each part shows how many sold in the last 30 days and how many photos it
+  has. The price is a button: tap it to change the price in a small window
+  (it must be above 0). A menu on each part: **Change details**, **Change
+  price**, **List a similar part** (the form filled in from it, without its
+  photos or stock, saved as a new part) and **Hide from buyers** / **Show to
+  buyers**, with a message saying what changed.
+- On a laptop, parts can be ticked (one by one or all) and shown or hidden
+  together from a bar over the table.
+- Fix: changing stock, price or shown/hidden from the list used to drop the
+  part's description. Changes from the list now keep everything else.
+
+No database change. 99 Flutter tests, 18 SQL test files.
+
 ## Store parts on quotes, ordered for the job (7 Dec 2026)
 
 Joins jobs and the stores. Writing a quote, the mechanic taps **Add a part from a

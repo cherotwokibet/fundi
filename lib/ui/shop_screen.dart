@@ -120,30 +120,14 @@ class _ShopState extends ConsumerState<ShopScreen> {
     if (mounted) _reload();
   }
 
-  /// One more or one less in stock, straight from the list.
-  Future<void> _stock(PartListing p, int qty) async {
+  /// Changes straight from the list: stock, price, shown or hidden. Each
+  /// draft keeps everything else about the part as it was.
+  Future<void> _saveDrafts(List<PartDraft> drafts) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final d = PartDraft.from(p);
-      await ref
-          .read(partsProvider)
-          .savePart(
-            PartDraft(
-              id: d.id,
-              shopId: d.shopId,
-              title: d.title,
-              partNumber: d.partNumber,
-              makes: d.makes,
-              models: d.models,
-              yearFrom: d.yearFrom,
-              yearTo: d.yearTo,
-              condition: d.condition,
-              priceKes: d.priceKes,
-              stockQty: qty < 0 ? 0 : qty,
-              active: d.active,
-              category: d.category,
-            ),
-          );
+      for (final d in drafts) {
+        await ref.read(partsProvider).savePart(d);
+      }
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(_friendly(e))));
     }
@@ -153,6 +137,20 @@ class _ShopState extends ConsumerState<ShopScreen> {
         parts = next;
       });
     }
+  }
+
+  /// One more or one less in stock, straight from the list.
+  Future<void> _stock(PartListing p, int qty) =>
+      _saveDrafts([PartDraft.from(p).copyWith(stockQty: qty < 0 ? 0 : qty)]);
+
+  /// A new part filled in from [from]: the same part for another car, say.
+  Future<void> _copy(PartListing from) async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => PartFormScreen(shopId: widget.shopId, copyOf: from),
+      ),
+    );
+    if (saved == true && mounted) _reload();
   }
 
   Future<void> _edit([PartListing? part]) async {
@@ -247,12 +245,18 @@ class _ShopState extends ConsumerState<ShopScreen> {
     if (tab == 2) {
       return _Loaded<List<PartListing>>(
         future: parts,
-        builder: (list) => _PartsPanel(
-          parts: list,
-          wide: wide,
-          onAdd: _edit,
-          onEdit: _edit,
-          onStock: _stock,
+        builder: (list) => FutureBuilder<List<PartsOrder>>(
+          future: orders,
+          builder: (_, o) => _PartsPanel(
+            parts: list,
+            orders: o.data ?? const [],
+            wide: wide,
+            onAdd: _edit,
+            onEdit: _edit,
+            onStock: _stock,
+            onSave: _saveDrafts,
+            onCopy: _copy,
+          ),
         ),
       );
     }
@@ -1503,16 +1507,26 @@ class _DoneList extends StatelessWidget {
 class _PartsPanel extends StatefulWidget {
   const _PartsPanel({
     required this.parts,
+    required this.orders,
     required this.wide,
     required this.onAdd,
     required this.onEdit,
     required this.onStock,
+    required this.onSave,
+    required this.onCopy,
   });
   final List<PartListing> parts;
+
+  /// The store's orders, for how many of each part sold lately.
+  final List<PartsOrder> orders;
   final bool wide;
   final VoidCallback onAdd;
   final void Function(PartListing) onEdit;
   final void Function(PartListing, int) onStock;
+
+  /// Saves changes made straight from the list (price, shown or hidden).
+  final Future<void> Function(List<PartDraft>) onSave;
+  final void Function(PartListing) onCopy;
 
   @override
   State<_PartsPanel> createState() => _PartsPanelState();
@@ -1523,6 +1537,7 @@ enum _Show {
   inStock('In stock'),
   low('Running low'),
   out('Out of stock'),
+  noPhoto('No photo'),
   hidden('Hidden');
 
   const _Show(this.label);
@@ -1533,6 +1548,7 @@ enum _Show {
     inStock => p.active && p.stockQty > lowStockAt,
     low => p.active && p.stockQty > 0 && p.stockQty <= lowStockAt,
     out => p.active && p.stockQty == 0,
+    noPhoto => p.photoPath == null,
     hidden => !p.active,
   };
 
@@ -1541,12 +1557,14 @@ enum _Show {
     inStock => const Color(0xFF2E7D32),
     low => const Color(0xFFC98A12),
     out => danger,
+    noPhoto => infoInk,
     hidden => muted,
   };
 }
 
 enum _PartSort {
   name('Name, A to Z'),
+  sold('Best sellers'),
   stock('Least stock first'),
   priceHigh('Price, high to low'),
   priceLow('Price, low to high');
@@ -1555,16 +1573,121 @@ enum _PartSort {
   final String label;
 }
 
+/// How many of each part sold in the last 30 days (cancelled orders left out).
+Map<String, int> _soldLately(List<PartsOrder> orders) {
+  final since = DateTime.now().subtract(const Duration(days: 30));
+  final sold = <String, int>{};
+  for (final o in orders) {
+    if (o.status == OrderStatus.cancelled || o.createdAt.isBefore(since)) {
+      continue;
+    }
+    for (final it in o.items) {
+      if (it.partId case final id?) sold[id] = (sold[id] ?? 0) + it.qty;
+    }
+  }
+  return sold;
+}
+
 class _PartsPanelState extends State<_PartsPanel> {
   String query = '';
   PartCategory? aisle;
   _Show show = _Show.all;
   _PartSort sort = _PartSort.name;
 
+  /// Parts ticked for a change to all of them at once (laptop).
+  final picked = <String>{};
+
+  void _filter(_Show f) => setState(() {
+    show = f;
+    picked.clear();
+  });
+
+  Future<void> _price(PartListing p) async {
+    final price = await showDialog<int>(
+      context: context,
+      builder: (_) => _PriceDialog(p),
+    );
+    if (price == null || price == p.priceKes) return;
+    await widget.onSave([PartDraft.from(p).copyWith(priceKes: price)]);
+  }
+
+  Future<void> _setShown(List<PartListing> list, bool shown) async {
+    final change = [
+      for (final p in list)
+        if (p.active != shown) PartDraft.from(p).copyWith(active: shown),
+    ];
+    setState(() => picked.clear());
+    if (change.isEmpty) return;
+    await widget.onSave(change);
+    if (!mounted) return;
+    final n = change.length;
+    final what = n == 1 ? change.first.title : '$n parts';
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            shown ? '$what shown to buyers' : '$what hidden from buyers',
+          ),
+        ),
+      );
+  }
+
+  Widget _menu(PartListing p) => PopupMenuButton<String>(
+    key: Key('shop-part-menu-${p.id}'),
+    tooltip: 'More for this part',
+    icon: const Icon(Icons.more_vert, color: muted),
+    onSelected: (v) => switch (v) {
+      'edit' => widget.onEdit(p),
+      'price' => _price(p),
+      'copy' => widget.onCopy(p),
+      _ => _setShown([p], !p.active),
+    },
+    itemBuilder: (_) => [
+      const PopupMenuItem(
+        key: Key('menu-edit'),
+        value: 'edit',
+        child: ListTile(
+          leading: Icon(Icons.edit_outlined),
+          title: Text('Change details'),
+        ),
+      ),
+      const PopupMenuItem(
+        key: Key('menu-price'),
+        value: 'price',
+        child: ListTile(
+          leading: Icon(Icons.sell_outlined),
+          title: Text('Change price'),
+        ),
+      ),
+      const PopupMenuItem(
+        key: Key('menu-copy'),
+        value: 'copy',
+        child: ListTile(
+          leading: Icon(Icons.copy_all_outlined),
+          title: Text('List a similar part'),
+        ),
+      ),
+      PopupMenuItem(
+        key: const Key('menu-hide'),
+        value: 'hide',
+        child: ListTile(
+          leading: Icon(
+            p.active
+                ? Icons.visibility_off_outlined
+                : Icons.visibility_outlined,
+          ),
+          title: Text(p.active ? 'Hide from buyers' : 'Show to buyers'),
+        ),
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     final parts = widget.parts;
     final wide = widget.wide;
+    final sold = _soldLately(widget.orders);
     final shown = parts.where((p) => p.active).length;
     final q = query.trim().toLowerCase();
     final list = [
@@ -1583,11 +1706,13 @@ class _PartsPanelState extends State<_PartsPanel> {
         _PartSort.name => a.title.toLowerCase().compareTo(
           b.title.toLowerCase(),
         ),
+        _PartSort.sold => (sold[b.id] ?? 0).compareTo(sold[a.id] ?? 0),
         _PartSort.stock => a.stockQty.compareTo(b.stockQty),
         _PartSort.priceHigh => b.priceKes.compareTo(a.priceKes),
         _PartSort.priceLow => a.priceKes.compareTo(b.priceKes),
       },
     );
+    picked.removeWhere((id) => !list.any((p) => p.id == id));
     final aisles = <PartCategory, int>{};
     for (final p in parts) {
       aisles[p.category] = (aisles[p.category] ?? 0) + 1;
@@ -1595,7 +1720,8 @@ class _PartsPanelState extends State<_PartsPanel> {
     final worth = parts
         .where((p) => p.active)
         .fold(0, (s, p) => s + p.priceKes * p.stockQty);
-    final noPhoto = parts.where((p) => p.photoPath == null).length;
+    final soldKes = parts.fold(0, (s, p) => s + (sold[p.id] ?? 0) * p.priceKes);
+    final soldUnits = sold.values.fold(0, (a, b) => a + b);
 
     final addButton = FilledButton.icon(
       key: const Key('add-part'),
@@ -1677,6 +1803,61 @@ class _PartsPanelState extends State<_PartsPanel> {
       ),
     );
 
+    // The numbers that matter, each a way into the list.
+    final restock = parts.where((p) => _Show.low.has(p) || _Show.out.has(p));
+    final noPhoto = parts.where(_Show.noPhoto.has).length;
+    final noWords = parts
+        .where((p) => p.active && (p.description ?? '').trim().isEmpty)
+        .length;
+    final tiles = [
+      _PartsTile(
+        key: const Key('parts-tile-shown'),
+        icon: Icons.storefront_outlined,
+        label: 'Shown to buyers',
+        value: '$shown of ${parts.length}',
+        note: '${kes(worth)} on the shelf',
+      ),
+      _PartsTile(
+        key: const Key('parts-tile-sold'),
+        icon: Icons.trending_up,
+        label: 'Sold, last 30 days',
+        value: soldUnits == 0 ? 'None yet' : kes(soldKes),
+        note: soldUnits == 0
+            ? 'Orders show here'
+            : '$soldUnits ${soldUnits == 1 ? 'part' : 'parts'}',
+        onTap: soldUnits == 0
+            ? null
+            : () => setState(() => sort = _PartSort.sold),
+      ),
+      _PartsTile(
+        key: const Key('parts-tile-restock'),
+        icon: Icons.inventory_outlined,
+        label: 'To restock',
+        value: '${restock.length}',
+        note: restock.isEmpty
+            ? 'All stocked up'
+            : '${parts.where(_Show.out.has).length} out, '
+                  '${parts.where(_Show.low.has).length} running low',
+        tone: restock.isEmpty ? null : warnInk,
+        onTap: restock.isEmpty
+            ? null
+            : () => _filter(parts.any(_Show.out.has) ? _Show.out : _Show.low),
+      ),
+      _PartsTile(
+        key: const Key('parts-tile-photos'),
+        icon: Icons.photo_camera_outlined,
+        label: 'Need a photo',
+        value: '$noPhoto',
+        note: noPhoto == 0
+            ? 'Every part has one'
+            : noWords > 0
+            ? '$noWords without a description'
+            : 'Photos sell parts faster',
+        tone: noPhoto == 0 ? null : infoInk,
+        onTap: noPhoto == 0 ? null : () => _filter(_Show.noPhoto),
+      ),
+    ];
+
     final children = <Widget>[
       // Title, what the shop has, and the main action.
       if (wide)
@@ -1702,17 +1883,49 @@ class _PartsPanelState extends State<_PartsPanel> {
             addButton,
           ],
         )
-      else ...[
-        Text(
-          '${parts.length} ${parts.length == 1 ? 'part' : 'parts'} · '
-          '$shown shown · ${kes(worth)} on the shelf',
-          key: const Key('shop-parts-line'),
-          style: const TextStyle(color: muted),
+      else
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '${parts.length} ${parts.length == 1 ? 'part' : 'parts'} · '
+                '$shown shown',
+                key: const Key('shop-parts-line'),
+                style: const TextStyle(color: muted),
+              ),
+            ),
+            addButton,
+          ],
         ),
-        const SizedBox(height: 10),
-        addButton,
-      ],
       const SizedBox(height: 16),
+      if (wide)
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, t) in tiles.indexed) ...[
+                if (i > 0) const SizedBox(width: 12),
+                Expanded(child: t),
+              ],
+            ],
+          ),
+        )
+      else
+        for (final (i, row) in [tiles.sublist(0, 2), tiles.sublist(2)].indexed)
+          Padding(
+            padding: EdgeInsets.only(top: i == 0 ? 0 : 10),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: row[0]),
+                  const SizedBox(width: 10),
+                  Expanded(child: row[1]),
+                ],
+              ),
+            ),
+          ),
+      const SizedBox(height: 18),
       // Where stock stands; each one is a filter.
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -1725,7 +1938,7 @@ class _PartsPanelState extends State<_PartsPanel> {
                   show: f,
                   count: parts.where(f.has).length,
                   selected: show == f,
-                  onTap: () => setState(() => show = f),
+                  onTap: () => _filter(f),
                 ),
               ),
           ],
@@ -1738,24 +1951,6 @@ class _PartsPanelState extends State<_PartsPanel> {
             SizedBox(width: 340, child: searchBox),
             const SizedBox(width: 10),
             sortButton,
-            const Spacer(),
-            if (noPhoto > 0)
-              Row(
-                children: [
-                  const Icon(
-                    Icons.photo_camera_outlined,
-                    size: 16,
-                    color: muted,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    noPhoto == 1
-                        ? '1 part has no photo yet'
-                        : '$noPhoto parts have no photo yet',
-                    style: const TextStyle(color: muted, fontSize: 13),
-                  ),
-                ],
-              ),
           ],
         )
       else
@@ -1830,12 +2025,47 @@ class _PartsPanelState extends State<_PartsPanel> {
           ),
         )
       else if (wide)
-        _PartTable(list, onEdit: widget.onEdit, onStock: widget.onStock)
+        _PartTable(
+          list,
+          sold: sold,
+          picked: picked,
+          onPick: (p, on) =>
+              setState(() => on ? picked.add(p.id) : picked.remove(p.id)),
+          onPickAll: (on) => setState(() {
+            picked.clear();
+            if (on) picked.addAll(list.map((p) => p.id));
+          }),
+          onEdit: widget.onEdit,
+          onStock: widget.onStock,
+          onPrice: _price,
+          menu: _menu,
+          bulk: picked.isEmpty
+              ? null
+              : _BulkBar(
+                  count: picked.length,
+                  onShow: () => _setShown([
+                    for (final p in list)
+                      if (picked.contains(p.id)) p,
+                  ], true),
+                  onHide: () => _setShown([
+                    for (final p in list)
+                      if (picked.contains(p.id)) p,
+                  ], false),
+                  onClear: () => setState(picked.clear),
+                ),
+        )
       else
         for (final p in list)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
-            child: _PartCard(p, onEdit: widget.onEdit, onStock: widget.onStock),
+            child: _PartCard(
+              p,
+              sold: sold[p.id] ?? 0,
+              onEdit: widget.onEdit,
+              onStock: widget.onStock,
+              onPrice: _price,
+              menu: _menu(p),
+            ),
           ),
     ];
 
@@ -1847,6 +2077,206 @@ class _PartsPanelState extends State<_PartsPanel> {
       children: children,
     );
   }
+}
+
+/// A new price for a part. Pops the price, or null when cancelled.
+class _PriceDialog extends StatefulWidget {
+  const _PriceDialog(this.p);
+  final PartListing p;
+
+  @override
+  State<_PriceDialog> createState() => _PriceDialogState();
+}
+
+class _PriceDialogState extends State<_PriceDialog> {
+  late final box = TextEditingController(text: '${widget.p.priceKes}');
+  final form = GlobalKey<FormState>();
+
+  @override
+  void dispose() {
+    box.dispose();
+    super.dispose();
+  }
+
+  void _done() {
+    if (form.currentState!.validate()) {
+      Navigator.pop(context, int.parse(box.text.trim()));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    key: const Key('price-dialog'),
+    title: Text('Price of ${widget.p.title}'),
+    content: Form(
+      key: form,
+      child: TextFormField(
+        key: const Key('price-box'),
+        controller: box,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        decoration: InputDecoration(
+          prefixText: 'KES ',
+          helperText: 'Was ${kes(widget.p.priceKes)}. Buyers see it at once.',
+        ),
+        validator: (v) {
+          final n = int.tryParse(v?.trim() ?? '');
+          return n == null || n <= 0 ? 'Enter a price above 0' : null;
+        },
+        onFieldSubmitted: (_) => _done(),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        key: const Key('price-save'),
+        onPressed: _done,
+        child: const Text('Save price'),
+      ),
+    ],
+  );
+}
+
+/// One number at the top of Our parts. Tapping it shows those parts.
+class _PartsTile extends StatelessWidget {
+  const _PartsTile({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.note,
+    this.tone,
+    this.onTap,
+  });
+  final IconData icon;
+  final String label;
+  final String value;
+  final String note;
+
+  /// The colour for a number that needs doing something about.
+  final Color? tone;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.white,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: const BorderSide(color: hairline),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Row(
+              children: [
+                Icon(icon, size: 17, color: tone ?? muted),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: muted,
+                    ),
+                  ),
+                ),
+                if (onTap != null)
+                  const Icon(Icons.chevron_right, size: 18, color: muted),
+              ],
+            ),
+            const SizedBox(height: 6),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: tone ?? ink,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              note,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, color: muted),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// "3 selected · Show to buyers · Hide from buyers", over the table.
+class _BulkBar extends StatelessWidget {
+  const _BulkBar({
+    required this.count,
+    required this.onShow,
+    required this.onHide,
+    required this.onClear,
+  });
+  final int count;
+  final VoidCallback onShow;
+  final VoidCallback onHide;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: const Key('parts-bulk'),
+    color: forest,
+    padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+    child: Row(
+      children: [
+        Text(
+          '$count selected',
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const Spacer(),
+        TextButton.icon(
+          key: const Key('parts-bulk-show'),
+          style: TextButton.styleFrom(foregroundColor: lime),
+          onPressed: onShow,
+          icon: const Icon(Icons.visibility_outlined, size: 18),
+          label: const Text('Show to buyers'),
+        ),
+        TextButton.icon(
+          key: const Key('parts-bulk-hide'),
+          style: TextButton.styleFrom(foregroundColor: lime),
+          onPressed: onHide,
+          icon: const Icon(Icons.visibility_off_outlined, size: 18),
+          label: const Text('Hide from buyers'),
+        ),
+        IconButton(
+          key: const Key('parts-bulk-clear'),
+          tooltip: 'Clear the selection',
+          color: Colors.white,
+          onPressed: onClear,
+          icon: const Icon(Icons.close),
+        ),
+      ],
+    ),
+  );
 }
 
 class _ShowChip extends StatelessWidget {
@@ -1921,6 +2351,7 @@ class _ShowChip extends StatelessWidget {
 }
 
 /// The part's own photo, or the aisle's example photo until it has one.
+/// A part with several photos says how many.
 class _Thumb extends StatelessWidget {
   const _Thumb(this.p, {this.size = 48});
   final PartListing p;
@@ -1931,7 +2362,35 @@ class _Thumb extends StatelessWidget {
     width: size,
     height: size,
     child: p.photoPath != null
-        ? PartPhoto(p.photoPath!, size: size, radius: 10)
+        ? Stack(
+            fit: StackFit.expand,
+            children: [
+              PartPhoto(p.photoPath!, size: size, radius: 10),
+              if (p.photos.length > 1)
+                Positioned(
+                  right: 3,
+                  bottom: 3,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.65),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      '${p.photos.length}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          )
         : Stack(
             fit: StackFit.expand,
             children: [
@@ -1955,10 +2414,11 @@ class _StockState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = _Show.values.firstWhere(
-      (f) => f != _Show.all && f.has(p),
-      orElse: () => _Show.inStock,
-    );
+    final s = [
+      _Show.hidden,
+      _Show.out,
+      _Show.low,
+    ].firstWhere((f) => f.has(p), orElse: () => _Show.inStock);
     final (fill, ink_) = switch (s) {
       _Show.low => (warnFill, warnInk),
       _Show.out => (alertFill, alertInk),
@@ -1980,12 +2440,16 @@ class _StockState extends StatelessWidget {
             decoration: BoxDecoration(color: s.dot, shape: BoxShape.circle),
           ),
           const SizedBox(width: 5),
-          Text(
-            s == _Show.hidden ? 'Hidden from buyers' : s.label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: ink_,
+          Flexible(
+            child: Text(
+              s == _Show.hidden ? 'Hidden from buyers' : s.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: ink_,
+              ),
             ),
           ),
         ],
@@ -2046,12 +2510,70 @@ class _Stepper extends StatelessWidget {
   );
 }
 
-/// The shop's parts as a table, on a laptop.
+/// The price, tap to change it.
+class _PriceButton extends StatelessWidget {
+  const _PriceButton(this.p, this.onPrice);
+  final PartListing p;
+  final void Function(PartListing) onPrice;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: 'Change the price',
+    child: InkWell(
+      key: Key('shop-price-${p.id}'),
+      borderRadius: BorderRadius.circular(8),
+      onTap: () => onPrice(p),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  kes(p.priceKes),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            const Icon(Icons.edit_outlined, size: 14, color: muted),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// The shop's parts as a table, on a laptop. Tick parts to show or hide
+/// several at once.
 class _PartTable extends StatelessWidget {
-  const _PartTable(this.list, {required this.onEdit, required this.onStock});
+  const _PartTable(
+    this.list, {
+    required this.sold,
+    required this.picked,
+    required this.onPick,
+    required this.onPickAll,
+    required this.onEdit,
+    required this.onStock,
+    required this.onPrice,
+    required this.menu,
+    this.bulk,
+  });
   final List<PartListing> list;
+  final Map<String, int> sold;
+  final Set<String> picked;
+  final void Function(PartListing, bool) onPick;
+  final ValueChanged<bool> onPickAll;
   final void Function(PartListing) onEdit;
   final void Function(PartListing, int) onStock;
+  final void Function(PartListing) onPrice;
+  final Widget Function(PartListing) menu;
+  final Widget? bulk;
 
   static const _head = TextStyle(
     fontSize: 12,
@@ -2070,36 +2592,66 @@ class _PartTable extends StatelessWidget {
     ),
     child: Column(
       children: [
-        Container(
-          color: const Color(0xFFF7F8F5),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          child: const Row(
-            children: [
-              SizedBox(width: 60),
-              Expanded(flex: 5, child: Text('PART', style: _head)),
-              Expanded(flex: 2, child: Text('AISLE', style: _head)),
-              Expanded(
-                flex: 2,
-                child: Text('PRICE', textAlign: TextAlign.right, style: _head),
+        bulk ??
+            Container(
+              color: const Color(0xFFF7F8F5),
+              padding: const EdgeInsets.fromLTRB(4, 2, 8, 2),
+              child: Row(
+                children: [
+                  Checkbox(
+                    key: const Key('parts-pick-all'),
+                    value: picked.isNotEmpty && picked.length == list.length,
+                    onChanged: (v) => onPickAll(v ?? false),
+                  ),
+                  const SizedBox(width: 60),
+                  const Expanded(flex: 5, child: Text('PART', style: _head)),
+                  const Expanded(flex: 2, child: Text('AISLE', style: _head)),
+                  const SizedBox(
+                    width: 120,
+                    child: Text(
+                      'PRICE',
+                      textAlign: TextAlign.right,
+                      style: _head,
+                    ),
+                  ),
+                  const SizedBox(
+                    width: 90,
+                    child: Text(
+                      'SOLD · 30 D',
+                      textAlign: TextAlign.right,
+                      style: _head,
+                    ),
+                  ),
+                  const SizedBox(width: 24),
+                  const SizedBox(
+                    width: 124,
+                    child: Text('STOCK', style: _head),
+                  ),
+                  const SizedBox(
+                    width: 150,
+                    child: Text('STATUS', style: _head),
+                  ),
+                  const SizedBox(width: 40),
+                ],
               ),
-              SizedBox(width: 24),
-              SizedBox(width: 130, child: Text('STOCK', style: _head)),
-              SizedBox(width: 160, child: Text('STATUS', style: _head)),
-              SizedBox(width: 24),
-            ],
-          ),
-        ),
+            ),
         for (final p in list)
           InkWell(
             key: Key('shop-part-${p.id}'),
             onTap: () => onEdit(p),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              decoration: const BoxDecoration(
-                border: Border(top: BorderSide(color: Color(0xFFEEF0EC))),
+              padding: const EdgeInsets.fromLTRB(4, 8, 8, 8),
+              decoration: BoxDecoration(
+                color: picked.contains(p.id) ? const Color(0xFFF3F8EC) : null,
+                border: const Border(top: BorderSide(color: Color(0xFFEEF0EC))),
               ),
               child: Row(
                 children: [
+                  Checkbox(
+                    key: Key('parts-pick-${p.id}'),
+                    value: picked.contains(p.id),
+                    onChanged: (v) => onPick(p, v ?? false),
+                  ),
                   _Thumb(p),
                   const SizedBox(width: 12),
                   Expanded(
@@ -2140,33 +2692,42 @@ class _PartTable extends StatelessWidget {
                       style: const TextStyle(fontSize: 13),
                     ),
                   ),
-                  Expanded(
-                    flex: 2,
+                  SizedBox(
+                    width: 120,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: _PriceButton(p, onPrice),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 90,
                     child: Text(
-                      kes(p.priceKes),
+                      '${sold[p.id] ?? '—'}',
+                      key: Key('shop-sold-${p.id}'),
                       textAlign: TextAlign.right,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: sold[p.id] == null ? muted : ink,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
                   const SizedBox(width: 24),
                   SizedBox(
-                    width: 130,
+                    width: 124,
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: _Stepper(p, onStock),
                     ),
                   ),
                   SizedBox(
-                    width: 160,
+                    width: 150,
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: _StockState(p),
                     ),
                   ),
-                  const Icon(Icons.chevron_right, color: muted),
+                  SizedBox(width: 40, child: menu(p)),
                 ],
               ),
             ),
@@ -2178,10 +2739,20 @@ class _PartTable extends StatelessWidget {
 
 /// One part as a card, on a phone.
 class _PartCard extends StatelessWidget {
-  const _PartCard(this.p, {required this.onEdit, required this.onStock});
+  const _PartCard(
+    this.p, {
+    required this.sold,
+    required this.onEdit,
+    required this.onStock,
+    required this.onPrice,
+    required this.menu,
+  });
   final PartListing p;
+  final int sold;
   final void Function(PartListing) onEdit;
   final void Function(PartListing, int) onStock;
+  final void Function(PartListing) onPrice;
+  final Widget menu;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -2195,7 +2766,7 @@ class _PartCard extends StatelessWidget {
       key: Key('shop-part-${p.id}'),
       onTap: () => onEdit(p),
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.fromLTRB(12, 12, 4, 10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -2222,30 +2793,48 @@ class _PartCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: muted, fontSize: 13),
                       ),
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          Transform.translate(
+                            offset: const Offset(-6, 0),
+                            child: _PriceButton(p, onPrice),
+                          ),
+                          if (sold > 0)
+                            Flexible(
+                              child: Text(
+                                '$sold sold in 30 days',
+                                key: Key('shop-sold-${p.id}'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: muted,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                Text(
-                  kes(p.priceKes),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
-                ),
+                menu,
               ],
             ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: _StockState(p),
+            const SizedBox(height: 6),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: _StockState(p),
+                    ),
                   ),
-                ),
-                _Stepper(p, onStock),
-              ],
+                  _Stepper(p, onStock),
+                ],
+              ),
             ),
           ],
         ),
@@ -2298,9 +2887,17 @@ class _NoParts extends StatelessWidget {
 
 /// Add or change one of the shop's parts.
 class PartFormScreen extends ConsumerStatefulWidget {
-  const PartFormScreen({super.key, required this.shopId, this.part});
+  const PartFormScreen({
+    super.key,
+    required this.shopId,
+    this.part,
+    this.copyOf,
+  });
   final String shopId;
   final PartListing? part;
+
+  /// A new part filled in from this one (not its photos or stock).
+  final PartListing? copyOf;
 
   @override
   ConsumerState<PartFormScreen> createState() => _PartFormState();
@@ -2308,33 +2905,27 @@ class PartFormScreen extends ConsumerStatefulWidget {
 
 class _PartFormState extends ConsumerState<PartFormScreen> {
   final form = GlobalKey<FormState>();
-  late final title = TextEditingController(text: widget.part?.title);
-  late final number = TextEditingController(text: widget.part?.partNumber);
-  late final makes = TextEditingController(text: widget.part?.makes.join(', '));
-  late final models = TextEditingController(text: widget.part?.models);
-  late final yearFrom = TextEditingController(
-    text: widget.part?.yearFrom?.toString(),
-  );
-  late final yearTo = TextEditingController(
-    text: widget.part?.yearTo?.toString(),
-  );
-  late final price = TextEditingController(
-    text: widget.part?.priceKes.toString(),
-  );
+
+  /// What the form starts from: the part being changed, or the one copied.
+  PartListing? get _src => widget.part ?? widget.copyOf;
+  late final title = TextEditingController(text: _src?.title);
+  late final number = TextEditingController(text: _src?.partNumber);
+  late final makes = TextEditingController(text: _src?.makes.join(', '));
+  late final models = TextEditingController(text: _src?.models);
+  late final yearFrom = TextEditingController(text: _src?.yearFrom?.toString());
+  late final yearTo = TextEditingController(text: _src?.yearTo?.toString());
+  late final price = TextEditingController(text: _src?.priceKes.toString());
   late final stock = TextEditingController(
     text: (widget.part?.stockQty ?? 1).toString(),
   );
-  late PartCondition condition =
-      widget.part?.condition ?? PartCondition.brandNew;
+  late PartCondition condition = _src?.condition ?? PartCondition.brandNew;
   // A part still in Other gets the aisle its name suggests, new or old.
-  late PartCategory category = switch (widget.part?.category) {
+  late PartCategory category = switch (_src?.category) {
     final c? when c != PartCategory.other => c,
-    _ => suggestAisle(widget.part?.title ?? '') ?? PartCategory.other,
+    _ => suggestAisle(_src?.title ?? '') ?? PartCategory.other,
   };
   late bool active = widget.part?.active ?? true;
-  late final description = TextEditingController(
-    text: widget.part?.description,
-  );
+  late final description = TextEditingController(text: _src?.description);
 
   /// The photos as they will be saved, cover first. A kept photo has its
   /// path; a new one has its bytes until it is saved.
@@ -2453,7 +3044,7 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
 
   /// True once the person picks an aisle; until then it follows the name.
   late bool categoryChosen =
-      widget.part != null && widget.part!.category != PartCategory.other;
+      _src != null && _src!.category != PartCategory.other;
 
   List<String> get _makeList => [
     for (final m in makes.text.split(','))
@@ -3080,7 +3671,13 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
       backgroundColor: consolePage,
       appBar: AppBar(
         backgroundColor: consolePage,
-        title: Text(widget.part == null ? 'Add a part' : 'Change part'),
+        title: Text(
+          widget.part != null
+              ? 'Change part'
+              : widget.copyOf != null
+              ? 'List a similar part'
+              : 'Add a part',
+        ),
       ),
       bottomNavigationBar: wide
           ? null

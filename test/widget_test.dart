@@ -1231,6 +1231,115 @@ void main() {
       expect(found.single.category, PartCategory.suspension);
     });
 
+    testWidgets('our parts: numbers, price, hide, a similar part and '
+        'several at once', (tester) async {
+      await pumpApp(tester, portal: Portal.parts);
+      final dir = account.directory;
+      dir.claim(SampleDirectory.mechanicPhone);
+      final buyer = dir.listingOwnedBy(SampleDirectory.mechanicPhone)!;
+      await SamplePartsRepository(
+        dir,
+        () => SampleDirectory.mechanicPhone,
+      ).placeOrder(buyerId: buyer.id, lines: [(partId: 'part3', qty: 3)]);
+      final i = dir.parts.indexWhere((p) => p.id == 'part1');
+      dir.parts[i] = dir.parts[i].copyWith(description: 'Genuine pads.');
+      await signIn(tester, '0711 000 002');
+      await tester.tap(find.byKey(const Key('shop-tab-parts')));
+      await tester.pumpAndSettle();
+
+      // The numbers on top; sales show on the part.
+      expect(find.text('3 of 3'), findsOneWidget);
+      expect(find.text('KES 12,600'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('shop-sold-part3')));
+      expect(find.text('3 sold in 30 days'), findsOneWidget);
+      // Every part needs a photo: the tile shows them.
+      await tester.ensureVisible(find.byKey(const Key('parts-tile-photos')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('parts-tile-photos')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('shop-part-part1')), findsOneWidget);
+
+      Future<void> menu(String id, String item) async {
+        await tester.ensureVisible(find.byKey(Key('shop-part-menu-$id')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(Key('shop-part-menu-$id')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(Key(item)));
+        await tester.pumpAndSettle();
+      }
+
+      PartListing part(String id) => dir.parts.firstWhere((p) => p.id == id);
+
+      // A new price, straight from the list; the description is kept.
+      await menu('part1', 'menu-price');
+      await tester.enterText(find.byKey(const Key('price-box')), '0');
+      await tester.tap(find.byKey(const Key('price-save')));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a price above 0'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('price-box')), '3600');
+      await tester.tap(find.byKey(const Key('price-save')));
+      await tester.pumpAndSettle();
+      expect(part('part1').priceKes, 3600);
+      expect(part('part1').description, 'Genuine pads.');
+      // Stock changes keep it too.
+      await tester.ensureVisible(find.byKey(const Key('stock-plus-part1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('stock-plus-part1')));
+      await tester.pumpAndSettle();
+      expect(part('part1').description, 'Genuine pads.');
+
+      // Hidden from buyers, then shown again.
+      await menu('part2', 'menu-hide');
+      expect(part('part2').active, isFalse);
+      expect(find.text('Alternator hidden from buyers'), findsOneWidget);
+      await menu('part2', 'menu-hide');
+      expect(part('part2').active, isTrue);
+
+      // The same part for another car: filled in, saved as a new one.
+      await menu('part1', 'menu-copy');
+      expect(find.text('List a similar part'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('part-makes')), 'Nissan');
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('part-save')),
+        300,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('part-form')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.tap(find.byKey(const Key('part-save')));
+      await tester.pumpAndSettle();
+      final copy = dir.parts.last;
+      expect(copy.id, isNot('part1'));
+      expect(copy.title, 'Front brake pads');
+      expect(copy.makes, ['Nissan']);
+      expect(copy.priceKes, 3600);
+      expect(copy.description, 'Genuine pads.');
+      expect(copy.photoPaths, isEmpty);
+
+      // On a laptop: tick two and hide both.
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('shop-filter-all')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('parts-pick-part3')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('parts-pick-part2')));
+      await tester.tap(find.byKey(const Key('parts-pick-part3')));
+      await tester.pumpAndSettle();
+      expect(find.text('2 selected'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('parts-bulk-hide')));
+      await tester.pumpAndSettle();
+      expect(part('part2').active, isFalse);
+      expect(part('part3').active, isFalse);
+      expect(find.text('2 parts hidden from buyers'), findsOneWidget);
+      expect(find.byKey(const Key('parts-bulk')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a store adds several photos and a description to a part', (
       tester,
     ) async {
@@ -1238,7 +1347,16 @@ void main() {
       await signIn(tester, '0711 000 002');
       await tester.tap(find.byKey(const Key('shop-tab-parts')));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const Key('shop-part-part1')));
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('shop-part-part1')),
+        300,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('shop-parts')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('shop-part-part1')));
       await tester.pumpAndSettle();
