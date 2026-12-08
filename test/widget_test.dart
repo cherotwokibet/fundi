@@ -873,6 +873,8 @@ void main() {
       expect(find.text('Alternator'), findsOneWidget);
       expect(find.text('Front brake pads'), findsNothing);
 
+      await tester.ensureVisible(find.byKey(const Key('call-shop-part2')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('call-shop-part2')));
       expect(dialed, [SampleDirectory.shopPhone]);
 
@@ -1114,9 +1116,7 @@ void main() {
       expect(found.single.priceKes, 6500);
     });
 
-    testWidgets('a quick search button finds that kind of part', (
-      tester,
-    ) async {
+    testWidgets('an aisle shows only that kind of part', (tester) async {
       await pumpApp(tester, portal: Portal.garage);
       await signIn(tester, '0711 000 001');
       await tester.ensureVisible(find.byKey(const Key('open-parts')));
@@ -1124,7 +1124,9 @@ void main() {
       await tester.tap(find.byKey(const Key('open-parts')));
       await tester.pumpAndSettle();
       expect(find.textContaining('Engine oil'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('parts-shortcut-brake')));
+      await tester.ensureVisible(find.byKey(const Key('parts-aisle-brakes')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('parts-aisle-brakes')));
       await tester.pumpAndSettle();
       expect(find.text('Front brake pads'), findsOneWidget);
       expect(find.textContaining('Engine oil'), findsNothing);

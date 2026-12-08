@@ -10,6 +10,7 @@ import '../models/trade.dart';
 import '../state/app_state.dart';
 import 'admin_screen.dart' show PhoneActions, AdminEmpty;
 import 'parts_screen.dart';
+import 'photos.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -361,88 +362,101 @@ class _StoreCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         side: const BorderSide(color: hairline),
       ),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: Key('store-card-${s.slug}'),
         borderRadius: BorderRadius.circular(16),
         onTap: onOpen,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              height: 104,
+              child: AssetPhoto(storeCover(s.slug), cacheWidth: 800),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: forest,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      initials,
-                      style: const TextStyle(
-                        color: lime,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 17,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          s.name,
+                  Row(
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: forest,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          initials,
                           style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
+                            color: lime,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 17,
                           ),
                         ),
-                        Text(
-                          [
-                            s.area,
-                            if (s.distanceKm != null)
-                              '${s.distanceKm!.toStringAsFixed(1)} km away',
-                          ].join(' · '),
-                          style: const TextStyle(fontSize: 13, color: muted),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              s.name,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              [
+                                s.area,
+                                if (s.distanceKm != null)
+                                  '${s.distanceKm!.toStringAsFixed(1)} km away',
+                              ].join(' · '),
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: muted,
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
+                    ],
+                  ),
+                  if (s.about != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      s.about!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 13.5, height: 1.4),
                     ),
+                  ],
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      _Chip(
+                        Icons.inventory_2_outlined,
+                        '${s.partsCount} parts in stock',
+                      ),
+                      _Chip(
+                        s.delivers
+                            ? Icons.local_shipping_outlined
+                            : Icons.store_mall_directory_outlined,
+                        s.deliveryText,
+                      ),
+                      if (s.hours != null) _Chip(Icons.schedule, s.hours!),
+                    ],
                   ),
                 ],
               ),
-              if (s.about != null) ...[
-                const SizedBox(height: 10),
-                Text(
-                  s.about!,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13.5, height: 1.4),
-                ),
-              ],
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  _Chip(
-                    Icons.inventory_2_outlined,
-                    '${s.partsCount} parts in stock',
-                  ),
-                  _Chip(
-                    s.delivers
-                        ? Icons.local_shipping_outlined
-                        : Icons.store_mall_directory_outlined,
-                    s.deliveryText,
-                  ),
-                  if (s.hours != null) _Chip(Icons.schedule, s.hours!),
-                ],
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -986,7 +1000,17 @@ class _StoreHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    color: forest,
+    decoration: BoxDecoration(
+      color: forest,
+      image: DecorationImage(
+        image: AssetImage(storeCover(s.slug)),
+        fit: BoxFit.cover,
+        colorFilter: ColorFilter.mode(
+          forest.withValues(alpha: 0.86),
+          BlendMode.srcOver,
+        ),
+      ),
+    ),
     padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
     child: ContentWidth(
       max: 1100,
@@ -1420,7 +1444,7 @@ class _PartTile extends StatelessWidget {
                         aspectRatio: 4 / 3,
                         child: LayoutBuilder(
                           builder: (_, c) => p.photoPath == null
-                              ? _NoPhoto(p.category)
+                              ? AislePhoto(p.category)
                               : PartPhoto(p.photoPath!, size: c.maxWidth),
                         ),
                       ),
@@ -1440,7 +1464,7 @@ class _PartTile extends StatelessWidget {
                             width: 84,
                             height: 84,
                             child: p.photoPath == null
-                                ? _NoPhoto(p.category)
+                                ? AislePhoto(p.category)
                                 : PartPhoto(p.photoPath!, size: 84),
                           ),
                           const SizedBox(width: 12),
@@ -1456,39 +1480,6 @@ class _PartTile extends StatelessWidget {
       ),
     );
   }
-}
-
-IconData _aisleIcon(PartCategory c) => switch (c) {
-  PartCategory.engine => Icons.settings_outlined,
-  PartCategory.brakes => Icons.album_outlined,
-  PartCategory.suspension => Icons.swap_vert,
-  PartCategory.electrical => Icons.battery_charging_full_outlined,
-  PartCategory.filters => Icons.water_drop_outlined,
-  PartCategory.cooling => Icons.ac_unit,
-  PartCategory.transmission => Icons.tune,
-  PartCategory.body => Icons.lightbulb_outline,
-  PartCategory.tyres => Icons.trip_origin,
-  PartCategory.other => Icons.inventory_2_outlined,
-};
-
-class _NoPhoto extends StatelessWidget {
-  const _NoPhoto(this.c);
-  final PartCategory c;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    decoration: BoxDecoration(
-      color: const Color(0xFFF1F6EC),
-      borderRadius: BorderRadius.circular(10),
-    ),
-    child: Center(
-      child: Icon(
-        _aisleIcon(c),
-        color: forest.withValues(alpha: 0.5),
-        size: 30,
-      ),
-    ),
-  );
 }
 
 class _Tag extends StatelessWidget {
@@ -1651,7 +1642,7 @@ class _PartDetails extends StatelessWidget {
             SizedBox(
               height: 200,
               child: p.photoPath == null
-                  ? _NoPhoto(p.category)
+                  ? AislePhoto(p.category)
                   : Center(child: PartPhoto(p.photoPath!, size: 200)),
             ),
             const SizedBox(height: 14),

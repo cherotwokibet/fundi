@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/account_repository.dart';
 import '../models/trade.dart';
 import '../state/app_state.dart';
+import 'photos.dart';
 import 'store_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -125,21 +126,21 @@ class _MarketState extends ConsumerState<PartsMarketScreen> {
     }
   }
 
-  /// Quick searches for the parts asked for most.
-  static const _shortcuts = [
-    ('Brakes', 'brake'),
-    ('Filters', 'filter'),
-    ('Battery', 'battery'),
-    ('Oil', 'oil'),
-  ];
+  /// The aisle being looked at, if any. Narrows the results to that aisle.
+  PartCategory? aisle;
 
-  void _shortcut(String word) {
-    query.text = word;
-    _search();
-  }
+  void _pickAisle(PartCategory c) =>
+      setState(() => aisle = aisle == c ? null : c);
 
   @override
   Widget build(BuildContext context) {
+    final wide = MediaQuery.sizeOf(context).width >= 760;
+    final search = _SearchBox(
+      query: query,
+      make: make,
+      onSearch: _search,
+      wide: wide,
+    );
     return Scaffold(
       backgroundColor: consolePage,
       bottomNavigationBar: basket.isEmpty
@@ -166,177 +167,431 @@ class _MarketState extends ConsumerState<PartsMarketScreen> {
         backgroundColor: consolePage,
         title: const Text('Spare parts'),
         actions: [
-          TextButton.icon(
+          _BarAction(
             key: const Key('parts-stores'),
+            wide: wide,
+            icon: Icons.storefront_outlined,
+            label: 'Stores',
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => StoreApp(access: widget.access),
               ),
             ),
-            icon: const Icon(Icons.storefront_outlined),
-            label: const Text('Stores'),
           ),
           if (buyer != null)
-            TextButton.icon(
+            _BarAction(
               key: const Key('parts-my-orders'),
+              wide: wide,
+              icon: Icons.receipt_long_outlined,
+              label: 'My orders',
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => BuyerOrdersScreen(access: widget.access),
                 ),
               ),
-              icon: const Icon(Icons.receipt_long_outlined),
-              label: const Text('My orders'),
             ),
+          const SizedBox(width: 8),
         ],
       ),
-      body: ContentWidth(
-        max: 760,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextField(
-                    key: const Key('parts-search'),
-                    controller: query,
-                    textInputAction: TextInputAction.search,
-                    onSubmitted: (_) => _search(),
-                    decoration: _field(
-                      'Part name or number',
-                      'Brake pads, 04465-52180',
-                      icon: Icons.search,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          key: const Key('parts-make'),
-                          controller: make,
-                          textCapitalization: TextCapitalization.words,
-                          onSubmitted: (_) => _search(),
-                          decoration: _field(
-                            'Car make (optional)',
-                            'Toyota',
-                            icon: Icons.directions_car_outlined,
+      body: FutureBuilder<List<PartListing>>(
+        future: results,
+        builder: (context, snap) {
+          final all = snap.data;
+          final list = all == null
+              ? null
+              : [
+                  for (final p in all)
+                    if (aisle == null || p.category == aisle) p,
+                ];
+          final make0 = make.text.trim();
+          return CustomScrollView(
+            key: const Key('parts-results'),
+            slivers: [
+              SliverToBoxAdapter(
+                child: ContentWidth(
+                  max: 1120,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        PhotoBanner(
+                          photo: Photos.partsShelves,
+                          height: wide ? 230 : 0,
+                          radius: 22,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Find the part, from a checked store',
+                                style: heading(
+                                  wide ? 30 : 22,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              const Text(
+                                'Every store on Fundi is visited by our team. Pick up, or have it delivered.',
+                                style: TextStyle(
+                                  color: Color(0xFFDCE6E0),
+                                  fontSize: 14,
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              search,
+                            ],
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        width: 104,
-                        child: BigButton(
-                          key: const Key('parts-search-go'),
-                          kind: ButtonKind.forest,
-                          label: 'Search',
-                          onPressed: _search,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (final (label, word) in _shortcuts)
+                        if (buyer == null)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 10),
+                            child: Text(
+                              'You can look at parts here. Ordering is for garages and mechanics.',
+                              style: TextStyle(fontSize: 13, color: muted),
+                            ),
+                          )
+                        else if (widget.access.buyers.length > 1)
                           Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: ActionChip(
-                              key: Key('parts-shortcut-$word'),
-                              label: Text(label),
-                              backgroundColor: Colors.white,
-                              side: const BorderSide(color: hairline),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(99),
+                            padding: const EdgeInsets.only(top: 10),
+                            child: Text(
+                              'Orders are placed for ${buyer!.orgName}.',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: muted,
                               ),
-                              onPressed: () => _shortcut(word),
                             ),
                           ),
+                        const SizedBox(height: 22),
+                        const Text(
+                          'Shop by aisle',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          height: 104,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: PartCategory.values.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: 10),
+                            itemBuilder: (_, i) {
+                              final c = PartCategory.values[i];
+                              return _AisleTile(
+                                c,
+                                selected: aisle == c,
+                                onTap: () => _pickAisle(c),
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: 22),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                list == null
+                                    ? 'Parts in stock'
+                                    : '${list.length} ${list.length == 1 ? 'part' : 'parts'} in stock'
+                                          '${aisle == null ? '' : ' in ${aisle!.label}'}'
+                                          '${make0.isEmpty ? '' : ' for $make0'}',
+                                key: const Key('parts-count'),
+                                style: const TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            if (aisle != null)
+                              TextButton.icon(
+                                key: const Key('parts-aisle-clear'),
+                                onPressed: () => setState(() => aisle = null),
+                                icon: const Icon(Icons.close, size: 18),
+                                label: const Text('All aisles'),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
                       ],
                     ),
                   ),
-                  if (buyer == null)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 8),
-                      child: Text(
-                        'You can look at parts here. Ordering is for garages and mechanics.',
-                        style: TextStyle(fontSize: 13, color: muted),
-                      ),
-                    )
-                  else if (widget.access.buyers.length > 1)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        'Orders are placed for ${buyer!.orgName}.',
-                        style: const TextStyle(fontSize: 13, color: muted),
+                ),
+              ),
+              if (snap.connectionState != ConnectionState.done)
+                const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.all(40),
+                    child: Center(child: CircularProgressIndicator()),
+                  ),
+                )
+              else if (snap.hasError)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      _friendly(snap.error!),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                )
+              else if (list!.isEmpty)
+                SliverToBoxAdapter(
+                  child: _NothingFound(
+                    aisle: aisle,
+                    onAllAisles: aisle == null
+                        ? null
+                        : () => setState(() => aisle = null),
+                  ),
+                )
+              else
+                SliverToBoxAdapter(
+                  child: ContentWidth(
+                    max: 1120,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+                      child: LayoutBuilder(
+                        builder: (context, c) {
+                          final cols = c.maxWidth >= 1000
+                              ? 3
+                              : c.maxWidth >= 640
+                              ? 2
+                              : 1;
+                          const gap = 12.0;
+                          final w = (c.maxWidth - gap * (cols - 1)) / cols;
+                          return Wrap(
+                            spacing: gap,
+                            runSpacing: gap,
+                            children: [
+                              for (final p in list)
+                                SizedBox(
+                                  width: w,
+                                  child: _PartCard(
+                                    part: p,
+                                    inBasket: basket[p.id]?.qty ?? 0,
+                                    onOrder: buyer == null
+                                        ? null
+                                        : () => _add(p),
+                                  ),
+                                ),
+                            ],
+                          );
+                        },
                       ),
                     ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: FutureBuilder<List<PartListing>>(
-                future: results,
-                builder: (context, snap) {
-                  if (snap.connectionState != ConnectionState.done) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  if (snap.hasError) {
-                    return Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Text(
-                          _friendly(snap.error!),
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    );
-                  }
-                  final list = snap.data!;
-                  if (list.isEmpty) {
-                    return const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text(
-                          'No parts in stock match that. Try fewer words, or no car make.',
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    );
-                  }
-                  return ListView.separated(
-                    key: const Key('parts-results'),
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                    itemCount: list.length + 1,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (_, i) => i == 0
-                        ? Text(
-                            '${list.length} ${list.length == 1 ? 'part' : 'parts'} in stock'
-                            '${make.text.trim().isEmpty ? '' : ' for ${make.text.trim()}'}',
-                            key: const Key('parts-count'),
-                            style: const TextStyle(color: muted, fontSize: 13),
-                          )
-                        : _PartCard(
-                            part: list[i - 1],
-                            inBasket: basket[list[i - 1].id]?.qty ?? 0,
-                            onOrder: buyer == null
-                                ? null
-                                : () => _add(list[i - 1]),
-                          ),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }
+}
+
+/// A top-bar button: words on a laptop, an icon with a tooltip on a phone.
+class _BarAction extends StatelessWidget {
+  const _BarAction({
+    super.key,
+    required this.wide,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
+  final bool wide;
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => wide
+      ? TextButton.icon(
+          onPressed: onPressed,
+          icon: Icon(icon),
+          label: Text(label),
+        )
+      : IconButton(tooltip: label, onPressed: onPressed, icon: Icon(icon));
+}
+
+/// The search inside the photo: part, car make, Search.
+class _SearchBox extends StatelessWidget {
+  const _SearchBox({
+    required this.query,
+    required this.make,
+    required this.onSearch,
+    required this.wide,
+  });
+  final TextEditingController query;
+  final TextEditingController make;
+  final VoidCallback onSearch;
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) {
+    final part = TextField(
+      key: const Key('parts-search'),
+      controller: query,
+      textInputAction: TextInputAction.search,
+      onSubmitted: (_) => onSearch(),
+      decoration: _field(
+        'Part name or number',
+        'Brake pads, 04465-52180',
+        icon: Icons.search,
+      ),
+    );
+    final car = TextField(
+      key: const Key('parts-make'),
+      controller: make,
+      textCapitalization: TextCapitalization.words,
+      onSubmitted: (_) => onSearch(),
+      decoration: _field(
+        'Car make (optional)',
+        'Toyota',
+        icon: Icons.directions_car_outlined,
+      ),
+    );
+    final go = SizedBox(
+      width: 112,
+      child: BigButton(
+        key: const Key('parts-search-go'),
+        label: 'Search',
+        onPressed: onSearch,
+      ),
+    );
+    if (wide) {
+      return ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760),
+        child: Row(
+          children: [
+            Expanded(flex: 3, child: part),
+            const SizedBox(width: 8),
+            Expanded(flex: 2, child: car),
+            const SizedBox(width: 8),
+            go,
+          ],
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        part,
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(child: car),
+            const SizedBox(width: 8),
+            go,
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// One aisle as a photo with its name: tap to see only those parts.
+class _AisleTile extends StatelessWidget {
+  const _AisleTile(this.c, {required this.selected, required this.onTap});
+  final PartCategory c;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: selected,
+    label: c.label,
+    child: GestureDetector(
+      key: Key('parts-aisle-${c.code}'),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        width: 132,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? lime : Colors.transparent,
+            width: 3,
+          ),
+        ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            AssetPhoto(Photos.aisle(c), cacheWidth: 300),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.black.withValues(alpha: 0.05),
+                    forest.withValues(alpha: 0.9),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(10),
+              child: Align(
+                alignment: Alignment.bottomLeft,
+                child: Text(
+                  c.label,
+                  maxLines: 2,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                    height: 1.2,
+                  ),
+                ),
+              ),
+            ),
+            if (selected)
+              const Positioned(
+                top: 6,
+                right: 6,
+                child: CircleAvatar(
+                  radius: 11,
+                  backgroundColor: lime,
+                  child: Icon(Icons.check, size: 15, color: forest),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _NothingFound extends StatelessWidget {
+  const _NothingFound({required this.aisle, required this.onAllAisles});
+  final PartCategory? aisle;
+  final VoidCallback? onAllAisles;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(24, 24, 24, 40),
+    child: Column(
+      children: [
+        const Icon(Icons.search_off, size: 40, color: muted),
+        const SizedBox(height: 10),
+        Text(
+          aisle == null
+              ? 'No parts in stock match that. Try fewer words, or no car make.'
+              : 'Nothing in ${aisle!.label} matches that right now.',
+          textAlign: TextAlign.center,
+        ),
+        if (onAllAisles != null)
+          TextButton(
+            onPressed: onAllAisles,
+            child: const Text('Show all aisles'),
+          ),
+      ],
+    ),
+  );
 }
 
 InputDecoration _field(String label, String hint, {IconData? icon}) =>
@@ -450,7 +705,7 @@ class _PartCard extends ConsumerWidget {
       '${p.stockQty} in stock',
     ].where((s) => s.isNotEmpty).join(' · ');
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
@@ -465,18 +720,13 @@ class _PartCard extends ConsumerWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (p.photoPath != null)
-                PartPhoto(p.photoPath!, size: 56)
-              else
-                Container(
-                  width: 56,
-                  height: 56,
-                  decoration: BoxDecoration(
-                    color: tint,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(Icons.settings_outlined, color: forest),
-                ),
+              SizedBox(
+                width: 92,
+                height: 92,
+                child: p.photoPath != null
+                    ? PartPhoto(p.photoPath!, size: 92)
+                    : AislePhoto(p.category),
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -484,11 +734,23 @@ class _PartCard extends ConsumerWidget {
                   children: [
                     Text(
                       p.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
+                    const SizedBox(height: 2),
+                    Text(
+                      kes(p.priceKes),
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    const SizedBox(height: 4),
                     Text(
                       where,
                       style: const TextStyle(fontSize: 13, color: muted),
@@ -503,15 +765,6 @@ class _PartCard extends ConsumerWidget {
                       style: const TextStyle(fontSize: 13, color: muted),
                     ),
                   ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                kes(p.priceKes),
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
             ],
@@ -880,7 +1133,7 @@ class OrderCard extends ConsumerWidget {
     );
     return Container(
       key: Key('order-${o.id}'),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),

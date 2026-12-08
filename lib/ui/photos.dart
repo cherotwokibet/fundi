@@ -18,6 +18,20 @@ abstract final class Photos {
   static String aisle(PartCategory c) => 'assets/photos/aisle-${c.code}.jpg';
 }
 
+/// A cover picture for a store that has not added its own. Picked from the
+/// store's address, so a store always gets the same one and neighbours differ.
+String storeCover(String slug) {
+  const covers = [
+    Photos.partsShelves,
+    'assets/photos/aisle-tyres.jpg',
+    'assets/photos/aisle-engine.jpg',
+    'assets/photos/aisle-brakes.jpg',
+    'assets/photos/aisle-electrical.jpg',
+  ];
+  final n = slug.codeUnits.fold(0, (h, c) => (h * 31 + c) & 0x7fffffff);
+  return covers[n % covers.length];
+}
+
 /// A photo from the app's assets that fills its box. While it loads, or if
 /// it cannot, the box shows the brand green so text on top stays readable.
 class AssetPhoto extends StatelessWidget {
@@ -96,6 +110,52 @@ class PhotoBanner extends StatelessWidget {
               child: Align(alignment: Alignment.bottomLeft, child: child),
             ),
           ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Stands in for a part with no photo of its own: its aisle's picture,
+/// marked as an example so nobody takes it for the part itself.
+class AislePhoto extends StatelessWidget {
+  const AislePhoto(this.category, {super.key, this.radius = 10});
+  final PartCategory category;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(radius),
+    child: LayoutBuilder(
+      builder: (context, c) => Stack(
+        fit: StackFit.expand,
+        children: [
+          AssetPhoto(
+            Photos.aisle(category),
+            cacheWidth: c.maxWidth.isFinite
+                ? (c.maxWidth * MediaQuery.devicePixelRatioOf(context)).ceil()
+                : null,
+          ),
+          if (c.maxWidth >= 80)
+            Positioned(
+              left: 6,
+              bottom: 6,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: const Text(
+                  'Example photo',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     ),
