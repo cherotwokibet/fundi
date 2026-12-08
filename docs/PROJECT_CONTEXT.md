@@ -205,8 +205,16 @@ picture marked **Example photo**, so nobody takes it for the part.
   total and how to pay. **Need to change something?** explains cancelling and
   has Call and WhatsApp. At the bottom: **My orders** and **Keep shopping**
   (**Back to the job** when ordered from a job). Two columns on a laptop.
+- **My parts orders, second pass:** open orders are grouped by stage, what
+  needs the buyer first: **Ready for you**, **Being prepared**, **Waiting for
+  the store**, each with a count and a line on what it means. On a laptop the
+  three stages sit side by side as columns. A ready order has a lime edge and
+  top strip and a note on what to do ("Ready at the store. Bring KES 4,200 and
+  the order number"); an order still waiting says it can be cancelled until
+  the store confirms. Done and All are grouped by month, in two columns on a
+  laptop that leave no gaps between cards.
 
-No database change. 92 Flutter tests, 17 SQL test files.
+No database change. 93 Flutter tests, 17 SQL test files.
 
 ## Store parts on quotes, ordered for the job (7 Dec 2026)
 

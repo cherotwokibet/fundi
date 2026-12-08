@@ -1199,8 +1199,29 @@ class _BuyerOrdersState extends ConsumerState<BuyerOrdersScreen> {
                   who: o.shopName,
                   phone: o.shopPhone,
                   subtitle: o.requestId == null ? null : 'For a job',
+                  highlight: o.status == OrderStatus.ready,
                   actions: [
-                    if (o.status == OrderStatus.placed)
+                    if (o.status == OrderStatus.ready)
+                      _Callout(
+                        key: Key('ready-note-${o.id}'),
+                        icon: o.delivered
+                            ? Icons.local_shipping_outlined
+                            : Icons.storefront_outlined,
+                        text: o.delivered
+                            ? 'On its way to ${o.deliveryPlace ?? 'you'}. '
+                                  'Pay ${kes(o.totalKes)} when it arrives.'
+                            : 'Ready at ${o.shopName}. Bring '
+                                  '${kes(o.totalKes)} and the order number '
+                                  '#${o.ref}.',
+                      ),
+                    if (o.status == OrderStatus.placed) ...[
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          'You can cancel until the store confirms.',
+                          style: TextStyle(fontSize: 12.5, color: muted),
+                        ),
+                      ),
                       OutlinedButton.icon(
                         key: Key('cancel-order-${o.id}'),
                         style: OutlinedButton.styleFrom(
@@ -1212,8 +1233,95 @@ class _BuyerOrdersState extends ConsumerState<BuyerOrdersScreen> {
                         icon: const Icon(Icons.close, size: 18),
                         label: const Text('Cancel order'),
                       ),
+                    ],
                   ],
                 );
+                // Open orders by stage, what needs the buyer first; the rest
+                // by month.
+                final groups = <(String, String?, List<PartsOrder>)>[];
+                if (v == _OrdersView.open) {
+                  for (final (st, title, hint) in [
+                    (
+                      OrderStatus.ready,
+                      'Ready for you',
+                      'Collect it, or it is on its way.',
+                    ),
+                    (
+                      OrderStatus.confirmed,
+                      'Being prepared',
+                      'The store said yes and is getting it ready.',
+                    ),
+                    (
+                      OrderStatus.placed,
+                      'Waiting for the store',
+                      'Stores usually confirm within the hour.',
+                    ),
+                  ]) {
+                    final g = [
+                      for (final o in shown)
+                        if (o.status == st) o,
+                    ];
+                    if (g.isNotEmpty || (wide && q.isEmpty)) {
+                      groups.add((title, hint, g));
+                    }
+                  }
+                } else {
+                  const months = [
+                    'January',
+                    'February',
+                    'March',
+                    'April',
+                    'May',
+                    'June',
+                    'July',
+                    'August',
+                    'September',
+                    'October',
+                    'November',
+                    'December',
+                  ];
+                  for (final o in shown) {
+                    final t = o.createdAt;
+                    final title = '${months[t.month - 1]} ${t.year}';
+                    if (groups.isEmpty || groups.last.$1 != title) {
+                      groups.add((title, null, []));
+                    }
+                    groups.last.$3.add(o);
+                  }
+                }
+                Widget cards(List<PartsOrder> g) {
+                  if (!wide) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final o in g)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: card(o),
+                          ),
+                      ],
+                    );
+                  }
+                  // Two columns that each run on, so tall cards leave no gaps.
+                  Widget col(int side) => Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final (i, o) in g.indexed)
+                          if (i % 2 == side)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 14),
+                              child: card(o),
+                            ),
+                      ],
+                    ),
+                  );
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [col(0), const SizedBox(width: 14), col(1)],
+                  );
+                }
+
                 return ListView(
                   key: const Key('my-orders'),
                   padding: EdgeInsets.zero,
@@ -1312,27 +1420,66 @@ class _BuyerOrdersState extends ConsumerState<BuyerOrdersScreen> {
                                   style: const TextStyle(color: muted),
                                 ),
                               )
-                            else if (wide)
-                              LayoutBuilder(
-                                builder: (context, c) {
-                                  const gap = 14.0;
-                                  final w = (c.maxWidth - gap) / 2;
-                                  return Wrap(
-                                    spacing: gap,
-                                    runSpacing: gap,
-                                    children: [
-                                      for (final o in shown)
-                                        SizedBox(width: w, child: card(o)),
-                                    ],
-                                  );
-                                },
+                            else if (wide && v == _OrdersView.open)
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  for (final (i, (title, hint, g))
+                                      in groups.indexed) ...[
+                                    if (i > 0) const SizedBox(width: 14),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          _GroupHead(
+                                            key: Key('my-orders-group-$title'),
+                                            title: title,
+                                            hint: hint,
+                                            count: g.length,
+                                            hot: title == 'Ready for you',
+                                          ),
+                                          if (g.isEmpty)
+                                            Container(
+                                              padding: const EdgeInsets.all(18),
+                                              decoration: BoxDecoration(
+                                                borderRadius:
+                                                    BorderRadius.circular(16),
+                                                border: Border.all(
+                                                  color: hairline,
+                                                ),
+                                              ),
+                                              child: const Text(
+                                                'Nothing here right now.',
+                                                textAlign: TextAlign.center,
+                                                style: TextStyle(color: muted),
+                                              ),
+                                            ),
+                                          for (final o in g)
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                bottom: 14,
+                                              ),
+                                              child: card(o),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               )
                             else
-                              for (final o in shown)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 10),
-                                  child: card(o),
+                              for (final (title, hint, g) in groups) ...[
+                                _GroupHead(
+                                  key: Key('my-orders-group-$title'),
+                                  title: title,
+                                  hint: hint,
+                                  count: g.length,
+                                  hot: title == 'Ready for you',
                                 ),
+                                cards(g),
+                                const SizedBox(height: 6),
+                              ],
                           ],
                         ),
                       ),
@@ -1346,6 +1493,91 @@ class _BuyerOrdersState extends ConsumerState<BuyerOrdersScreen> {
       ),
     );
   }
+}
+
+/// A heading over a group of the buyer's orders.
+class _GroupHead extends StatelessWidget {
+  const _GroupHead({
+    super.key,
+    required this.title,
+    required this.hint,
+    required this.count,
+    this.hot = false,
+  });
+  final String title;
+  final String? hint;
+  final int count;
+  final bool hot;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(2, 8, 2, 10),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            if (hot) ...[
+              Container(
+                width: 9,
+                height: 9,
+                decoration: const BoxDecoration(
+                  color: Color(0xFF7DB51C),
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 7),
+            ],
+            Flexible(
+              child: Text(
+                '$title · $count',
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (hint != null)
+          Text(hint!, style: const TextStyle(fontSize: 12.5, color: muted)),
+      ],
+    ),
+  );
+}
+
+/// A tinted line in a card that tells the buyer what to do now.
+class _Callout extends StatelessWidget {
+  const _Callout({super.key, required this.icon, required this.text});
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: const Color(0xFFF3F9E3),
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: const Color(0xFFD6E9A6)),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 19, color: forest),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            text,
+            style: const TextStyle(
+              fontWeight: FontWeight.w600,
+              color: forest,
+              height: 1.35,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// The numbers on top of a buyer's orders.
@@ -1449,8 +1681,12 @@ class OrderCard extends ConsumerWidget {
     this.subtitle,
     this.showStatus = true,
     this.actions = const [],
+    this.highlight = false,
   });
   final PartsOrder order;
+
+  /// Lime edge and top strip: the buyer has something to do (it is ready).
+  final bool highlight;
   final String who;
   final String phone;
 
@@ -1485,14 +1721,25 @@ class OrderCard extends ConsumerWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: slow ? warnLine : hairline),
+        border: Border.all(
+          color: highlight
+              ? forest
+              : slow
+              ? warnLine
+              : hairline,
+          width: highlight ? 1.5 : 1,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Order number, when, and how it reaches the buyer.
           Container(
-            color: slow ? warnFill : const Color(0xFFF7F8F4),
+            color: highlight
+                ? lime
+                : slow
+                ? warnFill
+                : const Color(0xFFF7F8F4),
             padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
             child: Row(
               children: [
@@ -1516,7 +1763,11 @@ class OrderCard extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 12.5,
-                      color: slow ? warnInk : muted,
+                      color: highlight
+                          ? forest
+                          : slow
+                          ? warnInk
+                          : muted,
                       fontWeight: slow ? FontWeight.w700 : FontWeight.w400,
                     ),
                   ),

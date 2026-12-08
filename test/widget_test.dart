@@ -1329,6 +1329,58 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('my orders groups open orders by stage and says what to do '
+        'when one is ready', (tester) async {
+      await pumpApp(tester, portal: Portal.store);
+      final dir = account.directory;
+      dir.claim(SampleDirectory.mechanicPhone);
+      final buyer = dir.listingOwnedBy(SampleDirectory.mechanicPhone)!;
+      final mine = SamplePartsRepository(
+        dir,
+        () => SampleDirectory.mechanicPhone,
+      );
+      dir.claim(SampleDirectory.shopPhone);
+      final shop = SamplePartsRepository(dir, () => SampleDirectory.shopPhone);
+      final waiting = await mine.placeOrder(
+        buyerId: buyer.id,
+        lines: [(partId: 'part1', qty: 1)],
+      );
+      final ready = await mine.placeOrder(
+        buyerId: buyer.id,
+        lines: [(partId: 'part3', qty: 1)],
+      );
+      await shop.updateOrder(ready, OrderStatus.confirmed);
+      await shop.updateOrder(ready, OrderStatus.ready);
+      await signIn(tester, '0711 000 001');
+      await tester.tap(find.byKey(const Key('store-my-orders')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('my-orders-group-Ready for you')),
+        findsOneWidget,
+      );
+      expect(find.byKey(Key('ready-note-$ready')), findsOneWidget);
+      expect(find.textContaining('Bring KES 4,200'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byKey(Key('cancel-order-$waiting')),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('my-orders')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(
+        find.byKey(const Key('my-orders-group-Waiting for the store')),
+        findsOneWidget,
+      );
+      expect(
+        find.text('You can cancel until the store confirms.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('the order placed page opens My orders', (tester) async {
       await pumpApp(tester, portal: Portal.store);
       await signIn(tester, '0711 000 001');
