@@ -3144,6 +3144,78 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
   String? error;
   PartsOrder? placed;
 
+  /// Popular parts from the same store, for "You might also need".
+  List<PartListing> more = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMore();
+  }
+
+  Future<void> _loadMore() async {
+    final s = widget.cart.store;
+    if (s == null) return;
+    try {
+      final page = await ref
+          .read(partsProvider)
+          .storeParts(
+            s.id,
+            const StoreQuery(sort: StoreSort.popular, pageSize: 12),
+          );
+      if (mounted) {
+        setState(() => more = [for (final p in page.rows) p]);
+      }
+    } catch (_) {
+      // Suggestions are a nice-to-have; the cart works without them.
+    }
+  }
+
+  /// Takes a line out, with a way to put it back.
+  void _remove(PartListing p) {
+    final s = widget.cart.store;
+    final qty = widget.cart.qtyOf(p.id);
+    if (s == null || qty == 0) return;
+    widget.cart.setQty(p.id, 0);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('Removed ${p.title}'),
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () {
+              widget.cart.add(s, p);
+              widget.cart.setQty(p.id, qty);
+            },
+          ),
+        ),
+      );
+  }
+
+  Future<void> _clear() async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Empty the cart?'),
+        content: const Text('Every part comes out. Nothing has been sent.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep them'),
+          ),
+          FilledButton(
+            key: const Key('cart-clear-yes'),
+            style: FilledButton.styleFrom(backgroundColor: danger),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Empty cart'),
+          ),
+        ],
+      ),
+    );
+    if (sure == true) widget.cart.clear();
+  }
+
   @override
   void dispose() {
     place.dispose();
@@ -3293,70 +3365,73 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
                   ],
                 ),
               );
+        final suggest = [
+          for (final p in more)
+            if (p.stockQty > 0 && widget.cart.qtyOf(p.id) == 0) p,
+        ].take(6).toList();
         final items = _Step(
           n: 1,
           title: 'Your cart',
           trailing: Text(
-            '$count ${count == 1 ? 'item' : 'items'}',
+            '$count ${count == 1 ? 'part' : 'parts'}',
+            key: const Key('cart-count'),
             style: const TextStyle(color: muted),
           ),
           children: [
+            _CartStore(
+              s,
+              onMore: widget.requestId == null
+                  ? () => Navigator.pop(context)
+                  : null,
+            ),
+            const SizedBox(height: 6),
             for (final (i, l) in widget.cart.lines.values.indexed)
-              Container(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                decoration: BoxDecoration(
-                  border: i == 0
-                      ? null
-                      : const Border(top: BorderSide(color: Color(0xFFEEF0EC))),
-                ),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 60,
-                      height: 60,
-                      child: l.part.photoPath == null
-                          ? AislePhoto(l.part.category)
-                          : PartPhoto(
-                              l.part.photoPath!,
-                              size: 60,
-                              fit: BoxFit.contain,
-                              background: Colors.white,
-                            ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l.part.title,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          Text(
-                            '${kes(l.part.priceKes)} each',
-                            style: const TextStyle(fontSize: 13, color: muted),
-                          ),
-                          const SizedBox(height: 6),
-                          QtyStepper(
-                            id: 'co-${l.part.id}',
-                            qty: l.qty,
-                            max: l.part.stockQty,
-                            onChanged: (n) => widget.cart.setQty(l.part.id, n),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      kes(l.part.priceKes * l.qty),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
+              _CartLine(
+                l.part,
+                qty: l.qty,
+                first: i == 0,
+                onQty: (n) =>
+                    n <= 0 ? _remove(l.part) : widget.cart.setQty(l.part.id, n),
+                onRemove: () => _remove(l.part),
               ),
+            const Divider(height: 8),
+            Row(
+              children: [
+                TextButton.icon(
+                  key: const Key('cart-clear'),
+                  style: TextButton.styleFrom(foregroundColor: muted),
+                  onPressed: _clear,
+                  icon: const Icon(Icons.remove_shopping_cart_outlined),
+                  label: const Text('Empty'),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        const TextSpan(
+                          text: 'Parts  ',
+                          style: TextStyle(color: muted),
+                        ),
+                        TextSpan(
+                          text: kes(widget.cart.subtotal),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                    textAlign: TextAlign.end,
+                  ),
+                ),
+              ],
+            ),
+            if (suggest.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              _AlsoNeed(suggest, onAdd: (p) => widget.cart.add(s, p)),
+            ],
           ],
         );
         final getIt = _Step(
@@ -3464,34 +3539,10 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
                 'Order summary',
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
               ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: forest,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      storeInitials(s.name),
-                      style: const TextStyle(
-                        color: lime,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'From ${s.name}',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ],
+              const SizedBox(height: 4),
+              Text(
+                'From ${s.name}',
+                style: const TextStyle(color: muted, fontSize: 13),
               ),
               const Divider(height: 24),
               _Sum('Parts ($count)', kes(widget.cart.subtotal)),
@@ -3660,6 +3711,348 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
           borderSide: const BorderSide(color: hairline),
         ),
       );
+}
+
+/// Which store the cart is from, with a way back to it.
+class _CartStore extends StatelessWidget {
+  const _CartStore(this.s, {required this.onMore});
+  final Store s;
+  final VoidCallback? onMore;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
+    decoration: BoxDecoration(
+      color: const Color(0xFFF4F6F2),
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Row(
+      children: [
+        Container(
+          width: 34,
+          height: 34,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: forest,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(
+            storeInitials(s.name),
+            style: const TextStyle(
+              color: lime,
+              fontWeight: FontWeight.w800,
+              fontSize: 12,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                s.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const Text(
+                'One order goes to one store.',
+                style: TextStyle(fontSize: 12, color: muted),
+              ),
+            ],
+          ),
+        ),
+        if (onMore != null)
+          TextButton(
+            key: const Key('cart-add-more'),
+            onPressed: onMore,
+            child: Text(
+              MediaQuery.sizeOf(context).width < 480 ? 'Add' : 'Add more',
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+/// One part in the cart: photo, what it is and fits, stock, quantity, total.
+class _CartLine extends StatelessWidget {
+  const _CartLine(
+    this.p, {
+    required this.qty,
+    required this.first,
+    required this.onQty,
+    required this.onRemove,
+  });
+  final PartListing p;
+  final int qty;
+  final bool first;
+  final ValueChanged<int> onQty;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final all = qty >= p.stockQty;
+    final stock = all
+        ? (p.stockQty == 1
+              ? 'That is the only one they have'
+              : 'That is all ${p.stockQty} they have')
+        : p.stockQty <= 2
+        ? 'Only ${p.stockQty} left'
+        : null;
+    final photo = ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: SizedBox(
+        width: 76,
+        height: 76,
+        child: p.photoPath == null
+            ? AislePhoto(p.category, radius: 0)
+            : PartPhoto(
+                p.photoPath!,
+                size: 76,
+                fit: BoxFit.contain,
+                background: Colors.white,
+                radius: 0,
+              ),
+      ),
+    );
+    final total = Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(
+          kes(p.priceKes * qty),
+          key: Key('line-total-${p.id}'),
+          style: const TextStyle(
+            fontWeight: FontWeight.w800,
+            fontSize: 15,
+            fontFeatures: [FontFeature.tabularFigures()],
+          ),
+        ),
+        if (qty > 1)
+          Text(
+            '${kes(p.priceKes)} each',
+            style: const TextStyle(fontSize: 12, color: muted),
+          ),
+      ],
+    );
+    return Container(
+      key: Key('cart-line-${p.id}'),
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: BoxDecoration(
+        border: first
+            ? null
+            : const Border(top: BorderSide(color: Color(0xFFEEF0EC))),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          photo,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  p.category.label.toUpperCase(),
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    letterSpacing: 0.6,
+                    fontWeight: FontWeight.w700,
+                    color: muted,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        p.title,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    total,
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  [
+                    p.fitment,
+                    if (p.condition != PartCondition.brandNew)
+                      p.condition.label,
+                    if (p.partNumber != null) 'No. ${p.partNumber}',
+                  ].join(' · '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12.5, color: muted),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    QtyStepper(
+                      id: 'co-${p.id}',
+                      qty: qty,
+                      max: p.stockQty,
+                      onChanged: onQty,
+                    ),
+                    TextButton(
+                      key: Key('cart-remove-${p.id}'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: danger,
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                      ),
+                      onPressed: onRemove,
+                      child: const Text('Remove'),
+                    ),
+                  ],
+                ),
+                if (stock != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.inventory_2_outlined,
+                          size: 15,
+                          color: warnInk,
+                        ),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            stock,
+                            key: Key('cart-stock-${p.id}'),
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: warnInk,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Popular parts from the same store that are not in the cart yet.
+class _AlsoNeed extends StatelessWidget {
+  const _AlsoNeed(this.parts, {required this.onAdd});
+  final List<PartListing> parts;
+  final ValueChanged<PartListing> onAdd;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: const Key('cart-more'),
+    padding: const EdgeInsets.fromLTRB(12, 12, 0, 12),
+    decoration: BoxDecoration(
+      color: const Color(0xFFF4F6F2),
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'You might also need',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
+        const Text(
+          'Popular at this store. One tap adds it.',
+          style: TextStyle(fontSize: 12, color: muted),
+        ),
+        const SizedBox(height: 10),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.only(right: 12),
+          child: Row(
+            children: [
+              for (final p in parts)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Container(
+                    width: 236,
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: hairline),
+                    ),
+                    child: Row(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: SizedBox(
+                            width: 48,
+                            height: 48,
+                            child: p.photoPath == null
+                                ? AislePhoto(p.category, radius: 0)
+                                : PartPhoto(
+                                    p.photoPath!,
+                                    size: 48,
+                                    fit: BoxFit.contain,
+                                    background: Colors.white,
+                                    radius: 0,
+                                  ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                p.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              Text(
+                                kes(p.priceKes),
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton.filled(
+                          key: Key('more-add-${p.id}'),
+                          tooltip: 'Add ${p.title}',
+                          style: IconButton.styleFrom(
+                            backgroundColor: forest,
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: () => onAdd(p),
+                          icon: const Icon(Icons.add, size: 20),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// One numbered part of the checkout.

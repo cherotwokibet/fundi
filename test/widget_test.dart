@@ -1274,6 +1274,61 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('the cart says what is left, takes parts out with undo, '
+        'suggests more and empties', (tester) async {
+      await pumpApp(tester, portal: Portal.store);
+      await signIn(tester, '0711 000 001');
+      const card = Key('store-card-sample-kirinyaga-road-spares');
+      await tester.ensureVisible(find.byKey(card));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(card));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('add-part2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('add-part2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('cart-review')));
+      await tester.pumpAndSettle();
+
+      // The alternator: two in stock, then all of them.
+      expect(find.byKey(const Key('cart-line-part2')), findsOneWidget);
+      expect(find.text('Only 2 left'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('plus-co-part2')));
+      await tester.pumpAndSettle();
+      expect(find.text('That is all 2 they have'), findsOneWidget);
+      expect(find.text('2 parts'), findsOneWidget);
+
+      // Suggestions from the same store; one tap adds.
+      expect(find.byKey(const Key('cart-more')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('more-add-part1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('more-add-part1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('cart-line-part1')), findsOneWidget);
+      expect(find.byKey(const Key('more-add-part1')), findsNothing);
+
+      // Remove, then undo.
+      await tester.ensureVisible(find.byKey(const Key('cart-remove-part2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('cart-remove-part2')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('cart-line-part2')), findsNothing);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('cart-line-part2')), findsOneWidget);
+      expect(find.text('3 parts'), findsOneWidget);
+
+      // Empty the cart.
+      await tester.ensureVisible(find.byKey(const Key('cart-clear')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('cart-clear')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('cart-clear-yes')));
+      await tester.pumpAndSettle();
+      expect(find.text('Your cart is empty'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a mechanic shops a store: sets the car, adds a part, has it '
         'delivered and can order it again', (tester) async {
       await pumpApp(tester, portal: Portal.store);
@@ -1324,6 +1379,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // Delivery needs a place; the fee is added.
+      await tester.ensureVisible(find.byKey(const Key('fulfil-delivery')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('fulfil-delivery')));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(const Key('place-order')));

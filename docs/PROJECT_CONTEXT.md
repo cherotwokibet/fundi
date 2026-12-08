@@ -188,8 +188,16 @@ picture marked **Example photo**, so nobody takes it for the part.
   picked. Once the aisle tiles scroll out of view, a slim aisle bar pins under
   the search: aisle chips, the car you set, and the sort (on a laptop). Tapping
   an aisle there jumps to the parts. The cart bar total stays on one line.
+- **Cart, second pass** (the top of checkout): a strip names the store, says
+  one order goes to one store, and has **Add more** to go back (hidden when
+  ordering for a job). Each line shows the aisle, what the part fits, its
+  condition and part number, the line total (and the price each when more than
+  one), and a stock note when stock is low or the cart holds all of it.
+  **Remove** takes a part out with **Undo**, and so does the bin on the
+  stepper. **Empty** clears the cart after a check. **You might also need**
+  offers the store's popular parts that are not in the cart, one tap to add.
 
-No database change. 90 Flutter tests, 17 SQL test files.
+No database change. 91 Flutter tests, 17 SQL test files.
 
 ## Store parts on quotes, ordered for the job (7 Dec 2026)
 
