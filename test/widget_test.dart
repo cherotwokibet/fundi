@@ -1965,14 +1965,43 @@ void main() {
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(const Key('place-order')));
       await tester.pumpAndSettle();
+      expect(
+        find.text('Nothing to pay now. Pay the store when it arrives.'),
+        findsOneWidget,
+      );
+      final before = account.directory.orders.length;
       await tester.tap(find.byKey(const Key('place-order')));
       await tester.pumpAndSettle();
-      expect(find.text('Say where to deliver'), findsOneWidget);
+      // Caught here, before anything is sent.
+      expect(
+        find.text('Say where to deliver, so the store can find you.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('order-done')), findsNothing);
+      expect(account.directory.orders.length, before);
       await tester.enterText(
         find.byKey(const Key('delivery-place')),
         'Sample Garage, Thika Road near Roysambu',
       );
       await tester.pumpAndSettle();
+      expect(
+        find.text('Say where to deliver, so the store can find you.'),
+        findsNothing,
+      );
+      await tester.scrollUntilVisible(
+        find.text('To Sample Garage, Thika Road near Roysambu'),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('checkout')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(
+        find.text('To Sample Garage, Thika Road near Roysambu'),
+        findsOneWidget,
+      );
       expect(find.text('Send order · KES 7,100'), findsOneWidget);
       await tester.ensureVisible(find.byKey(const Key('place-order')));
       await tester.pumpAndSettle();

@@ -4347,6 +4347,11 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
   Fulfilment how = Fulfilment.pickup;
   final place = TextEditingController();
   final note = TextEditingController();
+  final placeFocus = FocusNode();
+  final placeKey = GlobalKey();
+
+  /// Delivery was picked but no place was given.
+  bool placeMissing = false;
   late Membership? buyer =
       widget.access.buyers
           .where((b) => b.orgId == widget.buyerId)
@@ -4436,12 +4441,26 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
   void dispose() {
     place.dispose();
     note.dispose();
+    placeFocus.dispose();
     super.dispose();
   }
 
   Future<void> _place() async {
     final s = widget.cart.store;
     if (s == null || buyer == null) return;
+    if (how == Fulfilment.delivery && place.text.trim().isEmpty) {
+      setState(() => placeMissing = true);
+      final at = placeKey.currentContext;
+      if (at != null) {
+        await Scrollable.ensureVisible(
+          at,
+          alignment: 0.3,
+          duration: const Duration(milliseconds: 250),
+        );
+      }
+      placeFocus.requestFocus();
+      return;
+    }
     setState(() {
       busy = true;
       error = null;
@@ -4667,6 +4686,7 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
           ],
         );
         final getIt = _Step(
+          key: placeKey,
           n: 2,
           title: 'How do you get it?',
           children: [
@@ -4679,6 +4699,7 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
                   icon: Icons.store_mall_directory_outlined,
                   title: 'Pick it up · free',
                   body: s.pickupNote ?? 'From ${s.area}',
+                  extra: s.hours == null ? null : 'Open ${s.hours}',
                   onTap: () => setState(() => how = Fulfilment.pickup),
                 );
                 final delivery = _Choice(
@@ -4717,13 +4738,21 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
               TextField(
                 key: const Key('delivery-place'),
                 controller: place,
+                focusNode: placeFocus,
                 maxLength: 200,
                 textCapitalization: TextCapitalization.sentences,
-                decoration: _field(
-                  'Where to deliver',
-                  'Garage name, road and a landmark',
-                  Icons.place_outlined,
-                ),
+                onChanged: (_) => setState(() => placeMissing = false),
+                decoration:
+                    _field(
+                      'Where to deliver',
+                      'Garage name, road and a landmark',
+                      Icons.place_outlined,
+                    ).copyWith(
+                      errorMaxLines: 2,
+                      errorText: placeMissing
+                          ? 'Say where to deliver, so the store can find you.'
+                          : null,
+                    ),
               ),
             ],
           ],
@@ -4782,6 +4811,28 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
                 how == Fulfilment.delivery ? 'Delivery' : 'Pickup',
                 fee == 0 ? 'Free' : kes(fee),
               ),
+              if (how == Fulfilment.delivery && place.text.trim().isNotEmpty)
+                Padding(
+                  key: const Key('summary-place'),
+                  padding: const EdgeInsets.only(top: 2, bottom: 3),
+                  child: Text(
+                    'To ${place.text.trim()}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: muted, fontSize: 13),
+                  ),
+                )
+              else if (how == Fulfilment.pickup)
+                Padding(
+                  key: const Key('summary-place'),
+                  padding: const EdgeInsets.only(top: 2, bottom: 3),
+                  child: Text(
+                    'From ${s.pickupNote ?? s.area}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: muted, fontSize: 13),
+                  ),
+                ),
               const Divider(height: 20),
               _Sum('Total', kes(total), bold: true),
               const SizedBox(height: 12),
@@ -4838,36 +4889,38 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
             builder: (context, box) {
               final wide = box.maxWidth >= 900;
               if (wide) {
-                return SingleChildScrollView(
-                  key: const Key('checkout'),
-                  child: ContentWidth(
-                    max: 1100,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 24, 24, 40),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                ?forJob,
-                                items,
-                                const SizedBox(height: 14),
-                                getIt,
-                                const SizedBox(height: 14),
-                                extra,
-                              ],
-                            ),
+                // The steps scroll; the summary and Send stay in view.
+                return ContentWidth(
+                  max: 1100,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: SingleChildScrollView(
+                          key: const Key('checkout'),
+                          padding: const EdgeInsets.fromLTRB(24, 24, 12, 40),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              ?forJob,
+                              items,
+                              const SizedBox(height: 14),
+                              getIt,
+                              const SizedBox(height: 14),
+                              extra,
+                            ],
                           ),
-                          const SizedBox(width: 24),
-                          SizedBox(
-                            width: 360,
-                            child: summary(withButton: true),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
+                      SizedBox(
+                        width: 384,
+                        child: SingleChildScrollView(
+                          key: const Key('checkout-summary'),
+                          padding: const EdgeInsets.fromLTRB(12, 24, 24, 24),
+                          child: summary(withButton: true),
+                        ),
+                      ),
+                    ],
                   ),
                 );
               }
@@ -4915,6 +4968,32 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
                                   child: Text(
                                     error!,
                                     style: const TextStyle(color: danger),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        if (buyer != null)
+                          Padding(
+                            key: const Key('checkout-pay-note'),
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.payments_outlined,
+                                  size: 16,
+                                  color: forest,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    how == Fulfilment.delivery
+                                        ? 'Nothing to pay now. Pay the store when it arrives.'
+                                        : 'Nothing to pay now. Pay the store when you collect.',
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      color: muted,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -5138,7 +5217,7 @@ class _CartLine extends StatelessWidget {
                     TextButton(
                       key: Key('cart-remove-${p.id}'),
                       style: TextButton.styleFrom(
-                        foregroundColor: danger,
+                        foregroundColor: muted,
                         visualDensity: VisualDensity.compact,
                         padding: const EdgeInsets.symmetric(horizontal: 6),
                       ),
@@ -5290,6 +5369,7 @@ class _AlsoNeed extends StatelessWidget {
 /// One numbered part of the checkout.
 class _Step extends StatelessWidget {
   const _Step({
+    super.key,
     required this.n,
     required this.title,
     required this.children,
@@ -5390,12 +5470,16 @@ class _Choice extends StatelessWidget {
     required this.title,
     required this.body,
     required this.onTap,
+    this.extra,
   });
   final bool on;
   final IconData icon;
   final String title;
   final String body;
   final VoidCallback? onTap;
+
+  /// A second, smaller line, such as opening hours.
+  final String? extra;
 
   @override
   Widget build(BuildContext context) => Opacity(
@@ -5427,6 +5511,26 @@ class _Choice extends StatelessWidget {
                       body,
                       style: const TextStyle(fontSize: 13, color: muted),
                     ),
+                    if (extra != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.schedule, size: 14, color: forest),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                extra!,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: forest,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                   ],
                 ),
               ),

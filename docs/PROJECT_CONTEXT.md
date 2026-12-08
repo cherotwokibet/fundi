@@ -303,6 +303,22 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Store: Checkout, second look (8 Dec 2026)
+
+- Picking delivery with no place no longer sends anything. The page scrolls to the
+  "Where to deliver" box, puts the cursor in it and says "Say where to deliver, so
+  the store can find you." The message clears as soon as the buyer types.
+- On wide screens the order summary and Send button stay in view while the steps
+  scroll.
+- The summary says where the parts come from (pickup) or where they go (delivery).
+- The pickup choice shows the store's opening hours when the store has set them.
+- On phones, a line above Send says "Nothing to pay now. Pay the store when you
+  collect" (or "when it arrives").
+- "Remove" on a cart line is grey instead of red, since the bin on the stepper does
+  the same thing.
+
+No database change. 101 Flutter tests, 18 SQL test files.
+
 ## Store: the Orders page, cancelling (8 Dec 2026)
 
 - Cancelling an order, or saying "can't supply" a new one, now asks first. The box
