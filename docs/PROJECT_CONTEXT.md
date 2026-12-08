@@ -230,8 +230,17 @@ picture marked **Example photo**, so nobody takes it for the part.
   than one store sells, **New or used / New / Used**, and a sort (cheapest
   first, nearest store, most in stock, A to Z). On a phone the store rows put
   the price and buttons on a second line.
+- **Part details, second pass:** on a laptop the part opens as a large window
+  (photo on the left, everything else on the right); on a phone, as a tall
+  sheet. It shows the price and stock, how many sold here in the last 30 days,
+  a fit box ("Fits the Toyota Probox 2016" in green, or "Check with the
+  store"; "Fits all makes" when the store listed no makes) with **Check my
+  car**, the add button with the price on it (a quantity stepper once in the
+  cart), the details (fits, part number with a copy button, condition,
+  aisle), how to get it (pickup, delivery fee, pay on collection), the store
+  with Call and WhatsApp, and up to six more parts from the same aisle.
 
-No database change. 95 Flutter tests, 17 SQL test files.
+No database change. 96 Flutter tests, 17 SQL test files.
 
 ## Store parts on quotes, ordered for the job (7 Dec 2026)
 

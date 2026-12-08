@@ -1446,36 +1446,65 @@ class _StorePageState extends ConsumerState<StorePage> {
     _load();
   }
 
+  /// Other parts here in the same aisle, for "Also in this aisle".
+  List<PartListing> _related(PartListing p) {
+    final seen = <String>{p.id};
+    return [
+      for (final r in [...rows, ...hot, ...again])
+        if (r.category == p.category && r.stockQty > 0 && seen.add(r.id)) r,
+    ].take(6).toList();
+  }
+
+  Widget _detailsBody(PartListing p, {required bool wide}) => ListenableBuilder(
+    listenable: widget.cart,
+    builder: (context, _) => _PartDetails(
+      p,
+      store: store!,
+      car: car,
+      qty: widget.cart.qtyOf(p.id),
+      onAdd: () => _add(p),
+      onQty: (n) => widget.cart.setQty(p.id, n),
+      wide: wide,
+      related: _related(p),
+      inCart: widget.cart.qtyOf,
+      onOpen: (r) {
+        Navigator.pop(context);
+        _details(r);
+      },
+      onAddRelated: _add,
+      onSetCar: () async {
+        Navigator.pop(context);
+        await _pickCar();
+        if (mounted) await _details(p);
+      },
+    ),
+  );
+
   Future<void> _details(PartListing p) {
     if (MediaQuery.sizeOf(context).width >= 900) {
       return showDialog<void>(
         context: context,
         builder: (d) => Dialog(
           backgroundColor: Colors.white,
+          clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(24),
           ),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 900, maxHeight: 600),
+            constraints: const BoxConstraints(maxWidth: 980, maxHeight: 680),
             child: Stack(
               children: [
-                ListenableBuilder(
-                  listenable: widget.cart,
-                  builder: (context, _) => _PartDetails(
-                    p,
-                    store: store!,
-                    car: car,
-                    qty: widget.cart.qtyOf(p.id),
-                    onAdd: () => _add(p),
-                    onQty: (n) => widget.cart.setQty(p.id, n),
-                    wide: true,
-                  ),
-                ),
+                _detailsBody(p, wide: true),
                 Positioned(
                   right: 8,
                   top: 8,
-                  child: IconButton(
+                  child: IconButton.filledTonal(
+                    key: const Key('detail-close'),
                     tooltip: 'Close',
+                    style: IconButton.styleFrom(
+                      backgroundColor: _shelf,
+                      foregroundColor: forest,
+                    ),
                     onPressed: () => Navigator.pop(d),
                     icon: const Icon(Icons.close),
                   ),
@@ -1486,26 +1515,17 @@ class _StorePageState extends ConsumerState<StorePage> {
         ),
       );
     }
-    return _detailsSheet(p);
-  }
-
-  Future<void> _detailsSheet(PartListing p) => showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    constraints: sheetConstraints,
-    builder: (_) => ListenableBuilder(
-      listenable: widget.cart,
-      builder: (context, _) => _PartDetails(
-        p,
-        store: store!,
-        car: car,
-        qty: widget.cart.qtyOf(p.id),
-        onAdd: () => _add(p),
-        onQty: (n) => widget.cart.setQty(p.id, n),
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      constraints: sheetConstraints,
+      builder: (_) => FractionallySizedBox(
+        heightFactor: 0.92,
+        child: _detailsBody(p, wide: false),
       ),
-    ),
-  );
+    );
+  }
 
   Future<void> _checkout() async {
     final done = await Navigator.of(context).push<PartsOrder?>(
@@ -3269,7 +3289,7 @@ class _AgainCard extends StatelessWidget {
 }
 
 /// A part up close: a sheet on a phone, a two-column dialog on a laptop.
-class _PartDetails extends StatelessWidget {
+class _PartDetails extends ConsumerWidget {
   const _PartDetails(
     this.p, {
     required this.store,
@@ -3278,6 +3298,11 @@ class _PartDetails extends StatelessWidget {
     required this.onAdd,
     required this.onQty,
     this.wide = false,
+    this.related = const [],
+    this.inCart,
+    this.onOpen,
+    this.onAddRelated,
+    this.onSetCar,
   });
   final PartListing p;
   final Store store;
@@ -3287,44 +3312,363 @@ class _PartDetails extends StatelessWidget {
   final ValueChanged<int> onQty;
   final bool wide;
 
+  /// Other parts in the same aisle here.
+  final List<PartListing> related;
+  final int Function(String partId)? inCart;
+  final ValueChanged<PartListing>? onOpen;
+  final ValueChanged<PartListing>? onAddRelated;
+
+  /// Set the car, to check the fit.
+  final VoidCallback? onSetCar;
+
   @override
-  Widget build(BuildContext context) {
-    Widget row(String k, String v) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 7),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 110,
-            child: Text(k, style: const TextStyle(color: muted)),
-          ),
-          Expanded(
-            child: Text(v, style: const TextStyle(fontWeight: FontWeight.w600)),
-          ),
-        ],
-      ),
-    );
+  Widget build(BuildContext context, WidgetRef ref) {
+    const ok = Color(0xFF135C37);
     final photo = ClipRRect(
       borderRadius: BorderRadius.circular(18),
       child: AspectRatio(
-        aspectRatio: wide ? 1 : 1.5,
-        child: LayoutBuilder(
-          builder: (_, c) => p.photoPath == null
-              ? AislePhoto(p.category, radius: 0)
-              : Container(
-                  color: Colors.white,
-                  padding: const EdgeInsets.all(12),
-                  child: PartPhoto(
-                    p.photoPath!,
-                    size: c.maxWidth,
-                    fit: BoxFit.contain,
-                    background: Colors.white,
-                  ),
-                ),
+        aspectRatio: wide ? 0.95 : 1.5,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            LayoutBuilder(
+              builder: (_, c) => p.photoPath == null
+                  ? AislePhoto(p.category, radius: 0)
+                  : Container(
+                      color: Colors.white,
+                      padding: const EdgeInsets.all(12),
+                      child: PartPhoto(
+                        p.photoPath!,
+                        size: c.maxWidth,
+                        fit: BoxFit.contain,
+                        background: Colors.white,
+                      ),
+                    ),
+            ),
+            Positioned(
+              left: 12,
+              top: 12,
+              right: 12,
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  if (p.condition != PartCondition.brandNew)
+                    _Tag(p.condition.label, infoFill, infoInk),
+                  if (p.soldRecently >= 3) _Tag('Popular', lime, forest),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
     final fits = car == null ? null : p.fits(car!);
+    final fitBox = Container(
+      key: const Key('detail-fit'),
+      padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+      decoration: BoxDecoration(
+        color: fits == null
+            ? const Color(0xFFF4F6F2)
+            : fits
+            ? const Color(0xFFDCEFE2)
+            : warnFill,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            fits == null
+                ? Icons.directions_car_outlined
+                : fits
+                ? Icons.check_circle
+                : Icons.help_outline,
+            size: 20,
+            color: fits == null
+                ? forest
+                : fits
+                ? ok
+                : warnInk,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              fits == null
+                  ? (p.makes.isEmpty
+                        ? 'Fits all makes'
+                        : 'Listed for ${p.fitment}')
+                  : fits
+                  ? 'Fits the ${car!.label}'
+                  : 'Check with the store: listed for ${p.fitment}',
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: fits == null
+                    ? ink
+                    : fits
+                    ? ok
+                    : warnInk,
+              ),
+            ),
+          ),
+          if (onSetCar != null && p.makes.isNotEmpty)
+            TextButton(
+              key: const Key('detail-set-car'),
+              onPressed: onSetCar,
+              child: Text(car == null ? 'Check my car' : 'Change car'),
+            ),
+        ],
+      ),
+    );
+    Widget spec(IconData icon, String k, String v, {Widget? trailing}) =>
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(
+            children: [
+              Icon(icon, size: 18, color: muted),
+              const SizedBox(width: 10),
+              SizedBox(
+                width: 104,
+                child: Text(k, style: const TextStyle(color: muted)),
+              ),
+              Expanded(
+                child: Text(
+                  v,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+              ?trailing,
+            ],
+          ),
+        );
+    final buy = p.stockQty <= 0
+        ? Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF4F6F2),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Text(
+              'Out of stock. Call the store: they may get it in.',
+              style: TextStyle(color: muted),
+            ),
+          )
+        : qty == 0
+        ? FilledButton.icon(
+            key: Key('detail-add-${p.id}'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 54),
+              backgroundColor: forest,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            onPressed: onAdd,
+            icon: const Icon(Icons.add_shopping_cart),
+            label: Text('Add to cart · ${kes(p.priceKes)}'),
+          )
+        : Container(
+            padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEFF6E2),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: forest),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.check_circle, color: forest, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'In your cart · ${kes(p.priceKes * qty)}',
+                    key: Key('detail-in-cart-${p.id}'),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                QtyStepper(
+                  id: 'detail-${p.id}',
+                  qty: qty,
+                  max: p.stockQty,
+                  onChanged: onQty,
+                ),
+              ],
+            ),
+          );
+    final getIt = Container(
+      key: const Key('detail-get-it'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (icon, title, body) in [
+            (
+              Icons.store_mall_directory_outlined,
+              'Pick it up · free',
+              store.pickupNote ?? store.area,
+            ),
+            if (store.delivers)
+              (
+                Icons.local_shipping_outlined,
+                'Delivery · ${store.deliveryFeeKes == 0 ? 'free' : kes(store.deliveryFeeKes)}',
+                store.deliveryNote ?? 'The store delivers to you.',
+              ),
+            (
+              Icons.payments_outlined,
+              'Pay the store',
+              'When you collect, or when it arrives.',
+            ),
+          ])
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(icon, size: 19, color: forest),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: '$title\n',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          TextSpan(
+                            text: body,
+                            style: const TextStyle(color: muted, fontSize: 13),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    final more = related.isEmpty || onOpen == null
+        ? null
+        : Column(
+            key: const Key('detail-related'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Also in ${p.category.label}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16,
+                ),
+              ),
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final r in related)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: Material(
+                          color: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            side: const BorderSide(color: hairline),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            key: Key('related-${r.id}'),
+                            onTap: () => onOpen!(r),
+                            child: SizedBox(
+                              width: 150,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  SizedBox(
+                                    height: 90,
+                                    child: r.photoPath == null
+                                        ? AislePhoto(r.category, radius: 0)
+                                        : PartPhoto(
+                                            r.photoPath!,
+                                            size: 150,
+                                            fit: BoxFit.contain,
+                                            background: Colors.white,
+                                            radius: 0,
+                                          ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      10,
+                                      8,
+                                      6,
+                                      8,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                r.title,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w700,
+                                                  fontSize: 13,
+                                                ),
+                                              ),
+                                              Text(
+                                                kes(r.priceKes),
+                                                style: const TextStyle(
+                                                  fontSize: 12.5,
+                                                  color: muted,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        if (onAddRelated != null)
+                                          IconButton.filled(
+                                            key: Key('related-add-${r.id}'),
+                                            tooltip: 'Add ${r.title}',
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            style: IconButton.styleFrom(
+                                              backgroundColor:
+                                                  (inCart?.call(r.id) ?? 0) > 0
+                                                  ? lime
+                                                  : forest,
+                                              foregroundColor:
+                                                  (inCart?.call(r.id) ?? 0) > 0
+                                                  ? forest
+                                                  : Colors.white,
+                                            ),
+                                            onPressed: () => onAddRelated!(r),
+                                            icon: Icon(
+                                              (inCart?.call(r.id) ?? 0) > 0
+                                                  ? Icons.check
+                                                  : Icons.add,
+                                              size: 18,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          );
     final info = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -3339,90 +3683,104 @@ class _PartDetails extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 4),
-        Text(p.title, style: heading(wide ? 28 : 24)),
+        Padding(
+          padding: EdgeInsets.only(right: wide ? 40 : 0),
+          child: Text(p.title, style: heading(wide ? 28 : 24)),
+        ),
         const SizedBox(height: 10),
-        Text(
-          kes(p.priceKes),
-          style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
-        ),
-        Text(
-          _stockText(p),
-          style: TextStyle(color: _stockInk(p), fontWeight: FontWeight.w600),
-        ),
-        if (fits != null) ...[
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: fits ? const Color(0xFFDCEFE2) : warnFill,
-              borderRadius: BorderRadius.circular(12),
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.end,
+          spacing: 10,
+          children: [
+            Text(
+              kes(p.priceKes),
+              key: const Key('detail-price'),
+              style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
             ),
-            child: Row(
-              children: [
-                Icon(
-                  fits ? Icons.check_circle : Icons.help_outline,
-                  size: 18,
-                  color: fits ? const Color(0xFF135C37) : warnInk,
+            Padding(
+              padding: const EdgeInsets.only(bottom: 5),
+              child: Text(
+                _stockText(p),
+                style: TextStyle(
+                  color: _stockInk(p),
+                  fontWeight: FontWeight.w700,
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    fits
-                        ? 'Fits the ${car!.label}'
-                        : 'Check with the store: listed for ${p.fitment}',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: fits ? const Color(0xFF135C37) : warnInk,
-                    ),
-                  ),
-                ),
-              ],
+              ),
+            ),
+          ],
+        ),
+        if (p.soldRecently > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              '${p.soldRecently} sold here in the last 30 days',
+              key: const Key('detail-sold'),
+              style: const TextStyle(color: muted, fontSize: 13),
             ),
           ),
-        ],
-        const Divider(height: 28),
-        row('Fits', p.fitment),
-        if (p.partNumber != null) row('Part number', p.partNumber!),
-        row('Condition', p.condition.label),
-        row('Sold by', store.name),
+        const SizedBox(height: 12),
+        fitBox,
+        const SizedBox(height: 14),
+        buy,
         const SizedBox(height: 16),
-        if (p.stockQty > 0)
-          qty == 0
-              ? FilledButton.icon(
-                  key: Key('detail-add-${p.id}'),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 54),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  onPressed: onAdd,
-                  icon: const Icon(Icons.add_shopping_cart),
-                  label: const Text('Add to cart'),
-                )
-              : Row(
-                  children: [
-                    const Icon(Icons.check_circle, color: forest, size: 20),
-                    const SizedBox(width: 6),
-                    const Expanded(
-                      child: Text(
-                        'In your cart',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                    QtyStepper(
-                      id: 'detail-${p.id}',
-                      qty: qty,
-                      max: p.stockQty,
-                      onChanged: onQty,
-                    ),
-                  ],
-                )
-        else
-          const Text(
-            'Out of stock. Call the store: they may get it in.',
-            style: TextStyle(color: muted),
+        const Text(
+          'Details',
+          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+        ),
+        const SizedBox(height: 4),
+        spec(Icons.directions_car_outlined, 'Fits', p.fitment),
+        if (p.partNumber != null && p.partNumber!.isNotEmpty)
+          spec(
+            Icons.tag,
+            'Part number',
+            p.partNumber!,
+            trailing: IconButton(
+              key: const Key('detail-copy-number'),
+              tooltip: 'Copy the part number',
+              visualDensity: VisualDensity.compact,
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: p.partNumber!));
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    SnackBar(content: Text('Copied ${p.partNumber}')),
+                  );
+              },
+              icon: const Icon(Icons.copy_rounded, size: 17),
+            ),
           ),
+        spec(Icons.verified_outlined, 'Condition', p.condition.label),
+        spec(Icons.category_outlined, 'Aisle', p.category.label),
+        const SizedBox(height: 12),
+        getIt,
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            _StoreMarkSmall(store.name),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    store.name,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  const Text(
+                    'Questions about this part? Ask the store.',
+                    style: TextStyle(fontSize: 12.5, color: muted),
+                  ),
+                ],
+              ),
+            ),
+            PhoneActions(
+              store.phone,
+              compact: true,
+              callKey: Key('detail-call-${p.id}'),
+            ),
+          ],
+        ),
+        if (more != null) ...[const SizedBox(height: 18), more],
       ],
     );
     if (wide) {
@@ -3440,6 +3798,7 @@ class _PartDetails extends StatelessWidget {
     }
     return SafeArea(
       child: SingleChildScrollView(
+        key: const Key('detail-scroll'),
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3448,6 +3807,31 @@ class _PartDetails extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A store's two letters, small.
+class _StoreMarkSmall extends StatelessWidget {
+  const _StoreMarkSmall(this.name);
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 40,
+    height: 40,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: forest,
+      borderRadius: BorderRadius.circular(11),
+    ),
+    child: Text(
+      storeInitials(name),
+      style: const TextStyle(
+        color: lime,
+        fontWeight: FontWeight.w800,
+        fontSize: 14,
+      ),
+    ),
+  );
 }
 
 /// "3 parts · KES 12,300  [Review order]", at the bottom while the cart has
