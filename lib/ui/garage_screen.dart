@@ -11,6 +11,7 @@ import '../models/quote.dart';
 import '../models/service_provider.dart';
 import '../models/trade.dart';
 import '../state/app_state.dart';
+import 'photos.dart';
 import 'quote_screen.dart';
 import 'store_screen.dart';
 import 'theme.dart';
@@ -44,6 +45,15 @@ enum JobStage {
 
   /// Short label on a job.
   final String pill;
+
+  /// What an empty board column says.
+  String get emptyHint => switch (this) {
+    JobStage.newRequest => 'New requests from owners nearby land here.',
+    JobStage.needsPrice => 'Jobs you take wait here for your price.',
+    JobStage.waitingOwner => 'Prices you sent, until the owner answers.',
+    JobStage.working => 'Approved work you are doing.',
+    JobStage.done => 'Finished jobs. The owner rates you.',
+  };
 
   (Color, Color) get colors => switch (this) {
     JobStage.newRequest => (lime, forest),
@@ -95,6 +105,20 @@ void openJob(BuildContext context, String requestId) {
 // Today: availability, new requests and jobs. A job board on a laptop.
 // ---------------------------------------------------------------------------
 
+/// The way into spare parts from the garage portal, when this person may
+/// order: the parts shop, and their orders.
+class GaragePartsLinks {
+  const GaragePartsLinks({required this.onShop, required this.onOrders});
+  final VoidCallback onShop;
+  final VoidCallback onOrders;
+}
+
+String _greeting(DateTime now) => now.hour < 12
+    ? 'Good morning'
+    : now.hour < 17
+    ? 'Good afternoon'
+    : 'Good evening';
+
 /// The approved mechanic's or garage's home in the garage portal.
 class GarageToday extends ConsumerStatefulWidget {
   const GarageToday({
@@ -106,8 +130,8 @@ class GarageToday extends ConsumerStatefulWidget {
   final MyListing listing;
   final VoidCallback onSignOut;
 
-  /// The way into the parts marketplace, when this person may order.
-  final Widget? parts;
+  /// Spare parts, when this person may order.
+  final GaragePartsLinks? parts;
 
   @override
   ConsumerState<GarageToday> createState() => _GarageTodayState();
@@ -133,66 +157,64 @@ class _GarageTodayState extends ConsumerState<GarageToday> {
   @override
   Widget build(BuildContext context) {
     final requests = ref.watch(inboxProvider);
-    final availability = AvailabilityCard(
-      listing: widget.listing,
-      busy: busy,
-      onSet: _set,
-    );
-    return Scaffold(
-      backgroundColor: consolePage,
-      appBar: AppBar(
-        backgroundColor: consolePage,
-        title: const Text('Today'),
-        actions: [
-          IconButton(
-            key: const Key('garage-refresh'),
-            tooltip: 'Refresh',
-            icon: const Icon(Icons.refresh),
-            onPressed: () => ref.invalidate(inboxProvider),
-          ),
-          TextButton(
-            onPressed: widget.onSignOut,
-            child: const Text('Sign out'),
-          ),
-        ],
-      ),
-      body: LayoutBuilder(
-        builder: (context, c) {
-          final list = requests.value;
-          final Widget jobs;
-          if (list == null) {
-            jobs = requests.hasError
-                ? _LoadError(onRetry: () => ref.invalidate(inboxProvider))
-                : const Center(child: CircularProgressIndicator());
-          } else {
-            jobs = const SizedBox.shrink();
-          }
-          final live = [
-            for (final r in list ?? const <IncomingRequest>[])
-              if (r.waiting || _isJob(r)) r,
-          ];
-          if (c.maxWidth >= garageBoardBreakpoint) {
-            return Row(
+    final list = requests.value;
+    final live = [
+      for (final r in list ?? const <IncomingRequest>[])
+        if (r.waiting || _isJob(r)) r,
+    ];
+    final Widget loading = requests.hasError
+        ? _LoadError(onRetry: () => ref.invalidate(inboxProvider))
+        : const Center(child: CircularProgressIndicator());
+
+    return LayoutBuilder(
+      builder: (context, c) {
+        if (c.maxWidth >= garageBoardBreakpoint) {
+          return Scaffold(
+            backgroundColor: consolePage,
+            body: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SizedBox(
-                  width: 340,
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(24, 8, 8, 24),
-                    children: [
-                      availability,
-                      if (widget.parts != null) ...[
-                        const SizedBox(height: 16),
-                        widget.parts!,
-                      ],
-                    ],
+                _GarageSidebar(
+                  listing: widget.listing,
+                  busy: busy,
+                  onSet: _set,
+                  parts: widget.parts,
+                  onSignOut: widget.onSignOut,
+                ),
+                Expanded(
+                  child: _LaptopToday(
+                    listing: widget.listing,
+                    live: list == null ? null : live,
+                    loading: loading,
+                    busy: busy,
+                    onSet: _set,
+                    parts: widget.parts,
+                    onRefresh: () => ref.invalidate(inboxProvider),
                   ),
                 ),
-                Expanded(child: list == null ? jobs : JobBoard(live)),
               ],
-            );
-          }
-          return RefreshIndicator(
+            ),
+          );
+        }
+        return Scaffold(
+          backgroundColor: consolePage,
+          appBar: AppBar(
+            backgroundColor: consolePage,
+            title: const Text('Today'),
+            actions: [
+              IconButton(
+                key: const Key('garage-refresh'),
+                tooltip: 'Refresh',
+                icon: const Icon(Icons.refresh),
+                onPressed: () => ref.invalidate(inboxProvider),
+              ),
+              TextButton(
+                onPressed: widget.onSignOut,
+                child: const Text('Sign out'),
+              ),
+            ],
+          ),
+          body: RefreshIndicator(
             onRefresh: () => ref.refresh(inboxProvider.future),
             child: ContentWidth(
               // A short page: build it all, so nothing waits on a scroll.
@@ -202,10 +224,15 @@ class _GarageTodayState extends ConsumerState<GarageToday> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    availability,
+                    AvailabilityCard(
+                      listing: widget.listing,
+                      busy: busy,
+                      onSet: _set,
+                      photo: Photos.mechanicsToyota,
+                    ),
                     const SizedBox(height: 24),
                     if (list == null)
-                      SizedBox(height: 160, child: jobs)
+                      SizedBox(height: 160, child: loading)
                     else ...[
                       _NewRequests(live),
                       const SizedBox(height: 24),
@@ -213,17 +240,728 @@ class _GarageTodayState extends ConsumerState<GarageToday> {
                     ],
                     if (widget.parts != null) ...[
                       const SizedBox(height: 24),
-                      widget.parts!,
+                      PartsPhotoCard(
+                        key: const Key('open-parts'),
+                        onTap: widget.parts!.onShop,
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton.icon(
+                        key: const Key('open-parts-orders'),
+                        onPressed: widget.parts!.onOrders,
+                        icon: const Icon(Icons.receipt_long_outlined),
+                        label: const Text('My parts orders'),
+                      ),
                     ],
                   ],
                 ),
               ),
             ),
-          );
-        },
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The left side of the garage portal on a laptop.
+class _GarageSidebar extends StatelessWidget {
+  const _GarageSidebar({
+    required this.listing,
+    required this.busy,
+    required this.onSet,
+    required this.parts,
+    required this.onSignOut,
+  });
+  final MyListing listing;
+  final bool busy;
+  final void Function(Availability) onSet;
+  final GaragePartsLinks? parts;
+  final VoidCallback onSignOut;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 288,
+    color: forest,
+    child: SafeArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(22, 22, 22, 4),
+            child: Row(
+              children: [
+                Text(
+                  'fundi',
+                  style: TextStyle(
+                    fontFamily: 'InterTight',
+                    color: Colors.white,
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                SizedBox(width: 8),
+                Text(
+                  'GARAGE',
+                  style: TextStyle(
+                    color: lime,
+                    fontSize: 11,
+                    letterSpacing: 1.6,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+              children: [
+                AvailabilityCard(
+                  listing: listing,
+                  busy: busy,
+                  onSet: onSet,
+                  flat: true,
+                ),
+                const SizedBox(height: 10),
+                const _SideItem(
+                  icon: Icons.dashboard_outlined,
+                  label: 'Today',
+                  selected: true,
+                ),
+                if (parts != null) ...[
+                  _SideItem(
+                    key: const Key('open-parts'),
+                    icon: Icons.inventory_2_outlined,
+                    label: 'Spare parts',
+                    onTap: parts!.onShop,
+                  ),
+                  _SideItem(
+                    key: const Key('open-parts-orders'),
+                    icon: Icons.receipt_long_outlined,
+                    label: 'Parts orders',
+                    onTap: parts!.onOrders,
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const Divider(color: Color(0x22FFFFFF), height: 1),
+          Padding(
+            padding: const EdgeInsets.all(10),
+            child: _SideItem(
+              icon: Icons.logout,
+              label: 'Sign out',
+              onTap: onSignOut,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _SideItem extends StatelessWidget {
+  const _SideItem({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.selected = false,
+    this.onTap,
+  });
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 2),
+    child: Material(
+      color: selected
+          ? Colors.white.withValues(alpha: 0.1)
+          : Colors.transparent,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          child: Row(
+            children: [
+              Icon(icon, size: 20, color: selected ? lime : _onForest),
+              const SizedBox(width: 12),
+              Text(
+                label,
+                style: TextStyle(
+                  color: selected ? Colors.white : _onForest,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  fontSize: 14,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// The photo at the top: who this is and whether owners can reach them.
+class _Welcome extends StatelessWidget {
+  const _Welcome({required this.listing});
+  final MyListing listing;
+
+  String _line(BuildContext context) {
+    final until = listing.availableUntil;
+    return switch (listing.availability) {
+      Availability.available when until != null =>
+        'You are Available until ${TimeOfDay.fromDateTime(until).format(context)}. '
+            'Owners nearby see you first.',
+      Availability.available =>
+        'You are Available. Owners nearby see you first.',
+      Availability.unconfirmed =>
+        'Your Available time is over. Turn it back on to get requests.',
+      Availability.busy =>
+        'You are Busy. Owners see you but are told you are busy.',
+      Availability.offline =>
+        'You are Offline. Set Available to get requests from owners nearby.',
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final on = listing.availability == Availability.available;
+    return PhotoBanner(
+      key: const Key('garage-welcome'),
+      photo: Photos.mechanicsToyota,
+      height: 176,
+      alignment: const Alignment(0, -0.35),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '${_greeting(DateTime.now())},',
+            style: const TextStyle(color: _onForest, fontSize: 14),
+          ),
+          Text(
+            listing.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: 'InterTight',
+              color: Colors.white,
+              fontSize: 30,
+              fontWeight: FontWeight.w800,
+              height: 1.15,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Container(
+                width: 9,
+                height: 9,
+                decoration: BoxDecoration(
+                  color: on ? lime : const Color(0xFFF2B84B),
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 460),
+                  child: Text(
+                    _line(context),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13.5,
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
+}
+
+/// The main side on a laptop: welcome, numbers, then the board.
+class _LaptopToday extends ConsumerWidget {
+  const _LaptopToday({
+    required this.listing,
+    required this.live,
+    required this.loading,
+    required this.busy,
+    required this.onSet,
+    required this.parts,
+    required this.onRefresh,
+  });
+  final MyListing listing;
+  final List<IncomingRequest>? live;
+  final Widget loading;
+  final bool busy;
+  final void Function(Availability) onSet;
+  final GaragePartsLinks? parts;
+  final VoidCallback onRefresh;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final list = live;
+    final now = DateTime.now();
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return LayoutBuilder(
+      builder: (context, c) {
+        final roomy = c.maxHeight >= 700;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(28, 18, 20, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Today',
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          '${days[now.weekday - 1]} ${now.day} ${months[now.month - 1]}',
+                          style: const TextStyle(color: muted, fontSize: 13),
+                        ),
+                      ],
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    key: const Key('garage-refresh'),
+                    onPressed: onRefresh,
+                    icon: const Icon(Icons.refresh, size: 18),
+                    label: const Text('Refresh'),
+                  ),
+                ],
+              ),
+            ),
+            if (roomy)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(28, 0, 28, 16),
+                child: _Welcome(listing: listing),
+              ),
+            if (list == null)
+              Expanded(child: loading)
+            else ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(28, 0, 28, 16),
+                child: _TodayNumbers(list),
+              ),
+              Expanded(
+                child: list.isEmpty
+                    ? SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(28, 0, 28, 28),
+                        child: _EmptyToday(
+                          listing: listing,
+                          busy: busy,
+                          onSet: onSet,
+                          parts: parts,
+                        ),
+                      )
+                    : JobBoard(list),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Four numbers across the top: what needs doing, and the money in play.
+class _TodayNumbers extends ConsumerWidget {
+  const _TodayNumbers(this.list);
+  final List<IncomingRequest> list;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final counts = {for (final s in JobStage.values) s: 0};
+    final money = {for (final s in JobStage.values) s: 0};
+    for (final r in list) {
+      final q = _isJob(r) ? ref.watch(inboxQuoteProvider(r.id)).value : null;
+      final s = stageOf(r, q);
+      counts[s] = counts[s]! + 1;
+      money[s] = money[s]! + (q?.totalKes ?? 0);
+    }
+    final tiles = [
+      (
+        'New requests',
+        '${counts[JobStage.newRequest]}',
+        'Take or pass',
+        Icons.notifications_active_outlined,
+        counts[JobStage.newRequest]! > 0,
+      ),
+      (
+        'Write the price',
+        '${counts[JobStage.needsPrice]}',
+        'Jobs you took',
+        Icons.edit_note,
+        counts[JobStage.needsPrice]! > 0,
+      ),
+      (
+        'Waiting for owner',
+        kes(money[JobStage.waitingOwner]!),
+        '${counts[JobStage.waitingOwner]} ${counts[JobStage.waitingOwner] == 1 ? 'price' : 'prices'} sent',
+        Icons.hourglass_top,
+        false,
+      ),
+      (
+        'Approved work',
+        kes(money[JobStage.working]! + money[JobStage.done]!),
+        '${counts[JobStage.working]! + counts[JobStage.done]!} ${counts[JobStage.working]! + counts[JobStage.done]! == 1 ? 'job' : 'jobs'}',
+        Icons.payments_outlined,
+        false,
+      ),
+    ];
+    return Row(
+      key: const Key('garage-numbers'),
+      children: [
+        for (final (i, (label, value, sub, icon, hot)) in tiles.indexed) ...[
+          if (i > 0) const SizedBox(width: 12),
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: hot ? lime : Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: hot ? lime : hairline),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: hot ? forest : tint,
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: Icon(icon, size: 20, color: hot ? lime : forest),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: hot ? forest : muted,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          value,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: ink,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        Text(
+                          sub,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: hot ? forest : muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// No requests and no jobs: say why, what to do, and how a job moves.
+class _EmptyToday extends StatelessWidget {
+  const _EmptyToday({
+    required this.listing,
+    required this.busy,
+    required this.onSet,
+    required this.parts,
+  });
+  final MyListing listing;
+  final bool busy;
+  final void Function(Availability) onSet;
+  final GaragePartsLinks? parts;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = listing.availability == Availability.available;
+    const steps = [
+      (
+        Icons.touch_app_outlined,
+        'Take the job',
+        'A new request shows here. Take it or pass.',
+      ),
+      (
+        Icons.call_outlined,
+        'Call and price it',
+        'Call the owner, look at the car, send your price.',
+      ),
+      (
+        Icons.thumb_up_alt_outlined,
+        'Owner approves',
+        'They see every line before you start.',
+      ),
+      (
+        Icons.check_circle_outline,
+        'Mark it done',
+        'The owner rates you. Good ratings bring more work.',
+      ),
+    ];
+    return Column(
+      key: const Key('garage-empty'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: hairline),
+          ),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'No requests yet',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          on
+                              ? 'You are Available, so owners nearby are matched with you first. '
+                                    'A new request shows here, and we text you too. Keep your phone near.'
+                              : 'Owners can only send you requests while you are Available. '
+                                    'Turn it on when you are ready to take work.',
+                          style: const TextStyle(color: muted, height: 1.45),
+                        ),
+                        const SizedBox(height: 16),
+                        if (!on)
+                          FilledButton.icon(
+                            key: const Key('empty-set-available'),
+                            onPressed: busy
+                                ? null
+                                : () => onSet(Availability.available),
+                            icon: const Icon(Icons.bolt),
+                            label: const Text('I am available now'),
+                          )
+                        else if (parts != null)
+                          OutlinedButton.icon(
+                            onPressed: parts!.onShop,
+                            icon: const Icon(Icons.inventory_2_outlined),
+                            label: const Text('Stock up on spare parts'),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                const Expanded(
+                  flex: 2,
+                  child: AssetPhoto(
+                    Photos.youngMechanic,
+                    alignment: Alignment(0.2, -0.3),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 20),
+        const Text(
+          'How a job moves',
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final (i, (icon, title, body)) in steps.indexed) ...[
+              if (i > 0) const SizedBox(width: 12),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: hairline),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 24,
+                            height: 24,
+                            alignment: Alignment.center,
+                            decoration: const BoxDecoration(
+                              color: forest,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Text(
+                              '${i + 1}',
+                              style: const TextStyle(
+                                color: lime,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          const Spacer(),
+                          Icon(icon, size: 20, color: muted),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        title,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        body,
+                        style: const TextStyle(
+                          color: muted,
+                          fontSize: 12.5,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Spare parts as a picture: the way in from the garage's phone screen.
+class PartsPhotoCard extends StatelessWidget {
+  const PartsPhotoCard({super.key, required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: forest,
+    clipBehavior: Clip.antiAlias,
+    borderRadius: BorderRadius.circular(18),
+    child: InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 132),
+        child: Stack(
+          children: [
+            const Positioned.fill(child: AssetPhoto(Photos.partsShelves)),
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [
+                      forest.withValues(alpha: 0.95),
+                      forest.withValues(alpha: 0.35),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.all(18),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          'Order spare parts',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          'From checked stores near you. Pick up or get it delivered.',
+                          style: TextStyle(color: _onForest, fontSize: 13),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(width: 12),
+                  CircleAvatar(
+                    radius: 20,
+                    backgroundColor: lime,
+                    child: Icon(Icons.arrow_forward, color: forest),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class _LoadError extends StatelessWidget {
@@ -250,10 +988,22 @@ class AvailabilityCard extends StatelessWidget {
     required this.listing,
     required this.busy,
     required this.onSet,
+    this.showName = true,
+    this.flat = false,
+    this.photo,
   });
+
+  /// A photo under the green, on the phone's Today screen.
+  final String? photo;
   final MyListing listing;
   final bool busy;
   final void Function(Availability) onSet;
+
+  /// Off where the name already shows above, in the welcome photo.
+  final bool showName;
+
+  /// On the portal's green sidebar: a lighter panel, no card of its own.
+  final bool flat;
 
   String _statusLine(BuildContext context) {
     final until = listing.availableUntil;
@@ -272,52 +1022,67 @@ class AvailabilityCard extends StatelessWidget {
     final a = listing.availability;
     return Container(
       key: const Key('garage-availability'),
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(flat ? 14 : 16),
       decoration: BoxDecoration(
-        color: forest,
-        borderRadius: BorderRadius.circular(20),
+        color: flat ? Colors.white.withValues(alpha: 0.06) : forest,
+        borderRadius: BorderRadius.circular(flat ? 16 : 20),
+        image: photo == null
+            ? null
+            : DecorationImage(
+                image: AssetImage(photo!),
+                fit: BoxFit.cover,
+                alignment: const Alignment(0.6, -0.4),
+                colorFilter: ColorFilter.mode(
+                  forest.withValues(alpha: 0.84),
+                  BlendMode.srcOver,
+                ),
+              ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(
-                  listing.name,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
+          if (showName)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Text(
+                    listing.name,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: lime.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(99),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.check, size: 14, color: lime),
-                    SizedBox(width: 4),
-                    Text(
-                      'Verified',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: lime.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.check, size: 14, color: lime),
+                      SizedBox(width: 4),
+                      Text(
+                        'Verified',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
           const SizedBox(height: 4),
           const Text(
             'Taking jobs now?',
@@ -868,59 +1633,32 @@ class JobBoard extends ConsumerWidget {
     for (final r in list) {
       columns[stageOf(r, quotes[r.id])]!.add(r);
     }
-    int total(JobStage s) =>
-        columns[s]!.fold(0, (sum, r) => sum + (quotes[r.id]?.totalKes ?? 0));
     return Column(
       key: const Key('job-board'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 24, 16),
-          child: Wrap(
-            spacing: 24,
-            runSpacing: 12,
-            crossAxisAlignment: WrapCrossAlignment.end,
-            alignment: WrapAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    'Job board',
-                    style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
-                  ),
-                  Text(
-                    '${list.length} ${list.length == 1 ? 'job' : 'jobs'} · tap a job to call the owner or send your price',
-                    style: const TextStyle(color: muted),
-                  ),
-                ],
-              ),
-              Wrap(
-                spacing: 24,
-                children: [
-                  _Stat('Waiting for owner', kes(total(JobStage.waitingOwner))),
-                  _Stat(
-                    'Approved',
-                    kes(total(JobStage.working) + total(JobStage.done)),
-                  ),
-                ],
-              ),
-            ],
+          padding: const EdgeInsets.fromLTRB(28, 0, 28, 10),
+          child: Text(
+            'Job board · ${list.length} ${list.length == 1 ? 'job' : 'jobs'} · tap a job to call the owner or send your price',
+            style: const TextStyle(color: muted, fontSize: 13),
           ),
         ),
         Expanded(
           child: LayoutBuilder(
             builder: (context, c) {
               const gap = 12.0;
-              final n = JobStage.values.length;
-              final width = math.max(
-                190.0,
-                (c.maxWidth - 40 - gap * (n - 1)) / n,
+              // New requests hold the owner's words and Take / Pass, so
+              // that column is half as wide again as the others.
+              double share(JobStage s) => s == JobStage.newRequest ? 1.5 : 1;
+              final shares = JobStage.values.fold(0.0, (t, s) => t + share(s));
+              final unit = math.max(
+                180.0,
+                (c.maxWidth - 56 - gap * (JobStage.values.length - 1)) / shares,
               );
               return SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(16, 0, 24, 24),
+                padding: const EdgeInsets.fromLTRB(28, 0, 28, 24),
                 child: SizedBox(
                   height: c.maxHeight - 24,
                   child: Row(
@@ -929,7 +1667,7 @@ class JobBoard extends ConsumerWidget {
                       for (final (i, s) in JobStage.values.indexed) ...[
                         if (i > 0) const SizedBox(width: gap),
                         SizedBox(
-                          width: width,
+                          width: unit * share(s),
                           child: _BoardColumn(s, columns[s]!, quotes),
                         ),
                       ],
@@ -943,29 +1681,6 @@ class JobBoard extends ConsumerWidget {
       ],
     );
   }
-}
-
-class _Stat extends StatelessWidget {
-  const _Stat(this.label, this.value);
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Text(label, style: const TextStyle(color: muted, fontSize: 12)),
-      Text(
-        value,
-        style: const TextStyle(
-          fontWeight: FontWeight.w800,
-          fontSize: 18,
-          fontFeatures: [FontFeature.tabularFigures()],
-        ),
-      ),
-    ],
-  );
 }
 
 class _BoardColumn extends StatelessWidget {
@@ -988,6 +1703,17 @@ class _BoardColumn extends StatelessWidget {
         children: [
           Row(
             children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: stage == JobStage.newRequest
+                      ? forest
+                      : stage.colors.$2,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   stage.column,
@@ -1017,9 +1743,24 @@ class _BoardColumn extends StatelessWidget {
           const SizedBox(height: 10),
           Expanded(
             child: items.isEmpty
-                ? const Text(
-                    'Nothing here',
-                    style: TextStyle(color: muted, fontSize: 13),
+                ? Align(
+                    alignment: Alignment.topCenter,
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFD5D3CB)),
+                      ),
+                      child: Text(
+                        stage.emptyHint,
+                        style: const TextStyle(
+                          color: muted,
+                          fontSize: 12.5,
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
                   )
                 : ListView.separated(
                     itemCount: items.length,

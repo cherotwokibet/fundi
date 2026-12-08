@@ -12,6 +12,7 @@ import '../state/app_state.dart';
 import 'admin_screen.dart';
 import 'garage_screen.dart';
 import 'parts_screen.dart';
+import 'photos.dart';
 import 'shop_screen.dart';
 import 'store_screen.dart';
 import 'theme.dart';
@@ -857,8 +858,9 @@ class _Panel extends StatelessWidget {
       ],
     );
     if (compact) {
-      return Container(
-        color: forest,
+      return _PhotoBack(
+        photo: _panelPhoto(portal),
+        compact: true,
         padding: EdgeInsets.fromLTRB(
           24,
           MediaQuery.paddingOf(context).top + 20,
@@ -875,8 +877,8 @@ class _Panel extends StatelessWidget {
         ),
       );
     }
-    return Container(
-      color: forest,
+    return _PhotoBack(
+      photo: _panelPhoto(portal),
       padding: const EdgeInsets.fromLTRB(48, 40, 48, 40),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -927,6 +929,56 @@ class _Panel extends StatelessWidget {
   }
 }
 
+String _panelPhoto(Portal p) => switch (p) {
+  Portal.parts || Portal.store => Photos.partsShelves,
+  Portal.admin => Photos.nairobiGarage,
+  _ => Photos.womanMechanic,
+};
+
+/// The sign-in panel's background: a photo under the brand green, darker
+/// where the words are.
+class _PhotoBack extends StatelessWidget {
+  const _PhotoBack({
+    required this.photo,
+    required this.padding,
+    required this.child,
+    this.compact = false,
+  });
+  final String photo;
+  final EdgeInsets padding;
+  final Widget child;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      Positioned.fill(child: AssetPhoto(photo)),
+      Positioned.fill(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              stops: compact ? null : const [0, 0.45, 0.8],
+              colors: compact
+                  ? [
+                      forest.withValues(alpha: 0.82),
+                      forest.withValues(alpha: 0.95),
+                    ]
+                  : [
+                      forest.withValues(alpha: 0.30),
+                      forest.withValues(alpha: 0.72),
+                      forest.withValues(alpha: 0.97),
+                    ],
+            ),
+          ),
+        ),
+      ),
+      Padding(padding: padding, child: child),
+    ],
+  );
+}
+
 class _Assurance extends StatelessWidget {
   const _Assurance();
 
@@ -965,10 +1017,24 @@ class _ManageScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = listing;
     if (l.status == ListingStatus.approved) {
+      final access = ref.watch(accessProvider).value;
       return GarageToday(
         listing: l,
         onSignOut: () => _signOut(ref),
-        parts: const _PartsEntry(),
+        parts: access == null || access.buyers.isEmpty
+            ? null
+            : GaragePartsLinks(
+                onShop: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => PartsMarketScreen(access: access),
+                  ),
+                ),
+                onOrders: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => BuyerOrdersScreen(access: access),
+                  ),
+                ),
+              ),
       );
     }
     return Scaffold(
@@ -1150,49 +1216,6 @@ class _DocumentsState extends ConsumerState<_Documents> {
               : 'Upload the two required documents to start verification.',
         ),
       ],
-    );
-  }
-}
-
-/// Opens the spare parts marketplace from an approved listing.
-class _PartsEntry extends ConsumerWidget {
-  const _PartsEntry();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final access = ref.watch(accessProvider).value;
-    if (access == null || access.buyers.isEmpty) return const SizedBox.shrink();
-    return Material(
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: hairline),
-      ),
-      child: ListTile(
-        key: const Key('open-parts'),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        leading: Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: tint,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: const Icon(Icons.inventory_2_outlined, color: forest),
-        ),
-        title: const Text(
-          'Order spare parts',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
-        subtitle: const Text('From verified parts shops near you.'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => PartsMarketScreen(access: access),
-          ),
-        ),
-      ),
     );
   }
 }
