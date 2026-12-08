@@ -163,6 +163,16 @@ picture marked **Example photo**, so nobody takes it for the part.
   address on the right. The About box grows with its text so dragging over it
   scrolls the page on a phone.
 
+- **Customers, second pass:** the four numbers now carry a line each (average
+  order, share of the month in the last 7 days, how many regulars). Groups with
+  counts: All, Regulars, New this month, Gone quiet (the gone-quiet banner opens
+  that group). Sort chips sit beside the search. On a laptop the table adds an
+  average order and a bar comparing each customer's spend with the best one.
+  **Tapping a customer** opens their page (a side panel on a laptop, a sheet on a
+  phone): call and WhatsApp, orders, spent, average, what they buy most, and
+  every order with its status. Uses the store's orders already loaded, so no
+  new backend call.
+
 No database change. 89 Flutter tests, 17 SQL test files.
 
 ## Store parts on quotes, ordered for the job (7 Dec 2026)

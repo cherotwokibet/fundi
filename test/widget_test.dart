@@ -1409,6 +1409,27 @@ void main() {
       await tester.tap(find.byKey(const Key('customers-sort-recent')));
       await tester.pumpAndSettle();
       expect(find.text('Sample: Baraka Mobile Mechanic'), findsOneWidget);
+      // One order is not yet a regular; they are new this month.
+      await tester.enterText(find.byKey(const Key('customers-search')), '');
+      await tester.ensureVisible(
+        find.byKey(const Key('customers-group-regular')),
+      );
+      await tester.tap(find.byKey(const Key('customers-group-regular')));
+      await tester.pumpAndSettle();
+      expect(find.text('Nobody here right now.'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('customers-group-fresh')));
+      await tester.pumpAndSettle();
+      // Tapping a customer shows their orders.
+      await tester.ensureVisible(find.byKey(Key('customer-${buyer.id}')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('customer-${buyer.id}')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('customer-detail')), findsOneWidget);
+      expect(find.byKey(Key('customer-order-$id')), findsOneWidget);
+      expect(find.text('Buys most'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('customer-close')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('customer-detail')), findsNothing);
 
       // Storefront: the address, and the owner changes the details.
       await tester.tap(find.byKey(const Key('shop-tab-storefront')));
