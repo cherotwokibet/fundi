@@ -36,8 +36,25 @@ void showSafetySheet(BuildContext context) {
 class _SafetySheet extends ConsumerWidget {
   const _SafetySheet();
 
+  static const steps = [
+    (
+      Icons.directions_walk_rounded,
+      'Move people away from traffic if you can.',
+    ),
+    (
+      Icons.warning_amber_rounded,
+      'Turn on hazard lights. Put out a warning triangle.',
+    ),
+    (
+      Icons.local_hospital_outlined,
+      'If anyone is hurt or in danger, call now.',
+    ),
+  ];
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final place = ref.watch(locationProvider).value?.label;
+    final first = emergencyNumbers.first;
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
@@ -46,15 +63,130 @@ class _SafetySheet extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text('Are you safe?', style: heading(28)),
-            const SizedBox(height: 10),
-            const Text(
-              '1. Move people away from traffic if you can.\n'
-              '2. Turn on hazard lights; put out a warning triangle.\n'
-              '3. If anyone is hurt or in danger, call now.',
-              style: TextStyle(fontSize: 15, height: 1.6),
+            const SizedBox(height: 12),
+            for (final (icon, text) in steps)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: const BoxDecoration(
+                        color: warnFill,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(icon, size: 18, color: warnInk),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 5),
+                        child: Text(
+                          text,
+                          style: const TextStyle(fontSize: 15, height: 1.4),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 6),
+            // The main number, big and red: the one thing to do in a hurry.
+            Material(
+              color: danger,
+              borderRadius: BorderRadius.circular(18),
+              child: InkWell(
+                key: Key('sos-${first.number}'),
+                borderRadius: BorderRadius.circular(18),
+                onTap: () => ref.read(dialerProvider)(first.number),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 72),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 10,
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.call, color: Colors.white, size: 26),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Call ${first.number}',
+                                style: heading(26, color: Colors.white),
+                              ),
+                              Text(
+                                first.note,
+                                style: const TextStyle(
+                                  color: Color(0xFFFFE3E0),
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
-            const SizedBox(height: 14),
-            for (final e in emergencyNumbers) ...[
+            if (place != null && place.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Container(
+                key: const Key('sos-place'),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: hairline),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.place_outlined, color: forest, size: 20),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text.rich(
+                        TextSpan(
+                          text: 'Tell them where you are: ',
+                          style: const TextStyle(color: muted),
+                          children: [
+                            TextSpan(
+                              text: place,
+                              style: const TextStyle(
+                                color: ink,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
+            const Text(
+              'OTHER NUMBERS',
+              style: TextStyle(
+                color: muted,
+                fontWeight: FontWeight.w700,
+                fontSize: 12,
+                letterSpacing: 1.2,
+              ),
+            ),
+            const SizedBox(height: 8),
+            for (final e in emergencyNumbers.skip(1)) ...[
               Material(
                 color: Colors.white,
                 shape: RoundedRectangleBorder(
@@ -107,7 +239,9 @@ class _SafetySheet extends ConsumerWidget {
               ),
               const SizedBox(height: 10),
             ],
+            const SizedBox(height: 4),
             TextButton(
+              key: const Key('sos-close'),
               onPressed: () => Navigator.pop(context),
               child: const Text('When you\'re safe, find a mechanic'),
             ),

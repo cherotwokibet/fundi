@@ -281,14 +281,14 @@ void main() {
     Future<void> findMatch(WidgetTester tester) async {
       await tester.tap(find.byKey(const Key('home-find')));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('find-submit')),
-        120,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await tester.ensureVisible(find.byKey(const Key('find-submit')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('find-submit')));
       await tester.pumpAndSettle();
+      if (find.byKey(const Key('request-mechanic')).evaluate().isNotEmpty) {
+        await tester.ensureVisible(find.byKey(const Key('request-mechanic')));
+        await tester.pumpAndSettle();
+      }
     }
 
     testWidgets('find me: no category needed; nothing is sent before the '
@@ -476,6 +476,8 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('complaint-refund')));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('complaint-send')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('complaint-send')));
       await tester.pumpAndSettle();
       expect(find.textContaining('Kenyan mobile number'), findsOneWidget);
@@ -485,6 +487,8 @@ void main() {
         find.byKey(const Key('complaint-phone')),
         '0712 345 678',
       );
+      await tester.ensureVisible(find.byKey(const Key('complaint-send')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('complaint-send')));
       await tester.pumpAndSettle();
       expect(find.text('We got your report'), findsOneWidget);
@@ -503,13 +507,29 @@ void main() {
       await tester.tap(find.byKey(const Key('status-report')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('complaint-message')), 'bad');
+      await tester.ensureVisible(find.byKey(const Key('complaint-send')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('complaint-send')));
       await tester.pumpAndSettle();
       expect(find.text('Say in a few words what went wrong.'), findsOneWidget);
+      // A common reason goes in with one tap and comes out with another.
+      String note() => tester
+          .widget<TextField>(find.byKey(const Key('complaint-message')))
+          .controller!
+          .text;
+      await tester.tap(find.byKey(const Key('complaint-reason-2')));
+      await tester.pump();
+      expect(note(), 'Work not finished. bad');
+      expect(find.text('Say in a few words what went wrong.'), findsNothing);
+      await tester.tap(find.byKey(const Key('complaint-reason-2')));
+      await tester.pump();
+      expect(note(), 'bad');
       await tester.enterText(
         find.byKey(const Key('complaint-message')),
         'They asked for cash before starting',
       );
+      await tester.ensureVisible(find.byKey(const Key('complaint-send')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('complaint-send')));
       await tester.pumpAndSettle();
       expect(find.text('We got your report'), findsOneWidget);
@@ -524,12 +544,46 @@ void main() {
       await tester.tap(find.byKey(const Key('home-find')));
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.byKey(const Key('add-voice')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('add-voice')));
       await tester.pump();
       expect(find.textContaining('Stop ('), findsOneWidget);
       await tester.tap(find.byKey(const Key('add-voice')));
       await tester.pump();
-      expect(find.text('Voice note added'), findsOneWidget);
+      expect(find.textContaining('Voice note added'), findsOneWidget);
+      // Taking it off brings the button back; record again.
+      await tester.tap(find.byKey(const Key('remove-voice')));
+      await tester.pump();
+      expect(find.byKey(const Key('voice-added')), findsNothing);
+      await tester.tap(find.byKey(const Key('add-voice')));
+      await tester.pump();
+      expect(find.byKey(const Key('recording')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('add-voice')));
+      await tester.pump();
+      expect(find.byKey(const Key('voice-added')), findsOneWidget);
+
+      // A common problem goes into the note with one tap, and out with two.
+      await tester.tap(find.byKey(const Key('symptom-1')));
+      await tester.pump();
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('note')))
+            .controller!
+            .text,
+        'Flat tyre.',
+      );
+      await tester.tap(find.byKey(const Key('symptom-0')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('symptom-1')));
+      await tester.pump();
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('note')))
+            .controller!
+            .text,
+        "Won't start.",
+      );
 
       await tester.tap(find.byKey(const Key('add-photo')));
       await tester.pumpAndSettle();
@@ -543,10 +597,14 @@ void main() {
       await tester.pumpAndSettle();
       // The owner is told exactly what will be shared.
       expect(
-        find.textContaining('your location, 1 photo and 1 voice note'),
+        find.textContaining(
+          'your location, your note, 1 photo and 1 voice note',
+        ),
         findsOneWidget,
       );
       expect(repo.lastAttachments, isNull);
+      await tester.ensureVisible(find.byKey(const Key('request-mechanic')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('request-mechanic')));
       await tester.pumpAndSettle();
       expect(repo.lastAttachments, (photo: true, voice: true));
@@ -562,14 +620,27 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('home-my-repair')));
+      // Home says who has the repair, in a card that opens it.
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home-repair-card')),
+          matching: find.text('Waiting for Otieno Mobile Mechanic'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('home-repair-card')));
       await tester.pumpAndSettle();
       expect(find.text('Waiting for confirmation'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('home-my-repair')));
+      await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('cancel-request')));
       await tester.pumpAndSettle();
       expect(find.text('Find me a mechanic'), findsOneWidget);
       expect(find.byKey(const Key('home-my-repair')), findsNothing);
+      expect(find.byKey(const Key('home-repair-card')), findsNothing);
       expect(await repo.myOpenRequest(), isNull);
     });
 
@@ -687,9 +758,16 @@ void main() {
       await tester.tap(find.byKey(const Key('home-safety')));
       await tester.pumpAndSettle();
       expect(find.text('Are you safe?'), findsOneWidget);
+      // Where the owner is, ready to read out to the operator.
+      expect(find.byKey(const Key('sos-place')), findsOneWidget);
       await tester.tap(find.byKey(const Key('sos-999')));
       await tester.pump();
       expect(dialed, ['999']);
+      await tester.ensureVisible(find.byKey(const Key('sos-1199')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('sos-1199')));
+      await tester.pump();
+      expect(dialed, ['999', '1199']);
     });
 
     testWidgets('browse card: freshness, checks in words, fee and what it '
@@ -4061,6 +4139,8 @@ void main() {
     ) async {
       await pumpApproved(tester);
       expect(find.text('2 owners are waiting for an answer'), findsOneWidget);
+      // The mechanic knows how long they have before it goes to someone else.
+      expect(find.byKey(const Key('garage-answer-soon')), findsNWidgets(2));
 
       expect(find.textContaining('clicking sound'), findsOneWidget);
       expect(
@@ -4378,6 +4458,15 @@ void main() {
         expect(find.byKey(Key('board-$c')), findsOneWidget);
       }
       expect(find.byKey(const Key('request-r1')), findsOneWidget);
+      // Short labels fit the narrow column.
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('voice-r1')),
+          matching: find.text('Voice note'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('within 5 minutes'), findsOneWidget);
       await tester.tap(find.byKey(const Key('accept-r1')));
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 5));

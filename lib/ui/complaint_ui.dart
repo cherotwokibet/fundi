@@ -6,6 +6,7 @@ import '../models/complaint.dart';
 import '../models/trade.dart';
 import '../state/app_state.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 /// "Report a problem": the owner says what went wrong in their own words and
 /// can ask for their money back. Nothing else to fill in, no sign-up.
@@ -17,8 +18,10 @@ Future<bool> showReportProblem(
 }) async {
   final sent = await showModalBottomSheet<bool>(
     context: context,
+    constraints: sheetConstraints,
     isScrollControlled: true,
     showDragHandle: true,
+    backgroundColor: page,
     builder: (_) => _ReportSheet(requestId: requestId, mechanic: mechanic),
   );
   return sent == true;
@@ -39,6 +42,34 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
   bool refund = false;
   bool busy = false;
   String? error;
+  String? messageError;
+
+  /// What usually goes wrong, in owners' words. A tap puts it in the
+  /// message; the owner can add the details.
+  static const reasons = [
+    'Charged more than we agreed',
+    'The problem came back',
+    'Work not finished',
+    'They did not come',
+    'Rude or unsafe',
+  ];
+
+  bool _has(String r) => message.text.contains(r);
+
+  void _toggle(String r) {
+    var text = message.text.trim();
+    if (_has(r)) {
+      text = text.replaceFirst('$r.', '').replaceFirst(r, '');
+      text = text.replaceAll(RegExp(r'\s{2,}'), ' ').trim();
+    } else {
+      text = text.isEmpty ? '$r.' : '$r. $text';
+    }
+    setState(() {
+      message.text = text;
+      messageError = null;
+    });
+    message.selection = TextSelection.collapsed(offset: message.text.length);
+  }
 
   @override
   void dispose() {
@@ -50,12 +81,13 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
   Future<void> _send() async {
     final text = message.text.trim();
     if (text.length < 10) {
-      setState(() => error = 'Say in a few words what went wrong.');
+      setState(() => messageError = 'Say in a few words what went wrong.');
       return;
     }
     setState(() {
       busy = true;
       error = null;
+      messageError = null;
     });
     try {
       await ref
@@ -81,6 +113,20 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final field = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: const BorderSide(color: Color(0xFFC9D0CA)),
+    );
+    InputDecoration deco(String label, {String? hint, String? helper}) =>
+        InputDecoration(
+          labelText: label,
+          hintText: hint,
+          helperText: helper,
+          filled: true,
+          fillColor: Colors.white,
+          border: field,
+          enabledBorder: field,
+        );
     return Padding(
       padding: EdgeInsets.fromLTRB(
         16,
@@ -93,61 +139,148 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Report a problem', style: heading(22)),
+            Text('Report a problem', style: heading(24)),
             const SizedBox(height: 4),
             Text(
-              'Tell us what went wrong with the work by ${widget.mechanic}. '
-              'They can answer, then Fundi decides.',
+              'Tell us what went wrong with the work by ${widget.mechanic}.',
               style: const TextStyle(color: muted, fontSize: 14, height: 1.4),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
+            Wrap(
+              key: const Key('complaint-reasons'),
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (i, r) in reasons.indexed)
+                  FilterChip(
+                    key: Key('complaint-reason-$i'),
+                    label: Text(r),
+                    selected: _has(r),
+                    showCheckmark: true,
+                    checkmarkColor: lime,
+                    selectedColor: forest,
+                    backgroundColor: Colors.white,
+                    side: BorderSide(color: _has(r) ? forest : hairline),
+                    shape: const StadiumBorder(),
+                    labelStyle: TextStyle(
+                      color: _has(r) ? Colors.white : ink,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    onSelected: (_) => _toggle(r),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
             TextField(
               key: const Key('complaint-message'),
               controller: message,
               maxLength: 500,
               maxLines: 4,
-              minLines: 2,
+              minLines: 3,
               autofocus: true,
-              decoration: const InputDecoration(
-                labelText: 'What went wrong?',
-                border: OutlineInputBorder(),
+              textCapitalization: TextCapitalization.sentences,
+              onChanged: (_) => setState(() => messageError = null),
+              decoration: deco(
+                'What went wrong?',
+                hint: 'In your own words',
+              ).copyWith(errorText: messageError),
+            ),
+            const SizedBox(height: 4),
+            Material(
+              color: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(color: refund ? forest : hairline),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: SwitchListTile(
+                key: const Key('complaint-refund'),
+                title: const Text(
+                  'I want my money back',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: const Text(
+                  'Fundi checks first. If we agree, it comes by M-Pesa.',
+                ),
+                value: refund,
+                onChanged: (v) => setState(() => refund = v),
               ),
             ),
-            SwitchListTile(
-              key: const Key('complaint-refund'),
-              contentPadding: EdgeInsets.zero,
-              title: const Text('I want my money back'),
-              value: refund,
-              onChanged: (v) => setState(() => refund = v),
-            ),
-            if (refund)
+            if (refund) ...[
+              const SizedBox(height: 12),
               TextField(
                 key: const Key('complaint-phone'),
                 controller: phone,
                 keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(
-                  labelText: 'M-Pesa number for the refund',
-                  hintText: '0712 345 678',
-                  helperText: 'Only Fundi sees this number.',
-                  border: OutlineInputBorder(),
+                decoration: deco(
+                  'M-Pesa number for the refund',
+                  hint: '0712 345 678',
+                  helper: 'Only Fundi sees this number.',
                 ),
               ),
+            ],
+            const SizedBox(height: 14),
+            const _NextSteps(),
             if (error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
+              Container(
+                key: const Key('complaint-error'),
+                margin: const EdgeInsets.only(top: 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFCEDEC),
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 child: Text(error!, style: const TextStyle(color: danger)),
               ),
-            const SizedBox(height: 12),
-            FilledButton(
+            const SizedBox(height: 14),
+            BigButton(
               key: const Key('complaint-send'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(52),
-              ),
-              onPressed: busy ? null : _send,
-              child: const Text('Send report'),
+              kind: ButtonKind.forest,
+              label: 'Send report',
+              busy: busy,
+              onPressed: _send,
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// What happens after the owner sends a report, so nobody wonders.
+class _NextSteps extends StatelessWidget {
+  const _NextSteps();
+
+  @override
+  Widget build(BuildContext context) {
+    const steps = [
+      'The mechanic can answer.',
+      'Fundi looks at both sides and decides.',
+      'The outcome shows on your home screen.',
+    ];
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: tint,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'What happens next',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          for (final (i, s) in steps.indexed)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                '${i + 1}. $s',
+                style: const TextStyle(fontSize: 14, height: 1.35),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -184,25 +317,63 @@ class OwnerComplaintCard extends StatelessWidget {
         c.adminNote ?? '',
       ),
     };
-    return Card(
+    final (icon, fill) = switch (c.status) {
+      ComplaintStatus.open => (Icons.hourglass_top, tint),
+      ComplaintStatus.upheld => (Icons.check_circle_outline, lime),
+      ComplaintStatus.rejected => (Icons.info_outline, tint),
+    };
+    return Container(
       key: const Key('owner-complaint'),
       margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              title,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: hairline),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
+            child: Icon(icon, color: forest, size: 22),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'YOUR REPORT',
+                  style: TextStyle(
+                    color: muted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.1,
+                  ),
+                ),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  body.trim(),
+                  style: const TextStyle(
+                    color: muted,
+                    fontSize: 14,
+                    height: 1.4,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              body.trim(),
-              style: const TextStyle(color: muted, fontSize: 14, height: 1.4),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

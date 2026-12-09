@@ -72,6 +72,9 @@ class HomeScreen extends ConsumerWidget {
       ],
     );
     final safety = _SafetyLink(onTap: () => showSafetySheet(context));
+    final repair = open == null
+        ? null
+        : _RepairCard(open, onTap: () => go(const RequestStatusScreen()));
 
     if (isWide(context)) {
       return Scaffold(
@@ -90,6 +93,10 @@ class HomeScreen extends ConsumerWidget {
                       const SizedBox(height: 8),
                       const RateCard(),
                       const LastJobProblem(),
+                      if (repair != null) ...[
+                        repair,
+                        const SizedBox(height: 12),
+                      ],
                       const SizedBox(height: 8),
                       ConstrainedBox(
                         // Tall enough to feel like a page, short enough that
@@ -158,6 +165,10 @@ class HomeScreen extends ConsumerWidget {
                           const SizedBox(height: 8),
                           const RateCard(),
                           const LastJobProblem(),
+                          if (repair != null) ...[
+                            repair,
+                            const SizedBox(height: 10),
+                          ],
                           Expanded(child: hero),
                           const SizedBox(height: 10),
                           browse,
@@ -172,6 +183,94 @@ class HomeScreen extends ConsumerWidget {
                 ),
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Shown while this phone has a repair under way, so the owner never has to
+/// hunt for it: who has it and what happens now, one tap from the full page.
+class _RepairCard extends StatelessWidget {
+  const _RepairCard(this.request, {required this.onTap});
+  final OwnerRequest request;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = request;
+    final who = r.providerName ?? 'the next free mechanic';
+    final accepted = r.status == OwnerRequestStatus.accepted;
+    final title = accepted ? '$who said yes' : 'Waiting for $who';
+    final body = accepted
+        ? (r.providerIsMobile
+              ? 'They are on the way to you. Tap to call or see the price.'
+              : 'Drive to their garage. Tap to call or see the price.')
+        : 'Sent ${agoText(r.createdAt)}. Most answer within 5 minutes.';
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: forest, width: 1.5),
+      ),
+      child: InkWell(
+        key: const Key('home-repair-card'),
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+          child: Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: const BoxDecoration(
+                  color: tint,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  accepted ? Icons.handyman_outlined : Icons.hourglass_top,
+                  color: forest,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'YOUR REPAIR',
+                      style: TextStyle(
+                        color: muted,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.1,
+                      ),
+                    ),
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      body,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: muted,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Icon(Icons.chevron_right, color: forest),
+            ],
           ),
         ),
       ),

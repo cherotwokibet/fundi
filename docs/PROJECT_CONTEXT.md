@@ -303,6 +303,43 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Car owner: Find a mechanic, home, safety and reports (9 Dec 2026)
+
+- **Find a mechanic.** Common problems are one tap ("Won't start", "Flat tyre",
+  "Battery is dead", "Overheating", "Strange noise", "Brakes", "Warning light on",
+  "Leaking"). A tap puts the words in the note and a second tap takes them out;
+  the note stays optional. Recording shows a red bar with the time and the 1-minute
+  limit. A photo shows as a thumbnail and the voice note with its length, each with
+  its own remove button. The button says "Find a garage" when the car can be driven.
+  A line under it says nothing is sent yet. The form is one scrolling column, not a
+  lazy list.
+- **Your match.** The box under the mechanic now says what they will get and what
+  happens next: they answer within 5 minutes or it goes to the next free mechanic,
+  and the owner approves the price before any work starts. "Not this one? See 2 more
+  free nearby" when there are others.
+- **Owner home.** While a repair is open, a "Your repair" card sits above the main
+  panel: who has it and what happens now ("Waiting for Otieno… Sent 3 min ago" or
+  "Otieno said yes. They are on the way to you."). One tap opens it. The "My repair"
+  button in the header stays.
+- **Safety sheet.** The three steps have icons. 999 is one big red button; the
+  owner's area is shown under it so they can tell the operator where they are. 112
+  and 1199 follow under "Other numbers".
+- **Report a problem.** Five common reasons are one tap ("Charged more than we
+  agreed", "The problem came back", "Work not finished", "They did not come", "Rude
+  or unsafe") and go into the message, which the owner can add to. The "too short"
+  message shows on the field itself. The money-back switch says Fundi checks first
+  and pays by M-Pesa. A "What happens next" box lists the three steps. The report
+  card on the home screen has an icon and a "Your report" label.
+
+## Garage: new requests, second look (9 Dec 2026)
+
+- Each new request's header says "answer within 5 min", since after 5 minutes it
+  goes to the next free mechanic. The laptop job board says the same in its top line.
+- On the laptop board the photo and voice buttons use short labels ("Voice note",
+  "Photo") so they sit side by side in the column.
+
+No database change. 112 Flutter tests, 18 SQL test files.
+
 ## Admin console: numbers as people say them, tabs in sight (9 Dec 2026)
 
 The overview, live requests, directory, shops, complaints and activity pages already had

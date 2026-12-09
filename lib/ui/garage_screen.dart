@@ -1241,6 +1241,7 @@ class _NewRequests extends StatelessWidget {
               : '${waiting.length} owners are waiting for an answer',
           style: const TextStyle(color: muted, fontSize: 13),
         ),
+
         const SizedBox(height: 10),
         if (waiting.isEmpty)
           const Text(
@@ -1438,7 +1439,16 @@ class _RequestCardState extends ConsumerState<RequestCard> {
                       fontSize: 13,
                     ),
                   ),
-                  const Spacer(),
+                  // After 5 minutes without an answer the request goes on
+                  // to the next free mechanic.
+                  const Expanded(
+                    child: Text(
+                      ' · answer within 5 min',
+                      key: Key('garage-answer-soon'),
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: forest, fontSize: 13),
+                    ),
+                  ),
                   Text(
                     agoText(r.createdAt),
                     style: const TextStyle(
@@ -1482,7 +1492,7 @@ class _RequestCardState extends ConsumerState<RequestCard> {
                   ),
                 if (r.photoPath != null || r.voicePath != null) ...[
                   const SizedBox(height: 10),
-                  MediaButtons(r),
+                  MediaButtons(r, compact: compact),
                 ],
                 const SizedBox(height: 12),
                 Row(
@@ -1518,8 +1528,11 @@ class _RequestCardState extends ConsumerState<RequestCard> {
 
 /// See the owner's photo, play their voice note.
 class MediaButtons extends ConsumerStatefulWidget {
-  const MediaButtons(this.request, {super.key});
+  const MediaButtons(this.request, {super.key, this.compact = false});
   final IncomingRequest request;
+
+  /// Short labels, for a narrow job board column.
+  final bool compact;
 
   @override
   ConsumerState<MediaButtons> createState() => _MediaButtonsState();
@@ -1591,9 +1604,13 @@ class _MediaButtonsState extends ConsumerState<MediaButtons> {
       foregroundColor: forest,
       backgroundColor: tint,
       side: BorderSide.none,
-      minimumSize: const Size(0, 44),
+      minimumSize: Size(0, widget.compact ? 40 : 44),
+      padding: widget.compact
+          ? const EdgeInsets.symmetric(horizontal: 12)
+          : null,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     );
+    final short = widget.compact;
     return Wrap(
       spacing: 8,
       runSpacing: 8,
@@ -1604,7 +1621,13 @@ class _MediaButtonsState extends ConsumerState<MediaButtons> {
             style: style,
             onPressed: _toggleVoice,
             icon: Icon(playing ? Icons.stop : Icons.play_arrow_rounded),
-            label: Text(playing ? 'Stop' : 'Play voice note'),
+            label: Text(
+              playing
+                  ? 'Stop'
+                  : short
+                  ? 'Voice note'
+                  : 'Play voice note',
+            ),
           ),
         if (r.photoPath != null)
           OutlinedButton.icon(
@@ -1612,7 +1635,7 @@ class _MediaButtonsState extends ConsumerState<MediaButtons> {
             style: style,
             onPressed: _showPhoto,
             icon: const Icon(Icons.photo_outlined),
-            label: const Text('See photo'),
+            label: Text(short ? 'Photo' : 'See photo'),
           ),
       ],
     );
@@ -1645,7 +1668,8 @@ class JobBoard extends ConsumerWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(28, 0, 28, 10),
           child: Text(
-            'Job board · ${list.length} ${list.length == 1 ? 'job' : 'jobs'} · tap a job to call the owner or send your price',
+            'Job board · ${list.length} ${list.length == 1 ? 'job' : 'jobs'} · tap a job to call the owner or send your price'
+            '${columns[JobStage.newRequest]!.isEmpty ? '' : ' · answer new requests within 5 minutes, or they go to the next free mechanic'}',
             style: const TextStyle(color: muted, fontSize: 13),
           ),
         ),
