@@ -315,7 +315,9 @@ No new steps for owners. These changes make what is already there clearer.
   "Call (mechanic)" turns soft, so Approve is the one lime button on the screen. Once the
   quote is answered, the call button is lime again.
 - **Mechanics nearby: every filter in sight.** On a phone, "Garages" was cut off past the
-  edge of the screen. The filters now wrap onto a second line.
+  edge of the screen. The filters now wrap onto a second line. The title and filters
+  scroll with the list, so a small phone with large text (320 px wide, text 1.5 times
+  size) still has room for the cards.
 - **A filter that matches nobody says so.** For example, "No checked garages near here
   yet", followed by how many other checked mechanics are nearby, and "Show everyone". Before,
   it told the owner to try another area.
