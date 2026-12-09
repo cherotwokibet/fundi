@@ -2492,6 +2492,53 @@ void main() {
       );
     });
 
+    testWidgets('on a phone, a count up top jumps to its orders, and the '
+        'oldest new order comes first', (tester) async {
+      await pumpApp(tester, portal: Portal.parts);
+      final dir = account.directory;
+      final mechanicParts = SamplePartsRepository(
+        dir,
+        () => SampleDirectory.mechanicPhone,
+      );
+      dir.claim(SampleDirectory.mechanicPhone);
+      final buyer = dir.listingOwnedBy(SampleDirectory.mechanicPhone)!;
+      for (final id in ['part1', 'part3', 'part1', 'part3']) {
+        await mechanicParts.placeOrder(
+          buyerId: buyer.id,
+          lines: [(partId: id, qty: 1)],
+        );
+      }
+      // The first order came in an hour ago; the rest just now.
+      final first = dir.orders.first;
+      first.order = first.order.withStatus(
+        first.order.status,
+        placedAt: DateTime.now().subtract(const Duration(hours: 1)),
+      );
+      final last = dir.orders.last.order.id;
+      dir.orders.last.order = dir.orders.last.order.withStatus(
+        OrderStatus.ready,
+      );
+      await signIn(tester, '0711 000 002');
+      await tester.tap(find.byKey(const Key('shop-tab-orders')));
+      await tester.pumpAndSettle();
+      final oldest = tester.getTopLeft(
+        find.byKey(Key('order-${first.order.id}')),
+      );
+      final newer = tester.getTopLeft(
+        find.byKey(Key('order-${dir.orders[1].order.id}')),
+      );
+      expect(oldest.dy, lessThan(newer.dy));
+      expect(find.text('Waiting 1 h'), findsOneWidget);
+
+      // The ready order is far down; its count takes you there.
+      final ready = find.byKey(Key('order-$last'));
+      expect(ready.hitTestable(), findsNothing);
+      await tester.tap(find.byKey(const Key('summary-ready')));
+      await tester.pumpAndSettle();
+      expect(ready.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a parts shop on a laptop sees orders in columns and what '
         'is running low', (tester) async {
       await pumpApp(tester, portal: Portal.parts);
@@ -2535,8 +2582,23 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(inColumn('preparing'), findsNothing);
-      await tester.enterText(find.byKey(const Key('shop-orders-search')), '');
+      // It says so, the counts up top stay whole, and one tap clears it.
+      expect(
+        find.text('No open order matches "shock absorber"'),
+        findsOneWidget,
+      );
+      expect(find.text('No match here'), findsNWidgets(3));
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('kpi-preparing')),
+          matching: find.text('1'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('shop-orders-search-clear')));
       await tester.pumpAndSettle();
+      expect(inColumn('preparing'), findsOneWidget);
+      expect(find.byKey(const Key('shop-orders-found')), findsNothing);
       // Done orders have their own list; a cancelled one lands there.
       await SamplePartsRepository(
         dir,

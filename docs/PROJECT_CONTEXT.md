@@ -303,6 +303,20 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Store: the Orders page, third look (9 Dec 2026)
+
+- Each stage lists the oldest order first, so the buyer who has waited longest is served first.
+  The New stage's hint says so.
+- On a phone, the New / Getting ready / Ready counts in the green header are buttons: a tap
+  scrolls to that stage. The orders list is built in full so the jump always lands.
+- Search: a clear (x) in the box; a line under it says how many open (or done) orders match,
+  with "Show all orders". On a laptop, a column the search empties says "No match here"
+  instead of "Nothing here", and the running-low strip steps aside while searching.
+- The counts up top (laptop tiles, phone header) stay whole while a search narrows the lists.
+- `PartsOrder.withStatus` takes an optional `placedAt`, used by tests.
+
+No database change. 108 Flutter tests, 18 SQL test files.
+
 ## Store: sign-in, second look (9 Dec 2026)
 
 - The /store sign-in says who it is for: mechanics and garages Fundi has checked.

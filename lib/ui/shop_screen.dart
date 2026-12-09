@@ -695,6 +695,33 @@ class _OrdersPanelState extends State<_OrdersPanel> {
   /// false: the open orders board; true: orders already done.
   bool done = false;
   String query = '';
+  final searchText = TextEditingController();
+
+  /// Each stage's heading on a phone, so its count above can jump to it.
+  final heads = {
+    for (final k in ['new', 'preparing', 'ready']) k: GlobalKey(),
+  };
+
+  @override
+  void dispose() {
+    searchText.dispose();
+    super.dispose();
+  }
+
+  void _clearSearch() {
+    searchText.clear();
+    setState(() => query = '');
+  }
+
+  void _jump(String stage) {
+    final c = heads[stage]?.currentContext;
+    if (c == null) return;
+    Scrollable.ensureVisible(
+      c,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+    );
+  }
 
   bool _matches(PartsOrder o) {
     final q = query.trim().toLowerCase();
@@ -710,10 +737,16 @@ class _OrdersPanelState extends State<_OrdersPanel> {
     final orders = widget.orders;
     final wide = widget.wide;
     final line = widget.line;
+    // Oldest first: the buyer who has waited longest is served first.
     List<PartsOrder> by(OrderStatus s) => [
       for (final o in orders)
         if (o.status == s && _matches(o)) o,
-    ];
+    ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    // The counts up top stay whole while a search narrows the lists.
+    int all(OrderStatus s) => orders.where((o) => o.status == s).length;
+    final allNew = all(OrderStatus.placed);
+    final allPreparing = all(OrderStatus.confirmed);
+    final allReady = all(OrderStatus.ready);
     final fresh = by(OrderStatus.placed);
     final preparing = by(OrderStatus.confirmed);
     final ready = by(OrderStatus.ready);
@@ -740,14 +773,16 @@ class _OrdersPanelState extends State<_OrdersPanel> {
         'New, not confirmed',
         'new',
         fresh,
+        allNew,
         const Color(0xFF8DB82E),
         Icons.notifications_active_outlined,
-        'Confirm it, so the buyer knows you have the part.',
+        'Confirm it, so the buyer knows you have the part. Oldest first.',
       ),
       _Stage(
         'Getting ready',
         'preparing',
         preparing,
+        allPreparing,
         infoInk,
         Icons.inventory_2_outlined,
         'Pack the parts, then mark the order ready.',
@@ -756,6 +791,7 @@ class _OrdersPanelState extends State<_OrdersPanel> {
         'Ready for pickup',
         'ready',
         ready,
+        allReady,
         const Color(0xFFC98A12),
         Icons.storefront_outlined,
         'Hand it over, or send it out, then mark it collected.',
@@ -777,13 +813,23 @@ class _OrdersPanelState extends State<_OrdersPanel> {
       onChanged: (v) => setState(() => done = v),
       full: !wide,
     );
+    final searching = query.trim().isNotEmpty;
     final search = TextField(
       key: const Key('shop-orders-search'),
+      controller: searchText,
       onChanged: (v) => setState(() => query = v),
       decoration: InputDecoration(
         isDense: true,
         hintText: 'Order number, buyer or part',
         prefixIcon: const Icon(Icons.search, size: 20),
+        suffixIcon: searching
+            ? IconButton(
+                key: const Key('shop-orders-search-clear'),
+                tooltip: 'Clear the search',
+                onPressed: _clearSearch,
+                icon: const Icon(Icons.close, size: 18),
+              )
+            : null,
         filled: true,
         fillColor: Colors.white,
         border: OutlineInputBorder(
@@ -797,53 +843,104 @@ class _OrdersPanelState extends State<_OrdersPanel> {
       ),
     );
     final lowStrip = low.isEmpty ? null : _LowStock(low, widget.onEditPart);
+    final matchCount = done
+        ? finished.length
+        : fresh.length + preparing.length + ready.length;
+    // While searching: how many match, and a way back to all.
+    final found = !searching
+        ? null
+        : Row(
+            key: const Key('shop-orders-found'),
+            children: [
+              Expanded(
+                child: Text(
+                  matchCount == 0
+                      ? 'No ${done ? 'done' : 'open'} order matches "${query.trim()}"'
+                      : '$matchCount ${done ? 'done' : 'open'} '
+                            '${matchCount == 1 ? 'order matches' : 'orders match'} '
+                            '"${query.trim()}"',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13, color: muted),
+                ),
+              ),
+              TextButton(
+                key: const Key('shop-orders-show-all'),
+                onPressed: _clearSearch,
+                child: const Text('Show all orders'),
+              ),
+            ],
+          );
 
     if (!wide) {
       final openEmpty = groups.every((g) => g.list.isEmpty);
-      return ListView(
+      // Built in full (not lazily), so a count up top can jump to its
+      // stage however far down it is.
+      return SingleChildScrollView(
         key: const Key('shop-orders'),
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-        children: [
-          _PhoneSummary(shopName: widget.shopName, line: line, groups: groups),
-          if (orders.isEmpty)
-            const _NoOrders()
-          else ...[
-            const SizedBox(height: 12),
-            viewSwitch,
-            const SizedBox(height: 10),
-            search,
-            if (!done) ...[
-              if (openEmpty)
-                _Quiet(
-                  query.trim().isEmpty
-                      ? 'No open orders. New ones show up here by themselves.'
-                      : 'No open order matches that search.',
-                ),
-              for (final g in groups)
-                if (g.list.isNotEmpty) ...[
-                  const SizedBox(height: 20),
-                  _Group(g.title, g.list.length, dot: g.color),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 18, top: 2, bottom: 8),
-                    child: Text(
-                      g.hint,
-                      style: const TextStyle(fontSize: 13, color: muted),
-                    ),
-                  ),
-                  for (final o in g.list)
-                    Padding(
-                      key: Key('group-${g.key}-${o.id}'),
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: card(o),
-                    ),
-                ],
-              if (lowStrip != null) ...[const SizedBox(height: 14), lowStrip],
-            ] else ...[
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _PhoneSummary(
+              shopName: widget.shopName,
+              line: line,
+              groups: groups,
+              onTap: done
+                  ? null
+                  : (k) {
+                      if (searching) _clearSearch();
+                      WidgetsBinding.instance.addPostFrameCallback(
+                        (_) => _jump(k),
+                      );
+                    },
+            ),
+            if (orders.isEmpty)
+              const _NoOrders()
+            else ...[
               const SizedBox(height: 12),
-              _DoneList(finished, wide: false),
+              viewSwitch,
+              const SizedBox(height: 10),
+              search,
+              if (found != null) ...[const SizedBox(height: 4), found],
+              if (!done) ...[
+                if (openEmpty && !searching)
+                  const _Quiet(
+                    'No open orders. New ones show up here by themselves.',
+                  ),
+                for (final g in groups)
+                  if (g.list.isNotEmpty) ...[
+                    const SizedBox(height: 20),
+                    KeyedSubtree(
+                      key: heads[g.key],
+                      child: _Group(g.title, g.list.length, dot: g.color),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(
+                        left: 18,
+                        top: 2,
+                        bottom: 8,
+                      ),
+                      child: Text(
+                        g.hint,
+                        style: const TextStyle(fontSize: 13, color: muted),
+                      ),
+                    ),
+                    for (final o in g.list)
+                      Padding(
+                        key: Key('group-${g.key}-${o.id}'),
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: card(o),
+                      ),
+                  ],
+                if (lowStrip != null) ...[const SizedBox(height: 14), lowStrip],
+              ] else ...[
+                const SizedBox(height: 12),
+                _DoneList(finished, wide: false),
+              ],
             ],
           ],
-        ],
+        ),
       );
     }
 
@@ -867,8 +964,8 @@ class _OrdersPanelState extends State<_OrdersPanel> {
                             line,
                             key: const Key('shop-orders-line'),
                             style: TextStyle(
-                              color: fresh.isEmpty ? muted : ink,
-                              fontWeight: fresh.isEmpty
+                              color: allNew == 0 ? muted : ink,
+                              fontWeight: allNew == 0
                                   ? FontWeight.w400
                                   : FontWeight.w700,
                             ),
@@ -897,21 +994,21 @@ class _OrdersPanelState extends State<_OrdersPanel> {
               for (final (i, (label, value, key, icon, hot)) in [
                 (
                   'New, not confirmed',
-                  '${fresh.length}',
+                  '$allNew',
                   'kpi-new',
                   Icons.notifications_active_outlined,
-                  fresh.isNotEmpty,
+                  allNew > 0,
                 ),
                 (
                   'To get ready',
-                  '${preparing.length}',
+                  '$allPreparing',
                   'kpi-preparing',
                   Icons.inventory_2_outlined,
                   false,
                 ),
                 (
                   'Waiting for pickup',
-                  '${ready.length}',
+                  '$allReady',
                   'kpi-ready',
                   Icons.storefront_outlined,
                   false,
@@ -937,10 +1034,11 @@ class _OrdersPanelState extends State<_OrdersPanel> {
               ],
             ],
           ),
-          if (lowStrip != null && !done) ...[
+          if (lowStrip != null && !done && !searching) ...[
             const SizedBox(height: 12),
             lowStrip,
           ],
+          if (found != null) ...[const SizedBox(height: 8), found],
           const SizedBox(height: 16),
           Expanded(
             child: done
@@ -975,7 +1073,10 @@ class _OrdersPanelState extends State<_OrdersPanel> {
                                   child: g.list.isEmpty
                                       ? Align(
                                           alignment: Alignment.topCenter,
-                                          child: _EmptyColumn(g),
+                                          child: _EmptyColumn(
+                                            g,
+                                            searching: searching,
+                                          ),
                                         )
                                       : ListView.separated(
                                           itemCount: g.list.length,
@@ -1096,6 +1197,7 @@ class _Stage {
     this.title,
     this.key,
     this.list,
+    this.total,
     this.color,
     this.icon,
     this.hint,
@@ -1103,6 +1205,9 @@ class _Stage {
   final String title;
   final String key;
   final List<PartsOrder> list;
+
+  /// How many are at this stage, whatever the search.
+  final int total;
   final Color color;
   final IconData icon;
 
@@ -1174,8 +1279,11 @@ class _Kpi extends StatelessWidget {
 
 /// An empty board column says what will land there.
 class _EmptyColumn extends StatelessWidget {
-  const _EmptyColumn(this.g);
+  const _EmptyColumn(this.g, {this.searching = false});
   final _Stage g;
+
+  /// Empty because of the search, not because the stage is clear.
+  final bool searching;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -1189,13 +1297,13 @@ class _EmptyColumn extends StatelessWidget {
       children: [
         Icon(g.icon, color: muted, size: 26),
         const SizedBox(height: 8),
-        const Text(
-          'Nothing here',
-          style: TextStyle(fontWeight: FontWeight.w700),
+        Text(
+          searching ? 'No match here' : 'Nothing here',
+          style: const TextStyle(fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 2),
         Text(
-          g.hint,
+          searching ? 'Clear the search to see every order.' : g.hint,
           textAlign: TextAlign.center,
           style: const TextStyle(color: muted, fontSize: 13),
         ),
@@ -1210,10 +1318,14 @@ class _PhoneSummary extends StatelessWidget {
     required this.shopName,
     required this.line,
     required this.groups,
+    this.onTap,
   });
   final String shopName;
   final String line;
   final List<_Stage> groups;
+
+  /// Jump to a stage's orders.
+  final ValueChanged<String>? onTap;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -1245,46 +1357,53 @@ class _PhoneSummary extends StatelessWidget {
             for (final (i, g) in groups.indexed) ...[
               if (i > 0) const SizedBox(width: 8),
               Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: i == 0 && g.list.isNotEmpty
-                        ? lime
-                        : Colors.white.withValues(alpha: 0.1),
+                child: Material(
+                  color: i == 0 && g.total > 0
+                      ? lime
+                      : Colors.white.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    key: Key('summary-${g.key}'),
                     borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${g.list.length}',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: i == 0 && g.list.isNotEmpty
-                              ? forest
-                              : Colors.white,
-                        ),
+                    onTap: onTap == null || g.total == 0
+                        ? null
+                        : () => onTap!(g.key),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
                       ),
-                      Text(
-                        switch (g.key) {
-                          'new' => 'New',
-                          'preparing' => 'Getting ready',
-                          _ => 'Ready',
-                        },
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: i == 0 && g.list.isNotEmpty
-                              ? forest
-                              : const Color(0xFFCFE0D6),
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${g.total}',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              color: i == 0 && g.total > 0
+                                  ? forest
+                                  : Colors.white,
+                            ),
+                          ),
+                          Text(
+                            switch (g.key) {
+                              'new' => 'New',
+                              'preparing' => 'Getting ready',
+                              _ => 'Ready',
+                            },
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: i == 0 && g.total > 0
+                                  ? forest
+                                  : const Color(0xFFCFE0D6),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),

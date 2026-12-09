@@ -802,7 +802,7 @@ class PartsOrder {
   final List<OrderItem> items;
   final String? note;
 
-  PartsOrder withStatus(OrderStatus s) => PartsOrder(
+  PartsOrder withStatus(OrderStatus s, {DateTime? placedAt}) => PartsOrder(
     id: id,
     shopId: shopId,
     shopName: shopName,
@@ -811,7 +811,7 @@ class PartsOrder {
     buyerPhone: buyerPhone,
     status: s,
     totalKes: totalKes,
-    createdAt: createdAt,
+    createdAt: placedAt ?? createdAt,
     items: items,
     note: note,
     fulfilment: fulfilment,
