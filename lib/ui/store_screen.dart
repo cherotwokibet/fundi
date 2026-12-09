@@ -4834,11 +4834,43 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
   /// Popular parts from the same store, for "You might also need".
   List<PartListing> more = [];
 
+  /// Places this buyer had parts delivered to before, newest first.
+  List<String> pastPlaces = [];
+
   @override
   void initState() {
     super.initState();
     _loadMore();
     _recheck();
+    _loadPlaces();
+  }
+
+  /// Up to three places from earlier deliveries, so a garage that has
+  /// typed its address once does not type it again.
+  Future<void> _loadPlaces() async {
+    final b = buyer;
+    if (b == null) return;
+    try {
+      final orders = await ref.read(partsProvider).buyerOrders([b.orgId]);
+      orders.sort((x, y) => y.createdAt.compareTo(x.createdAt));
+      final seen = <String>{};
+      final list = <String>[];
+      for (final o in orders) {
+        final at = o.deliveryPlace?.trim() ?? '';
+        if (at.isEmpty || !seen.add(at.toLowerCase())) continue;
+        list.add(at);
+        if (list.length == 3) break;
+      }
+      if (mounted && buyer == b) setState(() => pastPlaces = list);
+    } catch (_) {
+      // Typing the place still works.
+    }
+  }
+
+  void _usePlace(String at) {
+    place.text = at;
+    place.selection = TextSelection.collapsed(offset: at.length);
+    setState(() => placeMissing = false);
   }
 
   /// What changed since the parts went into the cart, in words.
@@ -5321,6 +5353,50 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
                           : null,
                     ),
               ),
+              if (pastPlaces.isNotEmpty &&
+                  !pastPlaces.contains(place.text.trim()))
+                Padding(
+                  key: const Key('place-past'),
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Delivered to before',
+                        style: TextStyle(fontSize: 12.5, color: muted),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final (i, at) in pastPlaces.indexed)
+                            ActionChip(
+                              key: Key('place-past-$i'),
+                              avatar: const Icon(
+                                Icons.history,
+                                size: 16,
+                                color: forest,
+                              ),
+                              label: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 280,
+                                ),
+                                child: Text(
+                                  at,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              backgroundColor: Colors.white,
+                              side: const BorderSide(color: hairline),
+                              onPressed: () => _usePlace(at),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
             ],
           ],
         );
@@ -5335,7 +5411,9 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
               textCapitalization: TextCapitalization.sentences,
               decoration: _field(
                 'Note for the store (optional)',
-                'Collect at 4pm, or call before you send',
+                how == Fulfilment.delivery
+                    ? 'Call when you reach the gate'
+                    : 'I will collect at 4pm',
                 Icons.chat_bubble_outline,
               ),
             ),
@@ -5348,7 +5426,13 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
                   for (final b in widget.access.buyers)
                     DropdownMenuItem(value: b, child: Text(b.orgName)),
                 ],
-                onChanged: (b) => setState(() => buyer = b),
+                onChanged: (b) {
+                  setState(() {
+                    buyer = b;
+                    pastPlaces = [];
+                  });
+                  _loadPlaces();
+                },
               ),
             ],
           ],
@@ -5432,6 +5516,38 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
                     ],
                   ),
                 ),
+              const Divider(height: 28),
+              Row(
+                key: const Key('checkout-ask'),
+                children: [
+                  _StoreMarkSmall(s.name),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Questions first?',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          'Call the store · '
+                          '${localPhone(s.phone).replaceAll(' ', '\u00A0')}',
+                          style: const TextStyle(fontSize: 12.5, color: muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  PhoneActions(
+                    s.phone,
+                    compact: true,
+                    callKey: const Key('checkout-call'),
+                  ),
+                ],
+              ),
               if (withButton) ...[
                 if (error != null)
                   Padding(
@@ -5554,7 +5670,10 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
                                 const SizedBox(width: 6),
                                 Expanded(
                                   child: Text(
-                                    how == Fulfilment.delivery
+                                    how == Fulfilment.delivery && fee > 0
+                                        ? 'Nothing to pay now. Parts ${kes(widget.cart.subtotal)} '
+                                              '+ delivery ${kes(fee)}, paid when it arrives.'
+                                        : how == Fulfilment.delivery
                                         ? 'Nothing to pay now. Pay the store when it arrives.'
                                         : 'Nothing to pay now. Pay the store when you collect.',
                                     style: const TextStyle(

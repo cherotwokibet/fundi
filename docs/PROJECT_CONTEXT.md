@@ -303,6 +303,24 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Store: Checkout, second look (9 Dec 2026)
+
+The buyer's checkout at /store: cart, how to get it, note, summary, Send.
+
+- **Places delivered to before are one tap.** Choosing delivery shows "Delivered to
+  before" with up to three earlier delivery places for this buyer (newest first, no
+  repeats). A tap fills the box. Once a place is in the box, the suggestions step aside. A
+  first delivery shows none. They come from the buyer's own past orders; nothing new is
+  stored.
+- **The phone bar shows the sum.** With a delivery fee it reads "Nothing to pay now. Parts
+  KES 7,900 + delivery KES 300, paid when it arrives."
+- **Questions first? Call the store.** The summary ends with the store's number, kept on
+  one line, with call and text buttons, for checking a part before sending.
+- **The note hint fits the choice:** "I will collect at 4pm" for pickup, "Call when you
+  reach the gate" for delivery.
+
+No database change. 111 Flutter tests, 18 SQL test files.
+
 ## Store: Order details, second look (9 Dec 2026)
 
 The full view of one order, opened from Home, a customer or past orders.

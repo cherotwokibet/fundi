@@ -2132,9 +2132,14 @@ void main() {
       await tester.ensureVisible(find.byKey(const Key('place-order')));
       await tester.pumpAndSettle();
       expect(
-        find.text('Nothing to pay now. Pay the store when it arrives.'),
+        find.text(
+          'Nothing to pay now. Parts KES 6,800 + delivery KES 300, '
+          'paid when it arrives.',
+        ),
         findsOneWidget,
       );
+      // A first delivery has no earlier places to offer.
+      expect(find.byKey(const Key('place-past')), findsNothing);
       final before = account.directory.orders.length;
       await tester.tap(find.byKey(const Key('place-order')));
       await tester.pumpAndSettle();
@@ -2213,6 +2218,50 @@ void main() {
       await tester.tap(find.byKey(const Key('again-part1')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('cart-bar')), findsOneWidget);
+
+      // Next time, the place delivered to before is one tap.
+      await tester.tap(find.byKey(const Key('cart-review')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('fulfil-delivery')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('fulfil-delivery')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('place-past-0')));
+      await tester.pumpAndSettle();
+      expect(find.text('Delivered to before'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('place-past-0')));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('delivery-place')),
+        -200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('checkout')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('delivery-place')))
+            .controller!
+            .text,
+        'Sample Garage, Thika Road near Roysambu',
+      );
+      // Once used, the suggestion steps aside.
+      expect(find.byKey(const Key('place-past')), findsNothing);
+      // The store can be called before sending.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('checkout-ask')),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('checkout')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(find.textContaining('0711\u00A0000\u00A0002'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
