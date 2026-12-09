@@ -231,10 +231,15 @@ class _State extends ConsumerState<RequestStatusScreen> {
           ),
           const SizedBox(height: 16),
           _QuoteCard(requestId: r.id, mechanic: name),
+          // While a price waits for an answer, Approve is the one bright
+          // button; calling stays a tap away.
           BigButton(
             key: const Key('status-call'),
             label: 'Call $name',
             icon: Icons.call,
+            kind: quote?.status == QuoteStatus.sent
+                ? ButtonKind.tint
+                : ButtonKind.lime,
             onPressed: () => _call(r),
           ),
           TextButton(
@@ -284,7 +289,10 @@ class _State extends ConsumerState<RequestStatusScreen> {
           title: 'Mechanic accepts',
           note: late
               ? 'No answer yet. Try calling, or call someone else.'
-              : 'This screen updates by itself.',
+              : r.rematchCount >= 3
+              ? 'Waiting ${_waitText(waited)}. This screen updates by itself.'
+              : 'Waiting ${_waitText(waited)}. Most answer within 5 minutes. '
+                    'If not, we send it to the next free mechanic for you.',
         ),
         const SizedBox(height: 16),
         BigButton(
@@ -306,6 +314,10 @@ class _State extends ConsumerState<RequestStatusScreen> {
       ],
     );
   }
+
+  /// "under a minute", "1 min", "4 min".
+  static String _waitText(Duration d) =>
+      d.inMinutes < 1 ? 'under a minute' : '${d.inMinutes} min';
 
   Widget _layout({
     required String title,

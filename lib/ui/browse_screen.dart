@@ -35,10 +35,14 @@ class _State extends ConsumerState<BrowseScreen> {
               padding: EdgeInsets.fromLTRB(16, 0, 16, 0),
               child: ScreenTitle('Mechanics nearby', subtitle: LocationBar()),
             ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
+            // Every choice in sight: on a narrow phone they wrap rather
+            // than hide past the edge.
+            Padding(
+              key: const Key('browse-filters'),
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-              child: Row(
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: [
                   for (final (f, label) in const [
                     (_Filter.all, 'All'),
@@ -46,13 +50,11 @@ class _State extends ConsumerState<BrowseScreen> {
                     (_Filter.mobile, 'Comes to you'),
                     (_Filter.garage, 'Garages'),
                   ])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: _FilterChip(
-                        label: label,
-                        selected: filter == f,
-                        onTap: () => setState(() => filter = f),
-                      ),
+                    _FilterChip(
+                      key: Key('browse-filter-${f.name}'),
+                      label: label,
+                      selected: filter == f,
+                      onTap: () => setState(() => filter = f),
                     ),
                 ],
               ),
@@ -89,6 +91,23 @@ class _State extends ConsumerState<BrowseScreen> {
                       body:
                           'You can still call any of them: many pick up '
                           'even when busy.',
+                      action: FilledButton(
+                        key: const Key('browse-show-all'),
+                        onPressed: () => setState(() => filter = _Filter.all),
+                        child: const Text('Show everyone'),
+                      ),
+                    );
+                  }
+                  if (list.isEmpty && all.isNotEmpty) {
+                    return _Message(
+                      icon: Icons.filter_alt_off_outlined,
+                      title: filter == _Filter.garage
+                          ? 'No checked garages near here yet'
+                          : 'No checked mechanics who come to you near here yet',
+                      body:
+                          '${all.length} other checked '
+                          '${all.length == 1 ? 'mechanic is' : 'mechanics are'} '
+                          'nearby.',
                       action: FilledButton(
                         key: const Key('browse-show-all'),
                         onPressed: () => setState(() => filter = _Filter.all),
@@ -188,6 +207,7 @@ class _State extends ConsumerState<BrowseScreen> {
 
 class _FilterChip extends StatelessWidget {
   const _FilterChip({
+    super.key,
     required this.label,
     required this.selected,
     required this.onTap,

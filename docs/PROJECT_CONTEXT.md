@@ -303,6 +303,25 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Car owner: waiting, quote and browse (9 Dec 2026)
+
+No new steps for owners. These changes make what is already there clearer.
+
+- **Waiting for a mechanic says what happens next.** "Waiting 2 min. Most answer within
+  5 minutes. If not, we send it to the next free mechanic for you." This matches what the
+  server does. Once the request has been sent on three times, the line no longer promises
+  that.
+- **One bright button while a price waits.** While the owner has a price to approve,
+  "Call (mechanic)" turns soft, so Approve is the one lime button on the screen. Once the
+  quote is answered, the call button is lime again.
+- **Mechanics nearby: every filter in sight.** On a phone, "Garages" was cut off past the
+  edge of the screen. The filters now wrap onto a second line.
+- **A filter that matches nobody says so.** For example, "No checked garages near here
+  yet", followed by how many other checked mechanics are nearby, and "Show everyone". Before,
+  it told the owner to try another area.
+
+No database change. 112 Flutter tests, 18 SQL test files.
+
 ## Store: the part form and the empty cart (9 Dec 2026)
 
 **Add or change a part** (shop side):

@@ -21,6 +21,7 @@ import 'package:fundi/models/quote.dart';
 import 'package:fundi/models/service_provider.dart';
 import 'package:fundi/models/trade.dart';
 import 'package:fundi/state/app_state.dart';
+import 'package:fundi/ui/widgets.dart';
 import 'package:fundi/ui/admin_overview.dart';
 import 'package:fundi/ui/admin_screen.dart';
 import 'package:fundi/ui/home_screen.dart';
@@ -364,6 +365,15 @@ void main() {
       expect(find.text('KES 4,600'), findsOneWidget);
       expect(find.textContaining('2 × Front brake pads'), findsOneWidget);
       expect(find.text('"Pads are worn to the metal"'), findsOneWidget);
+      // One bright button: Approve. Calling steps back until it is answered.
+      BigButton call() =>
+          tester.widget<BigButton>(find.byKey(const Key('status-call')));
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('status-call')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(call().kind, ButtonKind.tint);
 
       await tester.ensureVisible(find.byKey(const Key('quote-approve')));
       await tester.pumpAndSettle();
@@ -371,6 +381,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('You approved this quote'), findsOneWidget);
       expect(find.byKey(const Key('quote-approve')), findsNothing);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('status-call')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(call().kind, ButtonKind.lime);
       expect(
         (await repo.latestQuote((await repo.myOpenRequest())!.id))!.status,
         QuoteStatus.approved,
@@ -563,7 +579,13 @@ void main() {
       await findMatch(tester);
       await tester.tap(find.byKey(const Key('request-mechanic')));
       await tester.pumpAndSettle();
-      expect(find.text('This screen updates by itself.'), findsOneWidget);
+      expect(
+        find.text(
+          'Waiting under a minute. Most answer within 5 minutes. If not, we '
+          'send it to the next free mechanic for you.',
+        ),
+        findsOneWidget,
+      );
       final first = (await repo.myOpenRequest())!;
 
       repo.mechanicPasses();
@@ -612,7 +634,7 @@ void main() {
         findsOneWidget,
       );
       // The wait starts again for the new mechanic.
-      expect(find.text('This screen updates by itself.'), findsOneWidget);
+      expect(find.textContaining('Waiting under a minute.'), findsOneWidget);
     });
 
     testWidgets('too many requests in a day: the owner is told plainly and '
@@ -675,6 +697,13 @@ void main() {
       await pumpApp(tester);
       await tester.tap(find.byKey(const Key('home-browse')));
       await tester.pumpAndSettle();
+      // Every filter is in sight on a phone; none hides past the edge.
+      for (final f in ['all', 'free', 'mobile', 'garage']) {
+        expect(
+          find.byKey(Key('browse-filter-$f')).hitTestable(),
+          findsOneWidget,
+        );
+      }
       expect(find.text('Available · Updated 4 min ago'), findsOneWidget);
       expect(find.text('ID, location and experience checked'), findsWidgets);
       expect(find.text('KES 500'), findsWidgets);
