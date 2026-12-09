@@ -1892,6 +1892,32 @@ enum _PartSort {
   final String label;
 }
 
+/// "1 out of stock", "2 running low", or "1 out, 2 running low".
+String _restockNote(int out, int low) => out == 0
+    ? '$low running low'
+    : low == 0
+    ? '$out out of stock'
+    : '$out out, $low running low';
+
+/// Why the list is empty: the search, or a filter with nothing in it (often
+/// good news).
+String _noneText(String q, _Show show, PartCategory? aisle) {
+  if (q.isNotEmpty) {
+    return 'No part matches "$q"'
+        '${show == _Show.all ? '' : ' in ${show.label}'}'
+        '${aisle == null ? '' : ' in ${aisle.label}'}';
+  }
+  final where = aisle == null ? '' : ' in ${aisle.label}';
+  return switch (show) {
+    _Show.low => 'Nothing is running low$where.',
+    _Show.out => 'Nothing is out of stock$where.',
+    _Show.noPhoto => 'Every part$where has a photo.',
+    _Show.hidden => 'No part$where is hidden. Buyers see them all.',
+    _Show.inStock => 'No part$where is well stocked.',
+    _Show.all => 'No part$where yet.',
+  };
+}
+
 /// How many of each part sold in the last 30 days (cancelled orders left out).
 Map<String, int> _soldLately(List<PartsOrder> orders) {
   final since = DateTime.now().subtract(const Duration(days: 30));
@@ -1909,6 +1935,7 @@ Map<String, int> _soldLately(List<PartsOrder> orders) {
 
 class _PartsPanelState extends State<_PartsPanel> {
   String query = '';
+  final searchText = TextEditingController();
   PartCategory? aisle;
   _Show show = _Show.all;
   _PartSort sort = _PartSort.name;
@@ -1920,6 +1947,22 @@ class _PartsPanelState extends State<_PartsPanel> {
     show = f;
     picked.clear();
   });
+
+  @override
+  void dispose() {
+    searchText.dispose();
+    super.dispose();
+  }
+
+  /// Every part again: no search, no filter, no aisle.
+  void _showAll() {
+    searchText.clear();
+    setState(() {
+      query = '';
+      show = _Show.all;
+      aisle = null;
+    });
+  }
 
   Future<void> _price(PartListing p) async {
     final price = await showDialog<int>(
@@ -2070,11 +2113,23 @@ class _PartsPanelState extends State<_PartsPanel> {
 
     final searchBox = TextField(
       key: const Key('shop-part-search'),
+      controller: searchText,
       onChanged: (v) => setState(() => query = v),
       decoration: InputDecoration(
         isDense: true,
         hintText: 'Find a part, number, make or model',
         prefixIcon: const Icon(Icons.search, size: 20),
+        suffixIcon: q.isEmpty
+            ? null
+            : IconButton(
+                key: const Key('shop-part-search-clear'),
+                tooltip: 'Clear the search',
+                onPressed: () {
+                  searchText.clear();
+                  setState(() => query = '');
+                },
+                icon: const Icon(Icons.close, size: 18),
+              ),
         filled: true,
         fillColor: Colors.white,
         border: OutlineInputBorder(
@@ -2139,7 +2194,8 @@ class _PartsPanelState extends State<_PartsPanel> {
       _PartsTile(
         key: const Key('parts-tile-sold'),
         icon: Icons.trending_up,
-        label: 'Ordered, last 30 days',
+        // Shorter on a phone, where the tile is half the width.
+        label: wide ? 'Ordered, last 30 days' : 'Ordered, 30 days',
         value: soldUnits == 0 ? 'None yet' : kes(soldKes),
         note: soldUnits == 0
             ? 'Orders show here'
@@ -2155,8 +2211,10 @@ class _PartsPanelState extends State<_PartsPanel> {
         value: '${restock.length}',
         note: restock.isEmpty
             ? 'All stocked up'
-            : '${parts.where(_Show.out.has).length} out, '
-                  '${parts.where(_Show.low.has).length} running low',
+            : _restockNote(
+                parts.where(_Show.out.has).length,
+                parts.where(_Show.low.has).length,
+              ),
         tone: restock.isEmpty ? null : warnInk,
         onTap: restock.isEmpty
             ? null
@@ -2245,23 +2303,21 @@ class _PartsPanelState extends State<_PartsPanel> {
             ),
           ),
       const SizedBox(height: 18),
-      // Where stock stands; each one is a filter.
-      SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            for (final f in _Show.values)
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: _ShowChip(
-                  show: f,
-                  count: parts.where(f.has).length,
-                  selected: show == f,
-                  onTap: () => _filter(f),
-                ),
-              ),
-          ],
-        ),
+      // Where stock stands; each one is a filter. Wrapped, so none is
+      // hidden off the edge of a phone.
+      Wrap(
+        key: const Key('shop-part-filters'),
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final f in _Show.values)
+            _ShowChip(
+              show: f,
+              count: parts.where(f.has).length,
+              selected: show == f,
+              onTap: () => _filter(f),
+            ),
+        ],
       ),
       const SizedBox(height: 12),
       if (wide)
@@ -2323,22 +2379,29 @@ class _PartsPanelState extends State<_PartsPanel> {
             borderRadius: BorderRadius.circular(18),
             border: Border.all(color: hairline),
           ),
+          key: const Key('shop-parts-none'),
           child: Column(
             children: [
-              const Icon(Icons.search_off, color: muted, size: 28),
+              Icon(
+                q.isEmpty && show != _Show.all
+                    ? Icons.check_circle_outline
+                    : Icons.search_off,
+                color: q.isEmpty && show != _Show.all
+                    ? const Color(0xFF2E7D32)
+                    : muted,
+                size: 28,
+              ),
               const SizedBox(height: 8),
-              const Text(
-                'No part matches.',
-                style: TextStyle(fontWeight: FontWeight.w700),
+              Text(
+                _noneText(q, show, aisle),
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 6),
               TextButton(
                 key: const Key('shop-parts-clear'),
-                onPressed: () => setState(() {
-                  show = _Show.all;
-                  aisle = null;
-                }),
-                child: const Text('Show all parts'),
+                onPressed: _showAll,
+                child: Text('Show all ${parts.length} parts'),
               ),
             ],
           ),

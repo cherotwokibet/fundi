@@ -303,6 +303,21 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Store: Our parts, fourth look (9 Dec 2026)
+
+- The stock filters (All, In stock, Running low, Out of stock, No photo, Hidden) wrap
+  instead of scrolling sideways, so on a phone "Out of stock", "No photo" and "Hidden" are
+  no longer off the edge.
+- An empty list says why: the search ('No part matches "gearbox"') or the filter, often as
+  good news ("Nothing is running low.", "Every part has a photo.", "No part is hidden.
+  Buyers see them all."). "Show all n parts" now clears the search too; before, it left the
+  search in place and the list could stay empty.
+- The search box has a clear (x).
+- "To restock" leaves out a zero ("1 out of stock", not "1 out, 0 running low"). On a phone
+  the sales tile reads "Ordered, 30 days" so it is not cut off.
+
+No database change. 110 Flutter tests, 18 SQL test files.
+
 ## Store: the Home page, second look (9 Dec 2026)
 
 - "Needs you now": when a new order has waited 15 minutes or more (the same mark as the

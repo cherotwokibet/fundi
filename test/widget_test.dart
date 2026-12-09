@@ -1333,6 +1333,49 @@ void main() {
       expect(found.single.category, PartCategory.suspension);
     });
 
+    testWidgets('our parts on a phone: every filter in reach, an empty one '
+        'says why, and show all clears the search too', (tester) async {
+      await pumpApp(tester, portal: Portal.parts);
+      await signIn(tester, '0711 000 002');
+      await tester.tap(find.byKey(const Key('shop-tab-parts')));
+      await tester.pumpAndSettle();
+      // The last filter is on screen, not scrolled off the edge.
+      final width =
+          tester.view.physicalSize.width / tester.view.devicePixelRatio;
+      final hidden = find.byKey(const Key('shop-filter-hidden'));
+      expect(tester.getTopRight(hidden).dx, lessThanOrEqualTo(width));
+      expect(find.text('Ordered, 30 days'), findsOneWidget);
+      // Nothing is hidden: it says so.
+      await tester.tap(hidden);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('No part is hidden. Buyers see them all.'),
+        findsOneWidget,
+      );
+      // A search with no match, then one tap back to every part.
+      await tester.tap(find.byKey(const Key('shop-filter-all')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('shop-part-search')),
+        'gearbox',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('No part matches "gearbox"'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('shop-parts-clear')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('shop-parts-clear')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('shop-parts-none')), findsNothing);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('shop-part-search')))
+            .controller!
+            .text,
+        '',
+      );
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('our parts: numbers, price, hide, a similar part and '
         'several at once', (tester) async {
       await pumpApp(tester, portal: Portal.parts);
@@ -1352,13 +1395,32 @@ void main() {
       // The numbers on top; sales show on the part.
       expect(find.text('3 of 3'), findsOneWidget);
       expect(find.text('KES 12,600'), findsOneWidget);
-      await tester.ensureVisible(find.byKey(const Key('shop-sold-part3')));
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('shop-sold-part3')),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('shop-parts')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       expect(find.text('3 ordered in 30 days'), findsOneWidget);
       // Every part needs a photo: the tile shows them.
       await tester.ensureVisible(find.byKey(const Key('parts-tile-photos')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('parts-tile-photos')));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('shop-part-part1')),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('shop-parts')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       expect(find.byKey(const Key('shop-part-part1')), findsOneWidget);
 
       Future<void> menu(String id, String item) async {
