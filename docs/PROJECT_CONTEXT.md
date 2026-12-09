@@ -303,6 +303,19 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Store: part details, second look (9 Dec 2026)
+
+- The add button (or the in-cart stepper) is pinned to the bottom of the part page, on phone and
+  in the wide dialog, so it stays in sight while the buyer reads down.
+- Wide dialog: pickup, delivery and paying, and the store's call and message buttons, sit under the
+  photos instead of hiding at the bottom of the right column.
+- The fit box puts "Check it fits my car" under the words, so the car names keep the full width.
+- "Questions? Ask the store" shows the store's number, kept on one line.
+- When the cart holds all the stock, the stepper says so ("All 2 in stock").
+- Out of stock: the note now has call and message buttons for the store.
+
+No database change. 106 Flutter tests, 18 SQL test files.
+
 ## Store: the store list, aisles and finding a store (9 Dec 2026)
 
 - On wide screens every aisle is in view. The tiles size themselves to fill one row,

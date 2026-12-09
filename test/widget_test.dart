@@ -1729,6 +1729,43 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('the add button stays in sight on a long part page, and the '
+        '+ says when all the stock is in the cart', (tester) async {
+      await pumpApp(tester, portal: Portal.store);
+      await signIn(tester, '0711 000 001');
+      const card = Key('store-card-sample-kirinyaga-road-spares');
+      await tester.ensureVisible(find.byKey(card));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(card));
+      await tester.pumpAndSettle();
+      // The alternator: two in stock.
+      await tester.ensureVisible(find.byKey(const Key('part-part2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('part-part2')));
+      await tester.pumpAndSettle();
+      final bar = find.byKey(const Key('detail-buy-bar'));
+      expect(bar, findsOneWidget);
+
+      // Read down to the store's details: the button has not moved.
+      final before = tester.getTopLeft(bar);
+      await tester.drag(
+        find.byKey(const Key('detail-scroll')),
+        const Offset(0, -1200),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('detail-ask')).hitTestable(), findsOneWidget);
+      expect(find.textContaining('0711 000 002'), findsOneWidget);
+      expect(tester.getTopLeft(bar), before);
+
+      await tester.tap(find.byKey(const Key('detail-add-part2')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('detail-all-stock')), findsNothing);
+      await tester.tap(find.byKey(const Key('plus-detail-part2')));
+      await tester.pumpAndSettle();
+      expect(find.text('All 2 in stock'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('the cart says what is left, takes parts out with undo, '
         'suggests more and empties', (tester) async {
       await pumpApp(tester, portal: Portal.store);

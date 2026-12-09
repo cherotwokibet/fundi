@@ -3638,46 +3638,67 @@ class _PartDetails extends ConsumerWidget {
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            fits == null
-                ? Icons.directions_car_outlined
-                : fits
-                ? Icons.check_circle
-                : Icons.help_outline,
-            size: 20,
-            color: fits == null
-                ? forest
-                : fits
-                ? ok
-                : warnInk,
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(
+              fits == null
+                  ? Icons.directions_car_outlined
+                  : fits
+                  ? Icons.check_circle
+                  : Icons.help_outline,
+              size: 20,
+              color: fits == null
+                  ? forest
+                  : fits
+                  ? ok
+                  : warnInk,
+            ),
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
-              fits == null
-                  ? (p.makes.isEmpty
-                        ? 'Fits all makes'
-                        : 'Listed for ${p.fitment}')
-                  : fits
-                  ? 'Fits the ${car!.label}'
-                  : 'Check with the store: listed for ${p.fitment}',
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                color: fits == null
-                    ? ink
-                    : fits
-                    ? ok
-                    : warnInk,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  fits == null
+                      ? (p.makes.isEmpty
+                            ? 'Fits all makes'
+                            : 'Listed for ${p.fitment}')
+                      : fits
+                      ? 'Fits the ${car!.label}'
+                      : 'Check with the store: listed for ${p.fitment}',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: fits == null
+                        ? ink
+                        : fits
+                        ? ok
+                        : warnInk,
+                  ),
+                ),
+                // The button sits under the words, so the words keep the
+                // width and do not break over three lines on a phone.
+                if (onSetCar != null && p.makes.isNotEmpty)
+                  TextButton.icon(
+                    key: const Key('detail-set-car'),
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(0, 36),
+                      tapTargetSize: MaterialTapTargetSize.padded,
+                      foregroundColor: forest,
+                    ),
+                    onPressed: onSetCar,
+                    icon: const Icon(Icons.arrow_forward, size: 16),
+                    iconAlignment: IconAlignment.end,
+                    label: Text(
+                      car == null ? 'Check it fits my car' : 'Change car',
+                    ),
+                  ),
+              ],
             ),
           ),
-          if (onSetCar != null && p.makes.isNotEmpty)
-            TextButton(
-              key: const Key('detail-set-car'),
-              onPressed: onSetCar,
-              child: Text(car == null ? 'Check my car' : 'Change car'),
-            ),
         ],
       ),
     );
@@ -3704,14 +3725,27 @@ class _PartDetails extends ConsumerWidget {
         );
     final buy = p.stockQty <= 0
         ? Container(
-            padding: const EdgeInsets.all(12),
+            key: const Key('detail-out'),
+            padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
             decoration: BoxDecoration(
               color: const Color(0xFFF4F6F2),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Text(
-              'Out of stock. Call the store: they may get it in.',
-              style: TextStyle(color: muted),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Out of stock. Ask the store: they may get it in.',
+                    style: TextStyle(color: muted),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                PhoneActions(
+                  store.phone,
+                  compact: true,
+                  callKey: Key('detail-out-call-${p.id}'),
+                ),
+              ],
             ),
           )
         : qty == 0
@@ -3740,10 +3774,24 @@ class _PartDetails extends ConsumerWidget {
                 const Icon(Icons.check_circle, color: forest, size: 20),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    'In your cart · ${kes(p.priceKes * qty)}',
-                    key: Key('detail-in-cart-${p.id}'),
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'In your cart · ${kes(p.priceKes * qty)}',
+                        key: Key('detail-in-cart-${p.id}'),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      // The + stops at the stock, so say why.
+                      if (qty >= p.stockQty)
+                        Text(
+                          p.stockQty == 1
+                              ? 'The only one in stock'
+                              : 'All ${p.stockQty} in stock',
+                          key: const Key('detail-all-stock'),
+                          style: const TextStyle(fontSize: 12.5, color: muted),
+                        ),
+                    ],
                   ),
                 ),
                 QtyStepper(
@@ -3931,6 +3979,33 @@ class _PartDetails extends ConsumerWidget {
               ),
             ],
           );
+    final ask = Row(
+      key: const Key('detail-ask'),
+      children: [
+        _StoreMarkSmall(store.name),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                store.name,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              Text(
+                'Questions? Ask the store · ${_localPhone(store.phone).replaceAll(' ', '\u00A0')}',
+                style: const TextStyle(fontSize: 12.5, color: muted),
+              ),
+            ],
+          ),
+        ),
+        PhoneActions(
+          store.phone,
+          compact: true,
+          callKey: Key('detail-call-${p.id}'),
+        ),
+      ],
+    );
     final info = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -3982,8 +4057,6 @@ class _PartDetails extends ConsumerWidget {
           ),
         const SizedBox(height: 12),
         fitBox,
-        const SizedBox(height: 14),
-        buy,
         if (p.description != null && p.description!.trim().isNotEmpty) ...[
           const SizedBox(height: 18),
           const Text(
@@ -4022,37 +4095,26 @@ class _PartDetails extends ConsumerWidget {
           ),
         spec(Icons.verified_outlined, 'Condition', p.condition.label),
         spec(Icons.category_outlined, 'Aisle', p.category.label),
-        const SizedBox(height: 12),
-        getIt,
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            _StoreMarkSmall(store.name),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    store.name,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  const Text(
-                    'Questions about this part? Ask the store.',
-                    style: TextStyle(fontSize: 12.5, color: muted),
-                  ),
-                ],
-              ),
-            ),
-            PhoneActions(
-              store.phone,
-              compact: true,
-              callKey: Key('detail-call-${p.id}'),
-            ),
-          ],
-        ),
+        if (!wide) ...[
+          const SizedBox(height: 12),
+          getIt,
+          const SizedBox(height: 12),
+          ask,
+        ],
         if (more != null) ...[const SizedBox(height: 18), more],
       ],
+    );
+    // The add button stays in sight at the bottom, however far down the
+    // page is read.
+    final bar = Container(
+      key: const Key('detail-buy-bar'),
+      padding: wide
+          ? const EdgeInsets.only(top: 12)
+          : const EdgeInsets.fromLTRB(20, 10, 20, 12),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: hairline)),
+      ),
+      child: buy,
     );
     if (wide) {
       return Padding(
@@ -4060,21 +4122,56 @@ class _PartDetails extends ConsumerWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(child: photo),
+            // Photos, then how to get it and who to ask, which fill the
+            // space under the photos instead of hiding at the bottom right.
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    photo,
+                    const SizedBox(height: 16),
+                    getIt,
+                    const SizedBox(height: 12),
+                    ask,
+                  ],
+                ),
+              ),
+            ),
             const SizedBox(width: 28),
-            Expanded(child: SingleChildScrollView(child: info)),
+            Expanded(
+              child: Column(
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      key: const Key('detail-scroll'),
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: info,
+                    ),
+                  ),
+                  bar,
+                ],
+              ),
+            ),
           ],
         ),
       );
     }
     return SafeArea(
-      child: SingleChildScrollView(
-        key: const Key('detail-scroll'),
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [photo, const SizedBox(height: 16), info],
-        ),
+      child: Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              key: const Key('detail-scroll'),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [photo, const SizedBox(height: 16), info],
+              ),
+            ),
+          ),
+          bar,
+        ],
       ),
     );
   }
@@ -4140,7 +4237,7 @@ class _GalleryState extends State<_Gallery> {
     final main = ClipRRect(
       borderRadius: BorderRadius.circular(18),
       child: AspectRatio(
-        aspectRatio: widget.wide ? (many ? 1.1 : 0.95) : 1.5,
+        aspectRatio: widget.wide ? (many ? 1.3 : 1.1) : 1.5,
         child: Stack(
           fit: StackFit.expand,
           children: [
