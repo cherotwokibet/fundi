@@ -303,6 +303,21 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Store: the Storefront page, second look (9 Dec 2026)
+
+- Changes typed and not saved are kept when the owner switches tab and comes back (in
+  memory, per shop, until the page is reloaded). The save bar then says "Your changes from
+  before are kept. Not saved yet".
+- "Undo changes" in the save bar puts back what buyers see now (an undo icon on a phone).
+- Save is greyed out until something changes.
+- With the pickup place empty, the box warns: "Buyers see only your area (...) until you add
+  a landmark."
+- The pickup and delivery boxes grow with the text, so a long landmark is read in full on a
+  phone.
+- The preview label says "not saved yet" while there are changes.
+
+No database change. 108 Flutter tests, 18 SQL test files.
+
 ## Store: the Customers page, second look (9 Dec 2026)
 
 - Each customer shows their number beside their area ("Kasarani · 0711 000 001"), in the

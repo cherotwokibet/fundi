@@ -1502,6 +1502,10 @@ class StorefrontPanel extends ConsumerStatefulWidget {
   ConsumerState<StorefrontPanel> createState() => _StorefrontState();
 }
 
+/// Unsaved storefront changes, kept when the owner switches tabs and
+/// comes back, so nothing typed is lost. One per shop.
+final _drafts = <String, StoreSettings>{};
+
 class _StorefrontState extends ConsumerState<StorefrontPanel> {
   late Future<Store?> store = ref.read(partsProvider).myStore(widget.shopId);
   final about = TextEditingController();
@@ -1515,8 +1519,29 @@ class _StorefrontState extends ConsumerState<StorefrontPanel> {
   String? error;
   String? saved;
 
+  /// What buyers see now: to tell whether there are changes on leaving.
+  Store? live;
+
+  /// Brought back from an earlier visit to this tab.
+  bool restored = false;
+
+  StoreSettings get _typed => StoreSettings(
+    about: about.text,
+    hours: hours.text,
+    pickupNote: pickup.text,
+    delivers: delivers,
+    deliveryFeeKes: int.tryParse(fee.text.trim()) ?? 0,
+    deliveryNote: deliveryNote.text,
+  );
+
   @override
   void dispose() {
+    final s = live;
+    if (widget.isOwner && s != null && _dirty(s)) {
+      _drafts[widget.shopId] = _typed;
+    } else {
+      _drafts.remove(widget.shopId);
+    }
     for (final c in [about, hours, pickup, fee, deliveryNote]) {
       c.dispose();
     }
@@ -1526,6 +1551,20 @@ class _StorefrontState extends ConsumerState<StorefrontPanel> {
   void _fill(Store s) {
     if (filled) return;
     filled = true;
+    _setFrom(s);
+    final d = _drafts.remove(widget.shopId);
+    if (d != null && widget.isOwner) {
+      about.text = d.about ?? '';
+      hours.text = d.hours ?? '';
+      pickup.text = d.pickupNote ?? '';
+      delivers = d.delivers;
+      fee.text = d.delivers ? '${d.deliveryFeeKes}' : '';
+      deliveryNote.text = d.deliveryNote ?? '';
+      restored = _dirty(s);
+    }
+  }
+
+  void _setFrom(Store s) {
     about.text = s.about ?? '';
     hours.text = s.hours ?? '';
     pickup.text = s.pickupNote ?? '';
@@ -1534,6 +1573,14 @@ class _StorefrontState extends ConsumerState<StorefrontPanel> {
     deliveryNote.text = s.deliveryNote ?? '';
   }
 
+  /// Back to what buyers see now.
+  void _undo(Store s) => setState(() {
+    _setFrom(s);
+    error = null;
+    saved = null;
+    restored = false;
+  });
+
   Future<void> _save() async {
     setState(() {
       busy = true;
@@ -1541,23 +1588,12 @@ class _StorefrontState extends ConsumerState<StorefrontPanel> {
       saved = null;
     });
     try {
-      await ref
-          .read(partsProvider)
-          .updateMyStore(
-            widget.shopId,
-            StoreSettings(
-              about: about.text,
-              hours: hours.text,
-              pickupNote: pickup.text,
-              delivers: delivers,
-              deliveryFeeKes: int.tryParse(fee.text.trim()) ?? 0,
-              deliveryNote: deliveryNote.text,
-            ),
-          );
+      await ref.read(partsProvider).updateMyStore(widget.shopId, _typed);
       final next = ref.read(partsProvider).myStore(widget.shopId);
       if (!mounted) return;
       setState(() {
         store = next;
+        restored = false;
         saved = 'Saved. Buyers see it now.';
       });
     } catch (e) {
@@ -1567,20 +1603,27 @@ class _StorefrontState extends ConsumerState<StorefrontPanel> {
     }
   }
 
-  InputDecoration _box(String label, {String? hint, String? helper}) =>
-      InputDecoration(
-        labelText: label,
-        hintText: hint,
-        helperText: helper,
-        helperMaxLines: 2,
-        filled: true,
-        fillColor: Colors.white,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: hairline),
-        ),
-      );
+  InputDecoration _box(
+    String label, {
+    String? hint,
+    String? helper,
+    bool warn = false,
+  }) => InputDecoration(
+    labelText: label,
+    hintText: hint,
+    helperText: helper,
+    helperMaxLines: 2,
+    helperStyle: warn
+        ? const TextStyle(color: warnInk, fontWeight: FontWeight.w600)
+        : null,
+    filled: true,
+    fillColor: Colors.white,
+    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: hairline),
+    ),
+  );
 
   /// Something typed differs from what buyers see now.
   bool _dirty(Store s) =>
@@ -1609,6 +1652,7 @@ class _StorefrontState extends ConsumerState<StorefrontPanel> {
         final s = snap.data;
         if (s == null) return const Center(child: CircularProgressIndicator());
         _fill(s);
+        live = s;
         final link = storeLink(s);
         final edit = widget.isOwner;
         final wide = widget.wide;
@@ -1719,10 +1763,18 @@ class _StorefrontState extends ConsumerState<StorefrontPanel> {
                 enabled: edit,
                 onChanged: _changed,
                 maxLength: 200,
+                // Grows, so a long landmark is read in full on a phone.
+                maxLines: null,
+                minLines: 1,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: _box(
                   'Where buyers collect',
                   hint: 'Kirinyaga Road, next to the petrol station',
+                  warn: edit && pickup.text.trim().isEmpty,
+                  helper: edit && pickup.text.trim().isEmpty
+                      ? 'Buyers see only your area (${s.area}) until you add '
+                            'a landmark.'
+                      : null,
                 ),
               ),
             ],
@@ -1795,6 +1847,8 @@ class _StorefrontState extends ConsumerState<StorefrontPanel> {
                   enabled: edit,
                   onChanged: _changed,
                   maxLength: 200,
+                  maxLines: null,
+                  minLines: 1,
                   textCapitalization: TextCapitalization.sentences,
                   decoration: _box(
                     'Where and when you deliver',
@@ -1813,7 +1867,9 @@ class _StorefrontState extends ConsumerState<StorefrontPanel> {
                 dirty: dirty,
                 error: error,
                 saved: saved,
+                restored: restored && dirty,
                 onSave: _save,
+                onUndo: () => _undo(s),
               );
 
         final title = Column(
@@ -1857,7 +1913,11 @@ class _StorefrontState extends ConsumerState<StorefrontPanel> {
                       child: ListView(
                         padding: const EdgeInsets.fromLTRB(12, 20, 24, 24),
                         children: [
-                          const _SideLabel('Live preview'),
+                          _SideLabel(
+                            dirty
+                                ? 'Live preview · not saved yet'
+                                : 'Live preview',
+                          ),
                           preview,
                           const SizedBox(height: 16),
                           progress,
@@ -1889,7 +1949,11 @@ class _StorefrontState extends ConsumerState<StorefrontPanel> {
                   const SizedBox(height: 16),
                   progress,
                   const SizedBox(height: 18),
-                  const _SideLabel('How buyers see it'),
+                  _SideLabel(
+                    dirty
+                        ? 'How buyers will see it · not saved yet'
+                        : 'How buyers see it',
+                  ),
                   preview,
                 ],
               ),
@@ -2432,12 +2496,18 @@ class _SaveBar extends StatelessWidget {
     required this.error,
     required this.saved,
     required this.onSave,
+    required this.onUndo,
+    this.restored = false,
   });
   final bool busy;
   final bool dirty;
   final String? error;
   final String? saved;
   final VoidCallback onSave;
+  final VoidCallback onUndo;
+
+  /// The changes were typed on an earlier visit to this tab.
+  final bool restored;
 
   @override
   Widget build(BuildContext context) {
@@ -2449,7 +2519,9 @@ class _SaveBar extends StatelessWidget {
         ? (
             Icons.edit_outlined,
             warnInk,
-            'You have changes buyers do not see yet',
+            restored
+                ? 'Your changes from before are kept. Not saved yet'
+                : 'You have changes buyers do not see yet',
           )
         : (Icons.cloud_done_outlined, muted, 'Buyers see what is here');
     return Container(
@@ -2476,16 +2548,34 @@ class _SaveBar extends StatelessWidget {
                 ),
               ),
             ),
+            if (dirty && !busy) ...[
+              const SizedBox(width: 6),
+              // A phone has room for the icon only.
+              if (MediaQuery.sizeOf(context).width < 600)
+                IconButton(
+                  key: const Key('store-undo'),
+                  tooltip: 'Undo changes',
+                  onPressed: onUndo,
+                  icon: const Icon(Icons.undo, color: forest),
+                )
+              else
+                TextButton(
+                  key: const Key('store-undo'),
+                  onPressed: onUndo,
+                  child: const Text('Undo changes'),
+                ),
+            ],
             const SizedBox(width: 10),
             FilledButton(
               key: const Key('store-save'),
               style: FilledButton.styleFrom(
                 backgroundColor: dirty ? lime : forest,
                 foregroundColor: dirty ? forest : Colors.white,
-                minimumSize: const Size(120, 48),
+                minimumSize: const Size(96, 48),
                 textStyle: const TextStyle(fontWeight: FontWeight.w700),
               ),
-              onPressed: busy ? null : onSave,
+              // Nothing to save until something changes.
+              onPressed: busy || !dirty ? null : onSave,
               child: busy
                   ? const SizedBox(
                       width: 20,

@@ -2468,6 +2468,60 @@ void main() {
       final shop = dir.shops.first;
       expect(shop.hours, 'Every day 7:00–19:00');
       expect(shop.deliveryFeeKes, 200);
+      // Nothing changed since: nothing to save.
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('store-save')))
+            .enabled,
+        isFalse,
+      );
+
+      // Changes typed, then another tab: they are kept for later.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('store-pickup')),
+        -200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('storefront-panel')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('store-pickup')), '');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Buyers see only your area'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('shop-tab-orders')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('shop-tab-storefront')));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Your changes from before are kept'),
+        findsOneWidget,
+      );
+      // Undo puts back what buyers see.
+      await tester.tap(find.byKey(const Key('store-undo')));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('store-pickup')),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('storefront-panel')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('store-pickup')))
+            .controller!
+            .text,
+        shop.pickupNote,
+      );
+      expect(find.text('Buyers see what is here'), findsOneWidget);
+      expect(find.byKey(const Key('store-undo')), findsNothing);
 
       // Our parts: one more in stock with one tap.
       await tester.tap(find.byKey(const Key('shop-tab-parts')));
