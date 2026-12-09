@@ -154,6 +154,41 @@ class _QuoteFormState extends ConsumerState<QuoteFormScreen> {
   bool busy = false;
   String? error;
 
+  /// The line the error is about, outlined so it is easy to find.
+  _LineDraft? badLine;
+
+  /// Sent, so leaving needs no question.
+  bool sent = false;
+
+  bool get _changed =>
+      !sent && (_filled.isNotEmpty || note.text.trim().isNotEmpty);
+
+  Future<bool> _leave() async {
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        key: const Key('quote-leave-dialog'),
+        title: const Text('Leave without sending?'),
+        content: const Text(
+          'The owner has not seen this quote. What you typed will be lost.',
+        ),
+        actions: [
+          TextButton(
+            key: const Key('quote-leave-yes'),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Leave'),
+          ),
+          FilledButton(
+            key: const Key('quote-leave-stay'),
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Keep writing'),
+          ),
+        ],
+      ),
+    );
+    return go ?? false;
+  }
+
   @override
   void dispose() {
     for (final l in lines) {
@@ -179,23 +214,34 @@ class _QuoteFormState extends ConsumerState<QuoteFormScreen> {
   Future<void> _send() async {
     final filled = _filled;
     String? problem;
+    _LineDraft? bad;
     if (filled.isEmpty) problem = 'Add at least one line.';
+    // The first line with a problem, named by its number.
     for (final l in filled) {
+      final n = lines.indexOf(l) + 1;
       if (l.description.text.trim().length < 2) {
-        problem = 'Say what each line is for.';
+        problem = 'Line $n: say what it is for.';
       } else if (l.qtyValue < 1 || l.qtyValue > 100) {
-        problem = 'Quantities go from 1 to 100.';
+        problem = 'Line $n: quantities go from 1 to 100.';
       } else if (l.priceValue < 0) {
-        problem = 'Enter a price for each line (0 is fine).';
+        problem = 'Line $n: enter a price (0 is fine).';
+      }
+      if (problem != null) {
+        bad = l;
+        break;
       }
     }
     if (problem != null) {
-      setState(() => error = problem);
+      setState(() {
+        error = problem;
+        badLine = bad;
+      });
       return;
     }
     setState(() {
       busy = true;
       error = null;
+      badLine = null;
     });
     try {
       await ref.read(inboxRepositoryProvider).sendQuote(widget.requestId, [
@@ -208,6 +254,7 @@ class _QuoteFormState extends ConsumerState<QuoteFormScreen> {
             listingId: l.kind == QuoteLineKind.part ? l.store?.id : null,
           ),
       ], note: note.text.trim().isEmpty ? null : note.text.trim());
+      sent = true;
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
@@ -286,7 +333,10 @@ class _QuoteFormState extends ConsumerState<QuoteFormScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: hairline),
+        border: Border.all(
+          color: identical(l, badLine) ? danger : hairline,
+          width: identical(l, badLine) ? 1.5 : 1,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -347,7 +397,11 @@ class _QuoteFormState extends ConsumerState<QuoteFormScreen> {
                   key: Key('line-$i-remove'),
                   tooltip: 'Remove this line',
                   visualDensity: VisualDensity.compact,
-                  onPressed: () => setState(() => lines.removeAt(i).dispose()),
+                  onPressed: () => setState(() {
+                    final gone = lines.removeAt(i);
+                    if (identical(gone, badLine)) badLine = null;
+                    gone.dispose();
+                  }),
                   icon: const Icon(Icons.close, color: muted),
                 ),
             ],
@@ -423,10 +477,14 @@ class _QuoteFormState extends ConsumerState<QuoteFormScreen> {
                         keyboardType: TextInputType.number,
                         inputFormatters: digits,
                         onChanged: (_) => setState(() {}),
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Price each',
                           prefixText: 'KES ',
-                          border: OutlineInputBorder(),
+                          // Big numbers read back with commas.
+                          helperText: l.priceValue >= 1000 && l.qtyValue <= 1
+                              ? kes(l.priceValue)
+                              : null,
+                          border: const OutlineInputBorder(),
                         ),
                       ),
                     ),
@@ -548,132 +606,155 @@ class _QuoteFormState extends ConsumerState<QuoteFormScreen> {
       ),
     ];
 
+    Widget guard(Widget child) => PopScope(
+      canPop: !_changed,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final nav = Navigator.of(context);
+        if (await _leave()) {
+          sent = true;
+          if (mounted) nav.pop();
+        }
+      },
+      child: child,
+    );
+
     if (wide) {
-      return Scaffold(
-        backgroundColor: page,
-        appBar: AppBar(
+      return guard(
+        Scaffold(
           backgroundColor: page,
-          title: const Text('Send a quote'),
-        ),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1060),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: ListView(
-                    key: const Key('quote-form'),
-                    padding: const EdgeInsets.fromLTRB(24, 8, 12, 32),
-                    children: form,
+          appBar: AppBar(
+            backgroundColor: page,
+            title: const Text('Send a quote'),
+          ),
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1060),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: ListView(
+                      key: const Key('quote-form'),
+                      padding: const EdgeInsets.fromLTRB(24, 8, 12, 32),
+                      children: form,
+                    ),
                   ),
-                ),
-                SizedBox(
-                  width: 380,
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 24, 24),
-                    child: Container(
-                      key: const Key('quote-preview'),
-                      padding: const EdgeInsets.all(18),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: hairline),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const Text(
-                            'WHAT THE OWNER SEES',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              letterSpacing: 0.6,
-                              fontWeight: FontWeight.w700,
-                              color: muted,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          if (count == 0)
-                            const Padding(
-                              padding: EdgeInsets.only(bottom: 12),
-                              child: Text(
-                                'Lines show here as you fill them in.',
-                                style: TextStyle(color: muted),
+                  SizedBox(
+                    width: 380,
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 24, 24),
+                      child: Container(
+                        key: const Key('quote-preview'),
+                        padding: const EdgeInsets.all(18),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: hairline),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Text(
+                              'WHAT THE OWNER SEES',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                letterSpacing: 0.6,
+                                fontWeight: FontWeight.w700,
+                                color: muted,
                               ),
-                            )
-                          else ...[
-                            QuoteLines(_preview),
-                            const SizedBox(height: 16),
+                            ),
+                            const SizedBox(height: 10),
+                            if (count == 0)
+                              const Padding(
+                                padding: EdgeInsets.only(bottom: 12),
+                                child: Text(
+                                  'Lines show here as you fill them in.',
+                                  style: TextStyle(color: muted),
+                                ),
+                              )
+                            else ...[
+                              QuoteLines(_preview),
+                              const SizedBox(height: 16),
+                            ],
+                            // The preview shows the total once there are lines.
+                            if (count == 0) ...[
+                              totalText,
+                              const SizedBox(height: 12),
+                            ],
+                            ?errorText,
+                            sendButton('Send the quote'),
                           ],
-                          // The preview shows the total once there are lines.
-                          if (count == 0) ...[
-                            totalText,
-                            const SizedBox(height: 12),
-                          ],
-                          ?errorText,
-                          sendButton('Send the quote'),
-                        ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
       );
     }
 
-    return Scaffold(
-      backgroundColor: page,
-      appBar: AppBar(backgroundColor: page, title: const Text('Send a quote')),
-      // The total and Send stay in reach while the lines scroll.
-      bottomNavigationBar: SafeArea(
-        child: Container(
-          key: const Key('quote-footer'),
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            border: Border(top: BorderSide(color: hairline)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ?errorText,
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: totalText,
-                        ),
-                        Text(
-                          count == 1 ? '1 line' : '$count lines',
-                          style: const TextStyle(color: muted, fontSize: 12.5),
-                        ),
-                      ],
+    return guard(
+      Scaffold(
+        backgroundColor: page,
+        appBar: AppBar(
+          backgroundColor: page,
+          title: const Text('Send a quote'),
+        ),
+        // The total and Send stay in reach while the lines scroll.
+        bottomNavigationBar: SafeArea(
+          child: Container(
+            key: const Key('quote-footer'),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(top: BorderSide(color: hairline)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ?errorText,
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: totalText,
+                          ),
+                          Text(
+                            count == 1 ? '1 line' : '$count lines',
+                            style: const TextStyle(
+                              color: muted,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  sendButton('Send'),
-                ],
-              ),
-            ],
+                    const SizedBox(width: 12),
+                    sendButton('Send'),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-      body: ContentWidth(
-        max: 640,
-        child: ListView(
-          key: const Key('quote-form'),
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-          children: form,
+        body: ContentWidth(
+          max: 640,
+          child: ListView(
+            key: const Key('quote-form'),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            children: form,
+          ),
         ),
       ),
     );

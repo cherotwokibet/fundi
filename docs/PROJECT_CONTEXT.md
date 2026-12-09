@@ -303,6 +303,20 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Garage: the quote form, second look (9 Dec 2026)
+
+The job board, job page and garage home already had a recent pass, so this look focused on
+the quote form:
+
+- **An error names the line.** "Line 2: enter a price (0 is fine)" replaces "Enter a price
+  for each line", and that line is outlined in red until it is fixed or removed.
+- **Big prices read back with commas** under the box (KES 12,500). With a quantity above
+  1, the line still shows "2 × KES 1,700 = KES 3,400".
+- **Leaving asks first.** Back on a half-written quote asks "Leave without sending?" (Keep
+  writing, or Leave). An empty form, or one just sent, closes without asking.
+
+No database change. 112 Flutter tests, 18 SQL test files.
+
 ## Car owner: waiting, quote and browse (9 Dec 2026)
 
 No new steps for owners. These changes make what is already there clearer.

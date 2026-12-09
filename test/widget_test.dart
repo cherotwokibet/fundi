@@ -4100,6 +4100,11 @@ void main() {
         find.byKey(const Key('line-0-description')),
         'Replace front brake pads',
       );
+      await tester.pumpAndSettle();
+      // A line with no price is named by its number.
+      await tester.tap(find.byKey(const Key('quote-send')));
+      await tester.pumpAndSettle();
+      expect(find.text('Line 1: enter a price (0 is fine).'), findsOneWidget);
       await tester.enterText(find.byKey(const Key('line-0-price')), '1200');
       await tester.enterText(
         find.byKey(const Key('line-1-description')),
@@ -4109,6 +4114,8 @@ void main() {
       await tester.enterText(find.byKey(const Key('line-1-price')), '1700');
       await tester.pumpAndSettle();
       expect(find.text('Total KES 4,600'), findsOneWidget);
+      // A big price reads back with commas.
+      expect(find.text('KES 1,200'), findsOneWidget);
       // Two of a part shows the sum, and the total stays in the footer.
       expect(find.text('2 × KES 1,700 = KES 3,400'), findsOneWidget);
       expect(
@@ -4129,6 +4136,28 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Waiting for the owner to answer.'), findsOneWidget);
+      expect(find.text('Send a new quote'), findsOneWidget);
+
+      // A half-written quote is not thrown away by one tap on Back.
+      await tester.ensureVisible(find.byKey(const Key('send-quote-r1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('send-quote-r1')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('line-0-description')),
+        'Check the alternator',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('quote-leave-dialog')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('quote-leave-stay')));
+      await tester.pumpAndSettle();
+      expect(find.text('Check the alternator'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('quote-leave-yes')));
+      await tester.pumpAndSettle();
       expect(find.text('Send a new quote'), findsOneWidget);
       final sent = (await inbox.latestQuote('r1'))!;
       expect(sent.totalKes, 4600);
