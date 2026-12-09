@@ -285,12 +285,12 @@ class _Kpis extends StatelessWidget {
         key: const Key('kpi-requests'),
         label: 'Requests today',
         value: today == null ? '–' : '${today.sent}',
-        alert: s.stuckRequests.isNotEmpty,
         note: today == null
             ? '${s.requests.where((r) => r.stage.open).length} open now'
-            : s.stuckRequests.isEmpty
-            ? '${today.taken} taken'
-            : '${today.taken} taken · ${s.stuckRequests.length} need a look',
+            : '${today.taken} taken',
+        warn: s.stuckRequests.isEmpty
+            ? null
+            : '${s.stuckRequests.length} ${s.stuckRequests.length == 1 ? 'needs' : 'need'} a look',
         onTap: () => onGo(AdminSection.requests),
       ),
       _Kpi(
@@ -331,6 +331,7 @@ class _Kpi extends StatelessWidget {
     this.suffix,
     this.progress,
     this.alert = false,
+    this.warn,
   });
   final String label;
   final String value;
@@ -341,6 +342,10 @@ class _Kpi extends StatelessWidget {
 
   /// Something is waiting on the admin: the number takes the alert colour.
   final bool alert;
+
+  /// Only part of the number needs the admin: said after the note in the
+  /// alert colour, while the number stays plain.
+  final String? warn;
 
   @override
   Widget build(BuildContext context) {
@@ -407,7 +412,22 @@ class _Kpi extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 6),
-              Text(note, style: const TextStyle(fontSize: 12, color: muted)),
+              Text.rich(
+                TextSpan(
+                  text: note,
+                  children: [
+                    if (warn != null)
+                      TextSpan(
+                        text: ' · $warn',
+                        style: const TextStyle(
+                          color: alertInk,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                  ],
+                ),
+                style: const TextStyle(fontSize: 12, color: muted),
+              ),
             ],
           ),
         ),

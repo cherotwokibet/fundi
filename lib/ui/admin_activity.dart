@@ -198,34 +198,34 @@ class _ActivityViewState extends ConsumerState<AdminActivityView> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final (k, label) in kinds)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: ChoiceChip(
-                      key: Key('activity-kind-${k ?? 'all'}'),
-                      label: Text(label),
-                      selected: kind == k,
-                      showCheckmark: false,
-                      selectedColor: forest,
-                      backgroundColor: Colors.white,
-                      labelStyle: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: kind == k ? Colors.white : ink,
-                      ),
-                      side: BorderSide(color: kind == k ? forest : hairline),
-                      onSelected: (_) {
-                        kind = k;
-                        page = 0;
-                        _load();
-                      },
+          // Wraps, so every filter is in sight on a phone too.
+          child: Wrap(
+            key: const Key('activity-kinds'),
+            runSpacing: 8,
+            children: [
+              for (final (k, label) in kinds)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(
+                    key: Key('activity-kind-${k ?? 'all'}'),
+                    label: Text(label),
+                    selected: kind == k,
+                    showCheckmark: false,
+                    selectedColor: forest,
+                    backgroundColor: Colors.white,
+                    labelStyle: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: kind == k ? Colors.white : ink,
                     ),
+                    side: BorderSide(color: kind == k ? forest : hairline),
+                    onSelected: (_) {
+                      kind = k;
+                      page = 0;
+                      _load();
+                    },
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
         ),
         if (loading) const LinearProgressIndicator(minHeight: 2),

@@ -162,7 +162,6 @@ class _RequestsState extends ConsumerState<AdminRequestsView> {
           child: Wrap(
             spacing: 12,
             runSpacing: 10,
-            alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               SegmentedButton<_Filter>(
@@ -184,6 +183,16 @@ class _RequestsState extends ConsumerState<AdminRequestsView> {
                 ],
                 selected: {filter},
                 onSelectionChanged: (s) => setState(() => filter = s.first),
+              ),
+              Text(
+                switch (filter) {
+                  _Filter.open =>
+                    'Not done or cancelled yet. Stuck ones first.',
+                  _Filter.stuck => 'Nobody has it, or the mechanic has not answered in 5 minutes.',
+                  _Filter.all => 'Every request from the last 7 days.',
+                },
+                key: const Key('requests-filter-means'),
+                style: const TextStyle(color: muted, fontSize: 13),
               ),
             ],
           ),

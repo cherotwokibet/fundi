@@ -303,6 +303,18 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Admin: overview, live requests and activity, second look (9 Dec 2026)
+
+- **Overview.** Red is kept for what needs the admin. The "Requests today" number
+  stays plain; only "1 needs a look" after it is red ("2 taken · 1 needs a look").
+- **Live requests.** A line beside the filter says what it shows: "Not done or
+  cancelled yet. Stuck ones first", "Nobody has it, or the mechanic has not answered
+  in 5 minutes", or "Every request from the last 7 days".
+- **Activity.** The filters wrap onto more lines, so all five are in sight on a
+  phone instead of running off the side.
+
+No database change. 112 Flutter tests, 18 SQL test files.
+
 ## Car owner: Find a mechanic, home, safety and reports (9 Dec 2026)
 
 - **Find a mechanic.** Common problems are one tap ("Won't start", "Flat tyre",

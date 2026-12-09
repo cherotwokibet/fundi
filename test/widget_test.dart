@@ -3515,6 +3515,17 @@ void main() {
       // Open requests only: the finished job is under "Last 7 days".
       expect(find.text('Open · 4'), findsOneWidget);
       expect(find.text('Sample: brakes'), findsNothing);
+      // Each filter says what it means.
+      await tester.tap(find.text('Stuck · 1'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Nobody has it, or the mechanic has not answered in 5 minutes.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Open · 4'));
+      await tester.pumpAndSettle();
       // Nobody has the Thika Road one, so it is first and open.
       const stuck = 'a1f30000-0000-4000-8000-000000000001';
       expect(find.byKey(const Key('request-detail-$stuck')), findsOneWidget);
