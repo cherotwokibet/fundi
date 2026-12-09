@@ -303,6 +303,20 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Store: the store page, no-match and search (9 Dec 2026)
+
+- When nothing in a store matches, the page says what was searched ("No parts
+  match "gearbox"") and offers one-tap ways out. Each button shows only when it
+  applies: Clear the search, Show parts for any car, Every aisle. Under them sit
+  the store's number and Call and text buttons, since the store may have the part
+  without listing it.
+- The store search box has a clear (×) button.
+- On phones the cart bar's button reads "Review", so the part count, total and
+  store name are no longer cut off. Wide screens keep "Review order".
+- The store's number in About reads 0711 000 002, not +254711000002.
+
+No database change. 104 Flutter tests, 18 SQL test files.
+
 ## Store: the cart, fresh prices and stock (8 Dec 2026)
 
 - The cart keeps the price and stock from when a part went in. Opening the cart now

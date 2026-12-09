@@ -2161,6 +2161,41 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('a search with no match in a store offers the ways out', (
+      tester,
+    ) async {
+      await pumpApp(tester, portal: Portal.store);
+      await signIn(tester, '0711 000 001');
+      const card = Key('store-card-sample-kirinyaga-road-spares');
+      await tester.ensureVisible(find.byKey(card));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(card));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('store-search')), 'gearbox');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('store-no-match')));
+      await tester.pumpAndSettle();
+      expect(find.text('No parts match "gearbox"'), findsOneWidget);
+      expect(find.text('Ask the store · 0711 000 002'), findsOneWidget);
+      expect(find.byKey(const Key('no-match-call')), findsOneWidget);
+      expect(find.byKey(const Key('store-search-clear')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('no-match-clear-search')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('store-no-match')), findsNothing);
+      expect(find.text('Front brake pads'), findsWidgets);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('store-search')))
+            .controller!
+            .text,
+        isEmpty,
+      );
+      expect(find.byKey(const Key('store-search-clear')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('an aisle on the store list searches every store in it', (
       tester,
     ) async {

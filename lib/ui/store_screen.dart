@@ -1303,6 +1303,7 @@ class _StorePageState extends ConsumerState<StorePage> {
   PartCategory? category;
   StoreSort sort = StoreSort.popular;
   String search = '';
+  final searchText = TextEditingController();
   Timer? debounce;
   int page = 0;
   int _ticket = 0;
@@ -1377,6 +1378,7 @@ class _StorePageState extends ConsumerState<StorePage> {
   void dispose() {
     widget.cart.removeListener(_cartChanged);
     scroll.dispose();
+    searchText.dispose();
     debounce?.cancel();
     super.dispose();
   }
@@ -1436,6 +1438,13 @@ class _StorePageState extends ConsumerState<StorePage> {
       for (final p in page.rows)
         if (ids.contains(p.id) && p.stockQty > 0) p,
     ].take(8).toList();
+  }
+
+  void _clearSearch() {
+    debounce?.cancel();
+    searchText.clear();
+    search = '';
+    _load();
   }
 
   Future<void> _load({bool more = false}) async {
@@ -1676,11 +1685,20 @@ class _StorePageState extends ConsumerState<StorePage> {
     final name = s.name.replaceFirst('Sample: ', '');
     final searchBox = TextField(
       key: const Key('store-search'),
+      controller: searchText,
       textInputAction: TextInputAction.search,
       decoration: InputDecoration(
         isDense: true,
         hintText: 'Search $name: part, number or model',
         prefixIcon: const Icon(Icons.search, size: 20),
+        suffixIcon: search.isEmpty
+            ? null
+            : IconButton(
+                key: const Key('store-search-clear'),
+                tooltip: 'Clear the search',
+                onPressed: _clearSearch,
+                icon: const Icon(Icons.close, size: 18),
+              ),
         filled: true,
         fillColor: _shelf,
         contentPadding: const EdgeInsets.symmetric(vertical: 12),
@@ -1971,14 +1989,32 @@ class _StorePageState extends ConsumerState<StorePage> {
                               ),
                               const SizedBox(height: 12),
                               if (!loading && rows.isEmpty)
-                                AdminEmpty(
-                                  icon: Icons.search_off,
+                                _NoMatch(
                                   title: car != null
                                       ? 'Nothing here fits the ${car!.label}'
-                                      : 'No parts match',
-                                  body: car != null
-                                      ? 'Clear the car to see everything, or call the store: they may have it.'
-                                      : 'Try another word or aisle, or call the store.',
+                                      : search.trim().isNotEmpty
+                                      ? 'No parts match "${search.trim()}"'
+                                      : 'No parts here yet',
+                                  body:
+                                      'The store may still have it. Ask them, '
+                                      'or widen the search.',
+                                  phone: s.phone,
+                                  onClearSearch: search.trim().isEmpty
+                                      ? null
+                                      : _clearSearch,
+                                  onClearCar: car == null
+                                      ? null
+                                      : () {
+                                          setState(() => car = null);
+                                          widget.onCar(null);
+                                          _load();
+                                        },
+                                  onAllAisles: category == null
+                                      ? null
+                                      : () {
+                                          category = null;
+                                          _load();
+                                        },
                                 )
                               else
                                 AnimatedOpacity(
@@ -2776,7 +2812,7 @@ class _StoreFooter extends StatelessWidget {
               ? '${s.deliveryText} · ${s.deliveryNote}'
               : s.deliveryText,
         ),
-        line(Icons.call_outlined, s.phone),
+        line(Icons.call_outlined, _localPhone(s.phone)),
       ],
     );
     const promise = Column(
@@ -4307,6 +4343,114 @@ class _StoreMarkSmall extends StatelessWidget {
 
 /// "3 parts · KES 12,300  [Review order]", at the bottom while the cart has
 /// something in it.
+/// Nothing matched in this store: say so, and offer the ways out.
+class _NoMatch extends StatelessWidget {
+  const _NoMatch({
+    required this.title,
+    required this.body,
+    required this.phone,
+    this.onClearSearch,
+    this.onClearCar,
+    this.onAllAisles,
+  });
+  final String title;
+  final String body;
+  final String phone;
+  final VoidCallback? onClearSearch;
+  final VoidCallback? onClearCar;
+  final VoidCallback? onAllAisles;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = OutlinedButton.styleFrom(
+      foregroundColor: forest,
+      side: const BorderSide(color: hairline),
+      backgroundColor: Colors.white,
+    );
+    return Container(
+      key: const Key('store-no-match'),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: hairline),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: const BoxDecoration(
+              color: tint,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.search_off, color: forest, size: 26),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            body,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: muted),
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (onClearSearch != null)
+                OutlinedButton.icon(
+                  key: const Key('no-match-clear-search'),
+                  style: style,
+                  onPressed: onClearSearch,
+                  icon: const Icon(Icons.close, size: 18),
+                  label: const Text('Clear the search'),
+                ),
+              if (onClearCar != null)
+                OutlinedButton.icon(
+                  key: const Key('no-match-clear-car'),
+                  style: style,
+                  onPressed: onClearCar,
+                  icon: const Icon(Icons.directions_car_outlined, size: 18),
+                  label: const Text('Show parts for any car'),
+                ),
+              if (onAllAisles != null)
+                OutlinedButton.icon(
+                  key: const Key('no-match-all-aisles'),
+                  style: style,
+                  onPressed: onAllAisles,
+                  icon: const Icon(Icons.grid_view, size: 18),
+                  label: const Text('Every aisle'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              Text(
+                'Ask the store · ${_localPhone(phone)}',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              PhoneActions(phone, callKey: const Key('no-match-call')),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _CartBar extends StatelessWidget {
   const _CartBar({
     required this.cart,
@@ -4387,7 +4531,7 @@ class _CartBar extends StatelessWidget {
                       minimumSize: const Size(0, 44),
                     ),
                     onPressed: onOpen,
-                    child: Text(label),
+                    child: Text(wide ? label : label.split(' ').first),
                   ),
                 ],
               ),
