@@ -2568,6 +2568,52 @@ void main() {
       );
     });
 
+    testWidgets('the store home says how long a new order has waited, what '
+        'is owed at pickup, and keeps the list short on a phone', (
+      tester,
+    ) async {
+      await pumpApp(tester, portal: Portal.parts);
+      final dir = account.directory;
+      final mechanicParts = SamplePartsRepository(
+        dir,
+        () => SampleDirectory.mechanicPhone,
+      );
+      dir.claim(SampleDirectory.mechanicPhone);
+      final buyer = dir.listingOwnedBy(SampleDirectory.mechanicPhone)!;
+      for (final id in ['part1', 'part3', 'part2']) {
+        await mechanicParts.placeOrder(
+          buyerId: buyer.id,
+          lines: [(partId: id, qty: 1)],
+        );
+      }
+      final rows = dir.orders;
+      rows[0].order = rows[0].order.withStatus(
+        OrderStatus.placed,
+        placedAt: DateTime.now().subtract(const Duration(minutes: 40)),
+      );
+      rows[1].order = rows[1].order.withStatus(OrderStatus.confirmed);
+      rows[2].order = rows[2].order.withStatus(OrderStatus.ready);
+      await signIn(tester, '0711 000 002');
+      expect(find.byKey(const Key('home-todo')), findsOneWidget);
+      expect(
+        find.text('It has waited 40 min. The buyer may look elsewhere.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('${kes(rows[2].order.totalKes)} to be paid when collected.'),
+        findsOneWidget,
+      );
+      // New, getting ready, pickup, then low stock and photos: three show.
+      expect(find.byKey(const Key('home-todo-photos')), findsNothing);
+      await tester.ensureVisible(find.byKey(const Key('home-todo-more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('home-todo-more')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('home-todo-photos')), findsOneWidget);
+      expect(find.byKey(const Key('home-todo-more')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('on a phone, a count up top jumps to its orders, and the '
         'oldest new order comes first', (tester) async {
       await pumpApp(tester, portal: Portal.parts);

@@ -303,6 +303,17 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Store: the Home page, second look (9 Dec 2026)
+
+- "Needs you now": when a new order has waited 15 minutes or more (the same mark as the
+  Orders board), the row gets an amber edge and says how long: "The oldest has waited 35 min.
+  The buyer may look elsewhere."
+- The pickup row gives the money waiting: "KES 17,900 to be paid when collected."
+- On a phone, "Needs you now" shows the first three rows and "Show n more", so the numbers
+  and the chart are not pushed far down. A laptop shows every row.
+
+No database change. 109 Flutter tests, 18 SQL test files.
+
 ## Store: the Storefront page, second look (9 Dec 2026)
 
 - Changes typed and not saved are kept when the owner switches tab and comes back (in

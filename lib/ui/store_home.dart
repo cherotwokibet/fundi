@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/trade.dart';
-import 'parts_screen.dart' show showShopOrder;
+import 'parts_screen.dart' show OrderCard, showShopOrder;
 import 'photos.dart';
 import 'theme.dart';
 
@@ -111,14 +111,26 @@ class StoreHomePanel extends StatelessWidget {
       ..sort((a, b) => b.value.kes.compareTo(a.value.kes));
 
     int count(OrderStatus s) => orders.where((o) => o.status == s).length;
+    final newOnes = orders.where((o) => o.status == OrderStatus.placed);
+    final oldestNew = newOnes.isEmpty
+        ? null
+        : newOnes
+              .map((o) => o.createdAt)
+              .reduce((a, b) => a.isBefore(b) ? a : b);
     final todo = _Todo(
       fresh: count(OrderStatus.placed),
       preparing: count(OrderStatus.confirmed),
       ready: count(OrderStatus.ready),
+      readyKes: orders
+          .where((o) => o.status == OrderStatus.ready)
+          .fold(0, (s, o) => s + o.totalKes),
+      waited: oldestNew == null ? null : t.difference(oldestNew),
       low: low,
       noPhoto: noPhoto,
       onTab: onTab,
       onEditPart: onEditPart,
+      // A phone shows the first few; the rest are one tap away.
+      limit: wide ? null : 3,
     );
     final recent = [...orders]
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
@@ -720,7 +732,7 @@ class _Bars extends StatelessWidget {
 }
 
 /// What the store should do next, most urgent first.
-class _Todo extends StatelessWidget {
+class _Todo extends StatefulWidget {
   const _Todo({
     required this.fresh,
     required this.preparing,
@@ -729,17 +741,51 @@ class _Todo extends StatelessWidget {
     required this.noPhoto,
     required this.onTab,
     required this.onEditPart,
+    this.readyKes = 0,
+    this.waited,
+    this.limit,
   });
   final int fresh;
   final int preparing;
   final int ready;
+
+  /// The value of the orders waiting for pickup: paid when collected.
+  final int readyKes;
+
+  /// How long the oldest new order has waited.
+  final Duration? waited;
   final List<PartListing> low;
   final int noPhoto;
   final ValueChanged<int> onTab;
   final void Function(PartListing) onEditPart;
 
+  /// Rows shown before "Show n more"; null shows all.
+  final int? limit;
+
+  @override
+  State<_Todo> createState() => _TodoState();
+}
+
+class _TodoState extends State<_Todo> {
+  bool all = false;
+
   @override
   Widget build(BuildContext context) {
+    final w = widget;
+    final fresh = w.fresh;
+    final preparing = w.preparing;
+    final ready = w.ready;
+    final low = w.low;
+    final noPhoto = w.noPhoto;
+    final onTab = w.onTab;
+    final onEditPart = w.onEditPart;
+    final waited = w.waited;
+    final slow = waited != null && waited >= OrderCard.slowAfter;
+    String wait(Duration d) => d.inMinutes < 60
+        ? '${d.inMinutes} min'
+        : d.inHours < 24
+        ? '${d.inHours} h'
+        : '${d.inDays} d';
     String n(int c, String one, String many) => c == 1 ? one : '$c $many';
     final rows = <Widget>[
       if (fresh > 0)
@@ -748,7 +794,12 @@ class _Todo extends StatelessWidget {
           icon: Icons.notifications_active_outlined,
           hot: true,
           title: n(fresh, '1 new order to confirm', 'new orders to confirm'),
-          hint: 'The buyer is waiting to hear you have it.',
+          // Waiting long: say how long, so it is not left for later.
+          hint: slow
+              ? '${fresh == 1 ? 'It has' : 'The oldest has'} waited '
+                    '${wait(waited)}. The buyer may look elsewhere.'
+              : 'The buyer is waiting to hear you have it.',
+          warn: slow,
           onTap: () => onTab(1),
         ),
       if (preparing > 0)
@@ -768,7 +819,9 @@ class _Todo extends StatelessWidget {
             '1 order waiting for pickup',
             'orders waiting for pickup',
           ),
-          hint: 'Mark it collected when it leaves the shop.',
+          hint: w.readyKes > 0
+              ? '${kes(w.readyKes)} to be paid when collected.'
+              : 'Mark it collected when it leaves the shop.',
           onTap: () => onTab(1),
         ),
       for (final p in low.take(3))
@@ -807,7 +860,23 @@ class _Todo extends StatelessWidget {
                 ],
               ),
             )
-          : Column(children: rows),
+          : Column(
+              children: [
+                ...(w.limit == null || all || rows.length <= w.limit! + 1
+                    ? rows
+                    : rows.take(w.limit!)),
+                if (w.limit != null && !all && rows.length > w.limit! + 1)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      key: const Key('home-todo-more'),
+                      onPressed: () => setState(() => all = true),
+                      icon: const Icon(Icons.expand_more, size: 18),
+                      label: Text('Show ${rows.length - w.limit!} more'),
+                    ),
+                  ),
+              ],
+            ),
     );
   }
 }
@@ -820,6 +889,7 @@ class _TodoRow extends StatelessWidget {
     required this.hint,
     required this.onTap,
     this.hot = false,
+    this.warn = false,
   });
   final IconData icon;
   final String title;
@@ -827,12 +897,20 @@ class _TodoRow extends StatelessWidget {
   final VoidCallback onTap;
   final bool hot;
 
+  /// Waited too long: an amber edge and the hint in bold.
+  final bool warn;
+
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
     child: Material(
       color: hot ? lime : const Color(0xFFF6F7F3),
-      borderRadius: BorderRadius.circular(12),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: warn
+            ? const BorderSide(color: warnInk, width: 1.5)
+            : BorderSide.none,
+      ),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,
@@ -865,7 +943,12 @@ class _TodoRow extends StatelessWidget {
                       hint,
                       style: TextStyle(
                         fontSize: 12,
-                        color: hot ? forest : muted,
+                        color: warn
+                            ? warnInk
+                            : hot
+                            ? forest
+                            : muted,
+                        fontWeight: warn ? FontWeight.w700 : FontWeight.w400,
                       ),
                     ),
                   ],
