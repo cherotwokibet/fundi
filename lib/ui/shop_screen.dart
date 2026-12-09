@@ -3358,6 +3358,88 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
   bool busy = false;
   String? error;
 
+  /// Where to jump when something is missing.
+  final whatKey = GlobalKey();
+  final fitsKey = GlobalKey();
+  final priceKey = GlobalKey();
+
+  /// The form as it opened, to tell whether anything changed.
+  late final String _start = _snapshot();
+
+  /// Saved, so leaving needs no question.
+  bool saved = false;
+
+  /// Save was pressed with something wrong.
+  bool tried = false;
+
+  String _snapshot() => [
+    title.text,
+    number.text,
+    makes.text,
+    models.text,
+    yearFrom.text,
+    yearTo.text,
+    price.text,
+    stock.text,
+    description.text,
+    condition.name,
+    category.name,
+    active,
+    photos.length,
+    for (final x in photos) x.path ?? 'new',
+  ].join('|');
+
+  bool get _changed => !saved && _snapshot() != _start;
+
+  /// What still has to be filled in before Save works, in words.
+  List<String> get _missing => [
+    if (title.text.trim().length < 3) 'the part name',
+    if ((int.tryParse(price.text.trim()) ?? 0) <= 0) 'the price',
+    if (int.tryParse(stock.text.trim()) == null) 'how many in stock',
+  ];
+
+  String? _yearOrder() {
+    final from = int.tryParse(yearFrom.text.trim());
+    final to = int.tryParse(yearTo.text.trim());
+    return from != null && to != null && from > to
+        ? 'Must be $from or later'
+        : null;
+  }
+
+  Future<bool> _leave() async {
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        key: const Key('part-leave-dialog'),
+        title: const Text('Leave without saving?'),
+        content: Text(
+          widget.part == null
+              ? 'The part is not in your store yet. What you typed will be lost.'
+              : 'Your changes to this part will be lost.',
+        ),
+        actions: [
+          TextButton(
+            key: const Key('part-leave-yes'),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Leave'),
+          ),
+          FilledButton(
+            key: const Key('part-leave-stay'),
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Keep editing'),
+          ),
+        ],
+      ),
+    );
+    return go ?? false;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _start;
+  }
+
   @override
   void dispose() {
     for (final c in [
@@ -3388,13 +3470,29 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
   }
 
   Future<void> _save() async {
-    if (!form.currentState!.validate()) return;
-    final from = int.tryParse(yearFrom.text.trim());
-    final to = int.tryParse(yearTo.text.trim());
-    if (from != null && to != null && from > to) {
-      setState(() => error = 'The first year must come before the last year.');
+    if (!form.currentState!.validate()) {
+      // From now on each box clears its message as it is fixed.
+      setState(() => tried = true);
+      // Show the first part of the form with a problem.
+      final at = title.text.trim().length < 3
+          ? whatKey
+          : _year(yearFrom.text) != null ||
+                _year(yearTo.text) != null ||
+                _yearOrder() != null
+          ? fitsKey
+          : priceKey;
+      final c = at.currentContext;
+      if (c != null) {
+        await Scrollable.ensureVisible(
+          c,
+          duration: const Duration(milliseconds: 250),
+          alignment: 0.05,
+        );
+      }
       return;
     }
+    final from = int.tryParse(yearFrom.text.trim());
+    final to = int.tryParse(yearTo.text.trim());
     setState(() {
       busy = true;
       error = null;
@@ -3444,6 +3542,7 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
           ],
         );
       }
+      saved = true;
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) setState(() => error = _friendly(e));
@@ -3822,8 +3921,28 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
           : Text(widget.part == null ? 'Add to my store' : 'Save changes'),
     );
 
+    final missing = _missing;
+    final still = missing.isEmpty
+        ? null
+        : Padding(
+            key: const Key('part-missing'),
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                const Icon(Icons.info_outline, size: 16, color: muted),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Still needed: ${missing.join(', ')}',
+                    style: const TextStyle(fontSize: 12.5, color: muted),
+                  ),
+                ),
+              ],
+            ),
+          );
     final sections = <Widget>[
       _FormSection(
+        key: whatKey,
         step: 1,
         title: 'What it is',
         children: [
@@ -3870,6 +3989,7 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
         ],
       ),
       _FormSection(
+        key: fitsKey,
         step: 2,
         title: 'Which cars it fits',
         subtitle: 'Leave the makes empty if it fits every car.',
@@ -3930,7 +4050,7 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
                   inputFormatters: digits,
                   onChanged: (_) => setState(() {}),
                   decoration: _box('To year', hint: '2020'),
-                  validator: _year,
+                  validator: (v) => _year(v) ?? _yearOrder(),
                 ),
               ),
             ],
@@ -4015,6 +4135,7 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
         ],
       ),
       _FormSection(
+        key: priceKey,
         step: 4,
         title: 'Price and stock',
         children: [
@@ -4028,7 +4149,13 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
                   keyboardType: TextInputType.number,
                   inputFormatters: digits,
                   onChanged: (_) => setState(() {}),
-                  decoration: _box('Price', prefix: 'KES '),
+                  decoration: _box(
+                    'Price',
+                    prefix: 'KES ',
+                    helper: (int.tryParse(price.text.trim()) ?? 0) >= 1000
+                        ? '${kes(int.parse(price.text.trim()))} each'
+                        : 'For one',
+                  ),
                   validator: (v) => (int.tryParse(v?.trim() ?? '') ?? 0) <= 0
                       ? 'Enter the price'
                       : null,
@@ -4089,73 +4216,102 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
       ],
     );
 
-    return Scaffold(
-      backgroundColor: consolePage,
-      appBar: AppBar(
+    return PopScope(
+      canPop: !_changed,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final nav = Navigator.of(context);
+        if (await _leave()) {
+          saved = true;
+          if (mounted) nav.pop();
+        }
+      },
+      child: Scaffold(
         backgroundColor: consolePage,
-        title: Text(
-          widget.part != null
-              ? 'Change part'
-              : widget.copyOf != null
-              ? 'List a similar part'
-              : 'Add a part',
+        appBar: AppBar(
+          backgroundColor: consolePage,
+          title: Text(
+            widget.part != null
+                ? 'Change part'
+                : widget.copyOf != null
+                ? 'List a similar part'
+                : 'Add a part',
+          ),
         ),
-      ),
-      bottomNavigationBar: wide
-          ? null
-          : SafeArea(
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  border: Border(top: BorderSide(color: hairline)),
-                ),
-                child: save,
-              ),
-            ),
-      body: Form(
-        key: form,
-        child: wide
-            ? Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1060),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: ListView(
-                          key: const Key('part-form'),
-                          padding: const EdgeInsets.fromLTRB(24, 8, 12, 32),
-                          children: sections,
-                        ),
-                      ),
-                      SizedBox(
-                        width: 340,
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(12, 8, 24, 24),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              _photoBox(height: 220),
-                              const SizedBox(height: 18),
-                              preview,
-                              const SizedBox(height: 18),
-                              save,
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
+        bottomNavigationBar: wide
+            ? null
+            : SafeArea(
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    border: Border(top: BorderSide(color: hairline)),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [?still, save],
                   ),
                 ),
-              )
-            : ContentWidth(
-                child: ListView(
-                  key: const Key('part-form'),
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                  children: [...sections, preview, const SizedBox(height: 12)],
-                ),
               ),
+        body: Form(
+          key: form,
+          autovalidateMode: tried
+              ? AutovalidateMode.onUserInteraction
+              : AutovalidateMode.disabled,
+          child: wide
+              ? Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1060),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: SingleChildScrollView(
+                            key: const Key('part-form'),
+                            padding: const EdgeInsets.fromLTRB(24, 8, 12, 32),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: sections,
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 340,
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.fromLTRB(12, 8, 24, 24),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _photoBox(height: 220),
+                                const SizedBox(height: 18),
+                                preview,
+                                const SizedBox(height: 18),
+                                ?still,
+                                save,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : ContentWidth(
+                  child: SingleChildScrollView(
+                    key: const Key('part-form'),
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ...sections,
+                        preview,
+                        const SizedBox(height: 12),
+                      ],
+                    ),
+                  ),
+                ),
+        ),
       ),
     );
   }
@@ -4164,6 +4320,7 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
 /// A numbered white card holding one part of the form.
 class _FormSection extends StatelessWidget {
   const _FormSection({
+    super.key,
     required this.step,
     required this.title,
     required this.children,

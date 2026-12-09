@@ -5095,13 +5095,43 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
                     Text('Your cart is empty', style: heading(22)),
                     const SizedBox(height: 4),
                     const Text(
-                      'Add parts from a store, then come back here.',
+                      'Add parts from a store, then come back here. '
+                      'Anything you sent is in My orders.',
+                      textAlign: TextAlign.center,
                       style: TextStyle(color: muted),
                     ),
                     const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Back to shopping'),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        FilledButton(
+                          key: const Key('empty-cart-shop'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: forest,
+                            minimumSize: const Size(0, 48),
+                          ),
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text('Back to shopping'),
+                        ),
+                        if (widget.access.buyers.isNotEmpty)
+                          OutlinedButton(
+                            key: const Key('empty-cart-orders'),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 48),
+                            ),
+                            onPressed: () => Navigator.of(context)
+                                .pushReplacement(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => BuyerOrdersScreen(
+                                      access: widget.access,
+                                    ),
+                                  ),
+                                ),
+                            child: const Text('My orders'),
+                          ),
+                      ],
                     ),
                   ],
                 ),

@@ -1880,6 +1880,11 @@ void main() {
       await tester.tap(find.byKey(const Key('cart-clear-yes')));
       await tester.pumpAndSettle();
       expect(find.text('Your cart is empty'), findsOneWidget);
+      // Two ways on: back to the store, or what was already sent.
+      expect(find.byKey(const Key('empty-cart-shop')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('empty-cart-orders')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('my-orders-refresh')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -2677,6 +2682,70 @@ void main() {
         () => buyer.updateMyStore(shopId, const StoreSettings()),
         throwsA(isA<AccountException>()),
       );
+    });
+
+    testWidgets('the part form says what is missing, checks the years and '
+        'asks before throwing work away', (tester) async {
+      await pumpApp(tester, portal: Portal.parts);
+      await signIn(tester, '0711 000 002');
+      await tester.tap(find.byKey(const Key('shop-tab-parts')));
+      await tester.pumpAndSettle();
+      final before = account.directory.parts.length;
+      await tester.tap(find.byKey(const Key('add-part')));
+      await tester.pumpAndSettle();
+      // Nothing typed: Save names what is needed, at every field.
+      expect(
+        find.text('Still needed: the part name, the price'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('part-save')));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter the part name'), findsOneWidget);
+      expect(find.text('Enter the price'), findsOneWidget);
+      expect(account.directory.parts.length, before);
+      // Years the wrong way round are caught at the box.
+      await tester.enterText(
+        find.byKey(const Key('part-title')),
+        'Radiator hose',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'From year'),
+        '2020',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'To year'),
+        '2012',
+      );
+      await tester.enterText(find.byKey(const Key('part-price')), '2500');
+      await tester.pumpAndSettle();
+      expect(find.text('KES 2,500 each'), findsOneWidget);
+      expect(find.byKey(const Key('part-missing')), findsNothing);
+      await tester.tap(find.byKey(const Key('part-save')));
+      await tester.pumpAndSettle();
+      expect(find.text('Must be 2020 or later'), findsOneWidget);
+      expect(account.directory.parts.length, before);
+      // Going back asks first; staying keeps the work.
+      final back = find.byType(BackButton);
+      await tester.tap(back);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('part-leave-dialog')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('part-leave-stay')));
+      await tester.pumpAndSettle();
+      expect(find.text('Radiator hose'), findsWidgets);
+      await tester.tap(back);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('part-leave-yes')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('part-form')), findsNothing);
+      expect(find.byKey(const Key('shop-tab-parts')), findsWidgets);
+      expect(account.directory.parts.length, before);
+      // An untouched form closes without asking.
+      await tester.tap(find.byKey(const Key('add-part')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('part-leave-dialog')), findsNothing);
+      expect(find.byKey(const Key('part-form')), findsNothing);
     });
 
     testWidgets('an order opened on home or from a customer says what to do '

@@ -303,6 +303,27 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Store: the part form and the empty cart (9 Dec 2026)
+
+**Add or change a part** (shop side):
+
+- **Bug fixed.** On a phone, boxes further down were never checked, because the list built
+  them only once scrolled to. Saving without a price failed with an unclear message. Now
+  every box is built and checked.
+- **Problems are shown at the box.** "Enter the price", or "Must be 2020 or later" when
+  the years are the wrong way round. The form jumps to the first problem. After a failed
+  Save, each message clears as soon as it is fixed.
+- **"Still needed"** shows above Save, for example "Still needed: the part name, the
+  price". It goes away once everything is filled in.
+- **The price reads back with commas:** "KES 12,500 each".
+- **Leaving asks first.** With unsaved changes, Back asks "Leave without saving?"
+  (Keep editing, or Leave). A form nobody touched closes without asking.
+
+**Empty cart** (buyer side): the empty cart now has two ways on. "Back to shopping", or
+"My orders" for anything already sent.
+
+No database change. 112 Flutter tests, 18 SQL test files.
+
 ## Store: Checkout, second look (9 Dec 2026)
 
 The buyer's checkout at /store: cart, how to get it, note, summary, Send.
