@@ -303,6 +303,19 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Store: the store list, aisles and finding a store (9 Dec 2026)
+
+- On wide screens every aisle is in view. The tiles size themselves to fill one row,
+  or split into rows of even length on narrower screens. Before, the row ran off the
+  right edge, which is hard to scroll with a mouse. Phones keep the swipeable row.
+- "Find a store" has a clear (×) button.
+- A store search with no match said "No stores yet · Fundi adds parts shops after
+  checking them", which was wrong. It now says "No store matches "westlands"",
+  explains that the box looks at store names and areas, and offers "Show every
+  store" and "Search every store for a part".
+
+No database change. 105 Flutter tests, 18 SQL test files.
+
 ## Store: the store page, no-match and search (9 Dec 2026)
 
 - When nothing in a store matches, the page says what was searched ("No parts

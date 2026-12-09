@@ -2196,6 +2196,44 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('a store-name search with no match says so and offers a '
+        'way out', (tester) async {
+      await pumpApp(tester, portal: Portal.store);
+      await signIn(tester, '0711 000 001');
+      final find_ = find.byKey(const Key('store-find'));
+      await tester.ensureVisible(find_);
+      await tester.pumpAndSettle();
+      await tester.enterText(find_, 'alternator');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('stores-no-match')));
+      await tester.pumpAndSettle();
+      expect(find.text('No store matches "alternator"'), findsOneWidget);
+      expect(find.text('No stores yet'), findsNothing);
+      expect(find.byKey(const Key('store-find-clear')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('stores-no-match-clear')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('store-card-sample-kirinyaga-road-spares')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('store-find-clear')), findsNothing);
+
+      // Or look for the part itself across every store.
+      await tester.enterText(find_, 'alternator');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const Key('stores-no-match-parts')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('stores-no-match-parts')));
+      await tester.pumpAndSettle();
+      expect(find.text('Alternator'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('an aisle on the store list searches every store in it', (
       tester,
     ) async {

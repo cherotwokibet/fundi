@@ -305,9 +305,27 @@ class _DirectoryState extends ConsumerState<StoreDirectory> {
     return list;
   }
 
+  /// What is typed in "Find a store".
+  final findText = TextEditingController();
+  String findQuery = '';
+
+  void _find(String v) {
+    debounce?.cancel();
+    setState(() {
+      findQuery = v.trim();
+      stores = ref.read(partsProvider).stores(query: v);
+    });
+  }
+
+  void _clearFind() {
+    findText.clear();
+    _find('');
+  }
+
   @override
   void dispose() {
     debounce?.cancel();
+    findText.dispose();
     super.dispose();
   }
 
@@ -322,10 +340,19 @@ class _DirectoryState extends ConsumerState<StoreDirectory> {
     final buyer = widget.access.buyers.firstOrNull;
     final findBox = TextField(
       key: const Key('store-find'),
+      controller: findText,
       decoration: InputDecoration(
         isDense: true,
         hintText: 'Find a store by name or area',
         prefixIcon: const Icon(Icons.storefront_outlined, size: 20),
+        suffixIcon: findQuery.isEmpty
+            ? null
+            : IconButton(
+                key: const Key('store-find-clear'),
+                tooltip: 'Clear',
+                onPressed: _clearFind,
+                icon: const Icon(Icons.close, size: 18),
+              ),
         filled: true,
         fillColor: Colors.white,
         border: OutlineInputBorder(
@@ -340,11 +367,7 @@ class _DirectoryState extends ConsumerState<StoreDirectory> {
       onChanged: (v) {
         debounce?.cancel();
         debounce = Timer(const Duration(milliseconds: 300), () {
-          if (mounted) {
-            setState(() {
-              stores = ref.read(partsProvider).stores(query: v);
-            });
-          }
+          if (mounted) _find(v);
         });
       },
     );
@@ -584,25 +607,68 @@ class _DirectoryState extends ConsumerState<StoreDirectory> {
                             const SizedBox(height: 22),
                             const _SectionTitle('Shop by aisle'),
                             const SizedBox(height: 10),
-                            SizedBox(
-                              height: wide ? 132 : 112,
-                              child: ListView(
-                                scrollDirection: Axis.horizontal,
-                                children: [
-                                  for (final c in PartCategory.values)
-                                    if (c != PartCategory.other)
-                                      _AisleTile(
-                                        key: Key('stores-aisle-${c.code}'),
-                                        label: c.label,
-                                        count: null,
-                                        category: c,
-                                        on: false,
-                                        big: wide,
-                                        onTap: () => _searchAll(c),
-                                      ),
-                                ],
+                            // Wide: every aisle in view, on as many rows as
+                            // it takes. Phones: one row that swipes.
+                            if (wide)
+                              LayoutBuilder(
+                                builder: (context, c) {
+                                  final aisles = [
+                                    for (final a in PartCategory.values)
+                                      if (a != PartCategory.other) a,
+                                  ];
+                                  // Each tile takes its width plus a 10 gap.
+                                  final room = c.maxWidth + 10;
+                                  final fit = (room / 120).floor().clamp(
+                                    1,
+                                    aisles.length,
+                                  );
+                                  final rows = (aisles.length / fit).ceil();
+                                  final perRow = (aisles.length / rows).ceil();
+                                  // The last tile keeps its gap too.
+                                  final w = (c.maxWidth / perRow - 10.5).clamp(
+                                    96.0,
+                                    170.0,
+                                  );
+                                  return Wrap(
+                                    key: const Key('stores-aisles'),
+                                    runSpacing: 14,
+                                    children: [
+                                      for (final a in aisles)
+                                        _AisleTile(
+                                          key: Key('stores-aisle-${a.code}'),
+                                          label: a.label,
+                                          count: null,
+                                          category: a,
+                                          on: false,
+                                          big: true,
+                                          width: w,
+                                          onTap: () => _searchAll(a),
+                                        ),
+                                    ],
+                                  );
+                                },
+                              )
+                            else
+                              SizedBox(
+                                height: 112,
+                                child: ListView(
+                                  key: const Key('stores-aisles'),
+                                  scrollDirection: Axis.horizontal,
+                                  children: [
+                                    for (final c in PartCategory.values)
+                                      if (c != PartCategory.other)
+                                        _AisleTile(
+                                          key: Key('stores-aisle-${c.code}'),
+                                          label: c.label,
+                                          count: null,
+                                          category: c,
+                                          on: false,
+                                          big: false,
+                                          onTap: () => _searchAll(c),
+                                        ),
+                                  ],
+                                ),
                               ),
-                            ),
                             const SizedBox(height: 22),
                             if (wide)
                               Row(
@@ -642,6 +708,81 @@ class _DirectoryState extends ConsumerState<StoreDirectory> {
                                     padding: EdgeInsets.all(40),
                                     child: Center(
                                       child: CircularProgressIndicator(),
+                                    ),
+                                  );
+                                }
+                                if (list.isEmpty && findQuery.isNotEmpty) {
+                                  return Container(
+                                    key: const Key('stores-no-match'),
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(24),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(color: hairline),
+                                    ),
+                                    child: Column(
+                                      children: [
+                                        Text(
+                                          'No store matches "$findQuery"',
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        const Text(
+                                          'This box looks at store names and '
+                                          'areas. Looking for a part? Search '
+                                          'every store for it.',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(color: muted),
+                                        ),
+                                        const SizedBox(height: 14),
+                                        Wrap(
+                                          alignment: WrapAlignment.center,
+                                          spacing: 8,
+                                          runSpacing: 8,
+                                          children: [
+                                            OutlinedButton.icon(
+                                              key: const Key(
+                                                'stores-no-match-clear',
+                                              ),
+                                              style: OutlinedButton.styleFrom(
+                                                foregroundColor: forest,
+                                                side: const BorderSide(
+                                                  color: hairline,
+                                                ),
+                                              ),
+                                              onPressed: _clearFind,
+                                              icon: const Icon(
+                                                Icons.close,
+                                                size: 18,
+                                              ),
+                                              label: const Text(
+                                                'Show every store',
+                                              ),
+                                            ),
+                                            FilledButton.icon(
+                                              key: const Key(
+                                                'stores-no-match-parts',
+                                              ),
+                                              style: FilledButton.styleFrom(
+                                                backgroundColor: forest,
+                                              ),
+                                              onPressed: () => _searchAll(),
+                                              icon: const Icon(
+                                                Icons.search,
+                                                size: 18,
+                                              ),
+                                              label: const Text(
+                                                'Search every store for a part',
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
                                     ),
                                   );
                                 }
@@ -2655,8 +2796,12 @@ class _AisleTile extends StatelessWidget {
     required this.on,
     required this.big,
     required this.onTap,
+    this.width,
   });
   final String label;
+
+  /// A set width, to fill a row; otherwise by [big].
+  final double? width;
 
   /// How many parts; null where not known.
   final int? count;
@@ -2669,8 +2814,8 @@ class _AisleTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final w = big ? 132.0 : 108.0;
-    final h = big ? 92.0 : 76.0;
+    final w = width ?? (big ? 132.0 : 108.0);
+    final h = width == null ? (big ? 92.0 : 76.0) : w * 0.7;
     return Padding(
       padding: const EdgeInsets.only(right: 10),
       child: Semantics(
