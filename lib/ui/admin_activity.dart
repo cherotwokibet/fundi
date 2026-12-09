@@ -19,6 +19,7 @@ IconData _icon(ActivityEntry e) => switch (e.action) {
   'shop.added' || 'shop.status' => Icons.storefront_outlined,
   'complaint.decided' => Icons.gavel_outlined,
   'refund.paid' => Icons.payments_outlined,
+  'demo.added' || 'demo.device' || 'demo.ended' => Icons.play_circle_outline,
   _ => Icons.check_circle_outline,
 };
 
@@ -191,6 +192,7 @@ class _ActivityViewState extends ConsumerState<AdminActivityView> {
       ('person', 'People'),
       ('shop', 'Parts shops'),
       ('complaint', 'Complaints & refunds'),
+      ('demo', 'Demo links'),
     ];
     final d = data;
     return Column(

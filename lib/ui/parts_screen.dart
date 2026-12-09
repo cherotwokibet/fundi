@@ -1362,6 +1362,14 @@ class PartPhoto extends ConsumerWidget {
             color: background,
             child: url.isEmpty
                 ? const Icon(Icons.image_outlined, color: muted)
+                : url.startsWith('assets/')
+                ? Image.asset(
+                    url,
+                    fit: fit,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, _, _) =>
+                        const Icon(Icons.broken_image_outlined, color: muted),
+                  )
                 : url.startsWith('data:')
                 ? Image.memory(
                     UriData.parse(url).contentAsBytes(),

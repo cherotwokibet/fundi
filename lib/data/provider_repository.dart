@@ -309,8 +309,29 @@ class SupabaseProviderRepository implements ProviderRepository {
 class SampleProviderRepository implements ProviderRepository {
   /// [acceptAfter]: how long until the sample mechanic "accepts" a request,
   /// so the waiting screen can be tried without a backend. Null = never.
-  SampleProviderRepository({this.acceptAfter = const Duration(seconds: 15)});
+  SampleProviderRepository({
+    this.acceptAfter = const Duration(seconds: 15),
+    this.source,
+  });
   final Duration? acceptAfter;
+
+  /// Where the mechanics come from. The demo passes its own list, read on
+  /// every search, so a change made in the garage portal shows here at once.
+  final List<ServiceProvider> Function()? source;
+
+  List<ServiceProvider> get _providers => source?.call() ?? _all;
+
+  /// The open request, for the demo's mechanic side.
+  OwnerRequest? get openRequest => _open;
+
+  /// What the owner wrote and where they are, for the demo's mechanic side.
+  String? lastNote;
+  String? lastArea;
+  double get lastLat => _lat;
+  double get lastLng => _lng;
+
+  /// Who did the last finished job, for the demo's mechanic side.
+  String? finishedProviderId;
 
   final List<({String id, ContactKind kind})> loggedContacts = [];
   OwnerRequest? _open;
@@ -404,6 +425,7 @@ class SampleProviderRepository implements ProviderRepository {
       comment: null,
     );
     finishedAt = DateTime.now();
+    finishedProviderId = r.providerId;
     _open = null;
   }
 
@@ -749,7 +771,7 @@ class SampleProviderRepository implements ProviderRepository {
     double radiusKm = 10,
   }) {
     final list = [
-      for (final p in _all)
+      for (final p in _providers)
         p.copyWith(
           distanceKm:
               (distanceKm(lat, lng, p.lat, p.lng) * 10).roundToDouble() / 10,
@@ -796,7 +818,9 @@ class SampleProviderRepository implements ProviderRepository {
     _declined.clear();
     _lat = lat;
     _lng = lng;
-    final p = _all.where((x) => x.id == providerId).firstOrNull;
+    final p = _providers.where((x) => x.id == providerId).firstOrNull;
+    lastNote = note;
+    lastArea = area;
     _open = OwnerRequest(
       id: 'sample-${requests.length}',
       mode: mode,

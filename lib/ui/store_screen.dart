@@ -1404,7 +1404,15 @@ class _Chip extends StatelessWidget {
       children: [
         Icon(icon, size: 14, color: forest),
         const SizedBox(width: 5),
-        Text(text, style: const TextStyle(fontSize: 12.5, color: forest)),
+        // A long delivery note shortens rather than running off the card.
+        Flexible(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12.5, color: forest),
+          ),
+        ),
       ],
     ),
   );

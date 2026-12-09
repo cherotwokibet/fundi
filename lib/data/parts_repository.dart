@@ -559,6 +559,8 @@ class SamplePartsRepository implements PartsRepository {
   /// Sample photos live in memory, so they come back as data links.
   @override
   Future<String> photoUrl(String path) async {
+    // Sample parts can show a photo that ships with the app.
+    if (path.startsWith('assets/')) return path;
     final f = directory.photoFiles[path];
     if (f == null) return '';
     return Uri.dataFromBytes(f.bytes, mimeType: f.mime).toString();

@@ -15,7 +15,15 @@ import 'admin_screen.dart';
 import 'theme.dart';
 
 /// Where the admin console can go. The overview links into the others.
-enum AdminSection { overview, listings, shops, requests, complaints, activity }
+enum AdminSection {
+  overview,
+  listings,
+  shops,
+  requests,
+  complaints,
+  activity,
+  demos,
+}
 
 /// Opens a section, with Mechanics & garages on one status tab.
 typedef AdminGo = void Function(AdminSection to, {ListingStatus? status});

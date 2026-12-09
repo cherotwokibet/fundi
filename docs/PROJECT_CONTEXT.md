@@ -303,6 +303,61 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Personal demo links and UAT of every role (9 Dec 2026)
+
+An admin can now send one person a link that opens a full Fundi to try:
+`<site>/demo/<code>`. It is made under Admin, **Demo links**: write who it is
+for, pick how long it works (1 day to 1 month, or a date), and copy the
+message, which reads:
+
+> Hello Collins, here is your personal demo of Fundi. <link> Open it on the
+> phone or computer you will use: it works on that one device, ends on
+> 8 Jan 2027, 17:00 and uses sample data. Inside, "Open the admin" shows the
+> staff side too. Please keep the link to yourself.
+
+How it works:
+
+- **The link is checked on the server** (`demo_passes`, migration
+  `20261209000000_demo_passes.sql`). The first device that opens it keeps it;
+  another device is told the link is in use elsewhere. The admin can free it
+  for a new device or end it at once. Codes are 12 random letters and digits.
+  Every admin step is in Activity. Rules are tested in
+  `supabase/tests/demo_passes_test.sql`.
+- **The demo itself runs in the browser on sample data**
+  (`lib/data/sample_world.dart`). It never touches real people, and starts
+  fresh when the page reloads. The device is remembered with
+  shared_preferences.
+- **Who you can be**: a car owner near Kasarani; Baraka, a mobile mechanic
+  on his own; Brian, a mobile mechanic who goes out for Kasarani Auto Garage;
+  the garage owner; Akinyi, the garage's staff, who orders parts for the
+  garage; a parts shop owner and the counter staff; a mechanic buying parts;
+  and the admin. A strip on top says who you are, with **Switch**.
+- **One repair end to end on one device**: a request sent as the owner shows
+  up in that mechanic's portal (the demo home says who has it). Taking it,
+  the price, approval, done, rating and complaints flow both ways.
+- **The sample world**: 8 approved garages in different areas (Kasarani,
+  Industrial Area, Westlands, Ngong Road, South B, Ruaka, Karen, Eastleigh),
+  3 mobile mechanics tied to a garage and 5 on their own, 2 listings waiting
+  for checks, 3 garage staff. There are 6 parts shops with 35 parts for
+  Toyota, Nissan, Subaru, Mazda, Mitsubishi, Isuzu, Honda, Mercedes, BMW,
+  Volkswagen and Audi: new, used and refurbished, with photos. Past orders
+  are included. Every name starts with "Sample:". The part and shop photos
+  are 22 new Pexels photos, credited in `assets/photos/CREDITS.md`.
+
+UAT (`test/demo_test.dart`, 18 checks): every role, garage staff included,
+opens and shows its own work; the owner-to-mechanic repair; one device per
+link. On the deployed build, all 9 sides were clicked through on a phone and
+a laptop with no errors. Fixed along the way:
+
+- A mechanic marked Available with no end time was told "Owners see you as
+  offline".
+- A long delivery note ran off its chip in the stores list.
+
+Known gap: in the demo, the admin's live requests and complaints are the
+admin's own examples, not the visitor's requests.
+
+130 Flutter tests, 19 SQL test files.
+
 ## Admin: overview, live requests and activity, second look (9 Dec 2026)
 
 - **Overview.** Red is kept for what needs the admin. The "Requests today" number

@@ -1017,6 +1017,7 @@ class AvailabilityCard extends StatelessWidget {
         'Owners see you as available until ${TimeOfDay.fromDateTime(until).format(context)}.',
       Availability.unconfirmed =>
         'Your "Available" has expired. Tap Available to show up first again.',
+      Availability.available => 'Owners see you as available.',
       Availability.busy => 'Owners see you as busy.',
       _ => 'Owners see you as offline.',
     };

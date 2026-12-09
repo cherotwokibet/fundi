@@ -1,16 +1,20 @@
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/account_repository.dart';
 import '../data/admin_repository.dart';
+import '../data/demo_repository.dart';
 import '../data/dev_codes_repository.dart';
 import '../data/inbox_repository.dart';
 import '../data/parts_repository.dart';
 import '../data/sample_directory.dart';
+import '../data/sample_world.dart';
 import '../data/provider_repository.dart';
 import '../data/voice_player.dart';
 import '../data/voice_recorder.dart';
@@ -153,6 +157,42 @@ final photosPickerProvider =
 /// Microphone recorder for voice notes. Overridden in tests.
 final voiceRecorderProvider = Provider<VoiceRecorder>(
   (ref) => DeviceVoiceRecorder(),
+);
+
+/// Personal demo links: opening one, and the admin's Demo links section.
+final demoRepositoryProvider = Provider<DemoRepository>(
+  (ref) => SampleDemoRepository(),
+);
+
+/// The in-browser Fundi a demo link opens. Null outside a demo.
+final demoWorldProvider = Provider<SampleWorld?>((ref) => null);
+
+/// A random id kept in this browser, so a demo link stays on one device.
+/// Overridden in tests.
+final demoDeviceIdProvider = Provider<Future<String> Function()>((ref) {
+  return () async {
+    const key = 'fundi.demo.device';
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final had = prefs.getString(key);
+      if (had != null && had.length >= 8) return had;
+      final r = Random.secure();
+      final id = [for (var i = 0; i < 24; i++) r.nextInt(16).toRadixString(16)]
+          .join();
+      await prefs.setString(key, id);
+      return id;
+    } catch (_) {
+      // Storage blocked (private window): the link cannot be kept here.
+      return '';
+    }
+  };
+});
+
+/// The site's own address, for the links the admin copies.
+final siteOriginProvider = Provider<String>(
+  (ref) => Uri.base.hasAuthority && Uri.base.scheme.startsWith('http')
+      ? Uri.base.origin
+      : 'https://fundi-test.netlify.app',
 );
 
 /// True while the app runs on built-in sample data.

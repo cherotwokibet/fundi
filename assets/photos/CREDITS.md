@@ -26,3 +26,25 @@ mechanic or store listed on Fundi.
 | aisle-body.jpg | https://www.pexels.com/photo/close-up-photography-of-car-headlight-999001/ | see Pexels page |
 | aisle-tyres.jpg | https://www.pexels.com/photo/stack-of-car-tires-in-an-automotive-garage-34357287/ | Erik Mclean |
 | aisle-other.jpg | https://www.pexels.com/photo/mechanics-working-on-an-engine-12555016/ | see Pexels page |
+| part-brake-disc.jpg | https://www.pexels.com/photo/4022543/ | see Pexels page |
+| part-brake-disc-fitted.jpg | https://www.pexels.com/photo/34277923/ | see Pexels page |
+| part-brake-caliper.jpg | https://www.pexels.com/photo/13350018/ | see Pexels page |
+| part-shock-absorber.jpg | https://www.pexels.com/photo/14136805/ | see Pexels page |
+| part-control-arm.jpg | https://www.pexels.com/photo/33024451/ | see Pexels page |
+| part-wiper-blades.jpg | https://www.pexels.com/photo/8586715/ | see Pexels page |
+| part-tail-light.jpg | https://www.pexels.com/photo/167630/ | see Pexels page |
+| part-side-mirror.jpg | https://www.pexels.com/photo/2568024/ | see Pexels page |
+| part-battery.jpg | https://www.pexels.com/photo/37177070/ | see Pexels page |
+| part-battery-cables.jpg | https://www.pexels.com/photo/32282233/ | see Pexels page |
+| part-alternator.jpg | https://www.pexels.com/photo/3757226/ | see Pexels page |
+| part-timing-belt.jpg | https://www.pexels.com/photo/5121547/ | see Pexels page |
+| part-oil-filter.jpg | https://www.pexels.com/photo/41253528/ | see Pexels page |
+| part-filter-battery.jpg | https://www.pexels.com/photo/4517073/ | see Pexels page |
+| part-alloy-wheel.jpg | https://www.pexels.com/photo/10123980/ | see Pexels page |
+| part-tyre-rim.jpg | https://www.pexels.com/photo/41081802/ | see Pexels page |
+| part-engine.jpg | https://www.pexels.com/photo/10490621/ | see Pexels page |
+| shop-shelves.jpg | https://www.pexels.com/photo/12234109/ | see Pexels page |
+| shop-tyres.jpg | https://www.pexels.com/photo/3806252/ | see Pexels page |
+| shop-storeroom.jpg | https://www.pexels.com/photo/7019225/ | see Pexels page |
+| shop-warehouse.jpg | https://www.pexels.com/photo/4483610/ | see Pexels page |
+| shop-rims.jpg | https://www.pexels.com/photo/5661690/ | see Pexels page |

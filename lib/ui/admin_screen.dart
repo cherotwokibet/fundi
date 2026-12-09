@@ -13,6 +13,7 @@ import '../models/trade.dart';
 import '../state/app_state.dart';
 import '../models/directory.dart';
 import 'admin_activity.dart';
+import 'admin_demos.dart';
 import 'admin_directory.dart';
 import 'admin_overview.dart';
 import 'admin_requests.dart';
@@ -47,6 +48,7 @@ const adminSlugs = {
   AdminSection.requests: 'requests',
   AdminSection.complaints: 'complaints',
   AdminSection.activity: 'activity',
+  AdminSection.demos: 'demos',
 };
 
 /// The section and Mechanics tab an address opens, e.g. from a bookmark.
@@ -188,6 +190,10 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
       'Activity',
       'Everything admins did: checks, approvals, pauses, people, complaints and refunds. Written by the database, so nothing is missing.',
     ),
+    AdminSection.demos: (
+      'Demo links',
+      'A personal demo for one person, on one device, until a date you pick. Sample data only.',
+    ),
     AdminSection.complaints: (
       'Complaints',
       'Decide with a note both sides can read. Refunds are capped at what the job cost.',
@@ -239,6 +245,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
       onAdd: _addListing,
     ),
     AdminSection.shops => const _ShopsTab(key: ValueKey('shops')),
+    AdminSection.demos => const AdminDemoLinks(key: ValueKey('demos')),
     AdminSection.requests => AdminRequestsView(
       key: ValueKey('requests-$focus'),
       focusId: focus,
@@ -466,6 +473,13 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
               title: const Text('Activity'),
               subtitle: const Text('Who did what, and why'),
               onTap: () => go(() => _go(AdminSection.activity)),
+            ),
+            ListTile(
+              key: const Key('admin-tab-demos'),
+              leading: const Icon(Icons.play_circle_outline),
+              title: const Text('Demo links'),
+              subtitle: const Text('A personal demo for one person'),
+              onTap: () => go(() => _go(AdminSection.demos)),
             ),
             ListTile(
               leading: const Icon(Icons.inventory_2_outlined),
@@ -719,6 +733,12 @@ class _Sidebar extends StatelessWidget {
                 Icons.history,
                 'Activity',
                 to: AdminSection.activity,
+              ),
+              item(
+                'admin-tab-demos',
+                Icons.play_circle_outline,
+                'Demo links',
+                to: AdminSection.demos,
               ),
               const Spacer(),
               const Divider(color: Color(0x22FFFFFF), height: 1),

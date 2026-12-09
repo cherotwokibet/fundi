@@ -27,6 +27,11 @@ String storeCover(String slug) {
     'assets/photos/aisle-engine.jpg',
     'assets/photos/aisle-brakes.jpg',
     'assets/photos/aisle-electrical.jpg',
+    'assets/photos/shop-shelves.jpg',
+    'assets/photos/shop-tyres.jpg',
+    'assets/photos/shop-storeroom.jpg',
+    'assets/photos/shop-warehouse.jpg',
+    'assets/photos/shop-rims.jpg',
   ];
   final n = slug.codeUnits.fold(0, (h, c) => (h * 31 + c) & 0x7fffffff);
   return covers[n % covers.length];

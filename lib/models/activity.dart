@@ -65,6 +65,9 @@ class ActivityEntry {
       'complaint.decided' =>
         'Decided a complaint about $name: ${_word(toValue)}',
       'refund.paid' => 'Recorded a refund paid for $name ($toValue)',
+      'demo.added' => 'Made a demo link for $name, ends $toValue',
+      'demo.device' => 'Let $name open their demo on a new device',
+      'demo.ended' => 'Ended the demo link for $name',
       _ when action.startsWith('check.') =>
         toValue == 'passed'
             ? 'Ticked the ${action.substring(6)} check for $name'
