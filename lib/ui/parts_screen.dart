@@ -2255,8 +2255,13 @@ class OrderCard extends ConsumerWidget {
     this.showStatus = true,
     this.actions = const [],
     this.highlight = false,
+    this.showHead = true,
   });
   final PartsOrder order;
+
+  /// The strip on top with the order number, when and pickup or delivery.
+  /// Off where the page around the card already says it.
+  final bool showHead;
 
   /// Lime edge and top strip: the buyer has something to do (it is ready).
   final bool highlight;
@@ -2307,48 +2312,49 @@ class OrderCard extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Order number, when, and how it reaches the buyer.
-          Container(
-            color: highlight
-                ? lime
-                : slow
-                ? warnFill
-                : const Color(0xFFF7F8F4),
-            padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
-            child: Row(
-              children: [
-                Text(
-                  '#${o.ref}',
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.4,
-                    color: ink,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    slow
-                        ? 'Waiting ${agoText(o.createdAt).replaceFirst(' ago', '')}'
-                        : agoText(o.createdAt),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
+          if (showHead)
+            Container(
+              color: highlight
+                  ? lime
+                  : slow
+                  ? warnFill
+                  : const Color(0xFFF7F8F4),
+              padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
+              child: Row(
+                children: [
+                  Text(
+                    '#${o.ref}',
+                    style: const TextStyle(
                       fontSize: 12.5,
-                      color: highlight
-                          ? forest
-                          : slow
-                          ? warnInk
-                          : muted,
-                      fontWeight: slow ? FontWeight.w700 : FontWeight.w400,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.4,
+                      color: ink,
+                      fontFeatures: [FontFeature.tabularFigures()],
                     ),
                   ),
-                ),
-                _HowItGoes(o),
-              ],
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      slow
+                          ? 'Waiting ${agoText(o.createdAt).replaceFirst(' ago', '')}'
+                          : agoText(o.createdAt),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: highlight
+                            ? forest
+                            : slow
+                            ? warnInk
+                            : muted,
+                        fontWeight: slow ? FontWeight.w700 : FontWeight.w400,
+                      ),
+                    ),
+                  ),
+                  _HowItGoes(o),
+                ],
+              ),
             ),
-          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
             child: Column(
@@ -2671,39 +2677,190 @@ class OrderProgress extends StatelessWidget {
   }
 }
 
-/// One order in full, for the shop: opened from past orders or a customer.
+/// The shop's buttons for an order: the next step, then cancel. [close]
+/// shuts the order view first, so the board behind it shows the change.
+typedef ShopOrderActions = List<Widget> Function(
+  PartsOrder o,
+  VoidCallback close,
+);
+
+/// "Placed today at 14:05 · 3 h ago", "Placed 3 Dec at 09:10 · 6 d ago".
+String placedText(DateTime t, {DateTime? now}) {
+  final n = now ?? DateTime.now();
+  final days = DateTime(
+    n.year,
+    n.month,
+    n.day,
+  ).difference(DateTime(t.year, t.month, t.day)).inDays;
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  final day = switch (days) {
+    0 => 'today',
+    1 => 'yesterday',
+    _ => '${t.day} ${months[t.month - 1]}',
+  };
+  return 'Placed $day at ${clockText(t)} · ${agoText(t, now: n)}';
+}
+
+/// What the shop does next with an order, or how it ended, in one line.
+/// Slow is a new order nobody has confirmed for [OrderCard.slowAfter].
+(String, bool) shopNextText(PartsOrder o, {DateTime? now}) {
+  final waited = (now ?? DateTime.now()).difference(o.createdAt);
+  final pay = kes(o.totalKes);
+  return switch (o.status) {
+    OrderStatus.placed when waited >= OrderCard.slowAfter => (
+      'Waiting ${agoText(o.createdAt, now: now).replaceFirst(' ago', '')} '
+          'for you to confirm. The buyer may look elsewhere.',
+      true,
+    ),
+    OrderStatus.placed => (
+      'New. Confirm it so the buyer knows you have the parts.',
+      false,
+    ),
+    OrderStatus.confirmed => (
+      o.delivered
+          ? 'Confirmed. Pack the parts, then send them on their way.'
+          : 'Confirmed. Get the parts ready, then tell the buyer to come.',
+      false,
+    ),
+    OrderStatus.ready => (
+      o.delivered
+          ? 'On the way to ${o.deliveryPlace ?? 'the buyer'}. '
+                '$pay to be paid on delivery.'
+          : 'Waiting for the buyer to collect. $pay to be paid when collected.',
+      false,
+    ),
+    OrderStatus.collected => ('Done. $pay counted as collected.', false),
+    OrderStatus.cancelled => ('Cancelled. Nothing to collect.', false),
+  };
+}
+
+/// One order in full, for the shop: opened from home, a customer or past
+/// orders. When it is still open, [actions] puts the next step at the foot,
+/// so the shop does not have to find it again on the Orders board.
 /// A dialog on a wide screen, a sheet on a phone.
-Future<void> showShopOrder(BuildContext context, PartsOrder o) {
+Future<void> showShopOrder(
+  BuildContext context,
+  PartsOrder o, {
+  ShopOrderActions? actions,
+}) {
   final wide = MediaQuery.sizeOf(context).width >= 700;
-  Widget body(BuildContext c) => Column(
-    key: const Key('shop-order-view'),
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Row(
-        children: [
-          Expanded(child: Text('Order #${o.ref}', style: heading(22))),
-          IconButton(
-            key: const Key('shop-order-close'),
-            tooltip: 'Close',
-            onPressed: () => Navigator.of(c).pop(),
-            icon: const Icon(Icons.close),
+  Widget body(BuildContext c) {
+    final (next, slow) = shopNextText(o);
+    final open = o.status.isOpen;
+    final done = o.status == OrderStatus.collected;
+    final buttons = actions == null || !open
+        ? const <Widget>[]
+        : actions(o, () => Navigator.of(c).pop());
+    final number = o.buyerPhone.isEmpty
+        ? null
+        : localPhone(o.buyerPhone).replaceAll(' ', ' ');
+    return Column(
+      key: const Key('shop-order-view'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Flexible(child: Text('Order #${o.ref}', style: heading(22))),
+            const SizedBox(width: 10),
+            _HowItGoes(o),
+            const Spacer(),
+            IconButton(
+              key: const Key('shop-order-close'),
+              tooltip: 'Close',
+              onPressed: () => Navigator.of(c).pop(),
+              icon: const Icon(Icons.close),
+            ),
+          ],
+        ),
+        Text(
+          placedText(o.createdAt),
+          key: const Key('shop-order-when'),
+          style: const TextStyle(color: muted, fontSize: 13),
+        ),
+        const SizedBox(height: 10),
+        Container(
+          key: const Key('shop-order-next'),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          decoration: BoxDecoration(
+            color: slow
+                ? warnFill
+                : o.status == OrderStatus.cancelled
+                ? const Color(0xFFF7F8F4)
+                : open
+                ? lime.withValues(alpha: 0.35)
+                : tint,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: slow ? warnLine : Colors.transparent),
           ),
-        ],
-      ),
-      const SizedBox(height: 8),
-      Flexible(
-        child: SingleChildScrollView(
-          child: OrderCard(
-            order: o,
-            who: o.buyerName,
-            phone: o.buyerPhone,
-            subtitle: 'Verified buyer',
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                slow
+                    ? Icons.schedule
+                    : done
+                    ? Icons.check_circle_outline
+                    : o.status == OrderStatus.cancelled
+                    ? Icons.block
+                    : Icons.arrow_forward,
+                size: 18,
+                color: slow ? warnInk : forest,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  next,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    height: 1.3,
+                    fontWeight: FontWeight.w600,
+                    color: slow ? warnInk : ink,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-      ),
-    ],
-  );
+        const SizedBox(height: 10),
+        Flexible(
+          child: SingleChildScrollView(
+            child: OrderCard(
+              order: o,
+              who: o.buyerName,
+              phone: o.buyerPhone,
+              subtitle: number == null
+                  ? 'Verified buyer'
+                  : 'Verified buyer · $number',
+              showHead: false,
+            ),
+          ),
+        ),
+        if (buttons.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Column(
+            key: const Key('shop-order-actions'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: buttons,
+          ),
+        ],
+      ],
+    );
+  }
+
   if (wide) {
     return showDialog<void>(
       context: context,
@@ -2713,7 +2870,7 @@ Future<void> showShopOrder(BuildContext context, PartsOrder o) {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480, maxHeight: 720),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 12, 20),
+            padding: const EdgeInsets.fromLTRB(20, 14, 14, 20),
             child: body(c),
           ),
         ),
@@ -2730,7 +2887,7 @@ Future<void> showShopOrder(BuildContext context, PartsOrder o) {
     ),
     builder: (c) => SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 8, 16),
+        padding: const EdgeInsets.fromLTRB(16, 0, 12, 16),
         child: body(c),
       ),
     ),

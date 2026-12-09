@@ -8,7 +8,7 @@ import '../models/trade.dart';
 import '../state/app_state.dart';
 import 'admin_activity.dart' show whenText;
 import 'admin_screen.dart' show PhoneActions, AdminEmpty;
-import 'parts_screen.dart' show showShopOrder;
+import 'parts_screen.dart' show ShopOrderActions, showShopOrder;
 import 'photos.dart';
 import 'theme.dart';
 
@@ -39,9 +39,17 @@ class StoreCustomersPanel extends ConsumerStatefulWidget {
     super.key,
     required this.shopId,
     required this.wide,
+    this.orderActions,
+    this.version = 0,
   });
   final String shopId;
   final bool wide;
+
+  /// The next step for an open order, shown in its full view.
+  final ShopOrderActions? orderActions;
+
+  /// Goes up when an order changes, so the list is fetched again.
+  final int version;
 
   /// A regular has ordered this many times.
   static const regularAt = 3;
@@ -82,8 +90,16 @@ List<PartsOrder> _ordersOf(StoreCustomer c, List<PartsOrder> all) => [
 ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
 class _CustomersState extends ConsumerState<StoreCustomersPanel> {
-  late final Future<(StoreSummary, List<StoreCustomer>, List<PartsOrder>)>
-  data = () {
+  late Future<(StoreSummary, List<StoreCustomer>, List<PartsOrder>)> data =
+      _fetch();
+
+  @override
+  void didUpdateWidget(StoreCustomersPanel old) {
+    super.didUpdateWidget(old);
+    if (old.version != widget.version) data = _fetch();
+  }
+
+  Future<(StoreSummary, List<StoreCustomer>, List<PartsOrder>)> _fetch() {
     final parts = ref.read(partsProvider);
     return Future.wait<Object>([
       parts.storeSummary(widget.shopId),
@@ -96,7 +112,8 @@ class _CustomersState extends ConsumerState<StoreCustomersPanel> {
         r[2] as List<PartsOrder>,
       ),
     );
-  }();
+  }
+
   String query = '';
   final searchText = TextEditingController();
   _Sort sort = _Sort.spent;
@@ -155,7 +172,12 @@ class _CustomersState extends ConsumerState<StoreCustomersPanel> {
   }
 
   void _open(StoreCustomer c, List<PartsOrder> orders, DateTime now) {
-    final body = _CustomerDetail(c, orders: orders, now: now);
+    final body = _CustomerDetail(
+      c,
+      orders: orders,
+      now: now,
+      actions: widget.orderActions,
+    );
     if (widget.wide) {
       showGeneralDialog<void>(
         context: context,
@@ -1115,10 +1137,32 @@ class _CustomerCard extends StatelessWidget {
 
 /// One customer: who they are, what they buy, and every order.
 class _CustomerDetail extends StatelessWidget {
-  const _CustomerDetail(this.c, {required this.orders, required this.now});
+  const _CustomerDetail(
+    this.c, {
+    required this.orders,
+    required this.now,
+    this.actions,
+  });
   final StoreCustomer c;
   final List<PartsOrder> orders;
   final DateTime now;
+  final ShopOrderActions? actions;
+
+  /// The order in full. A step taken there closes this panel too, as the
+  /// list behind is fetched again with the change.
+  void _show(BuildContext context, PartsOrder o) {
+    final next = actions;
+    showShopOrder(
+      context,
+      o,
+      actions: next == null
+          ? null
+          : (o, close) => next(o, () {
+              close();
+              Navigator.of(context).pop();
+            }),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1303,7 +1347,7 @@ class _CustomerDetail extends StatelessWidget {
                 child: InkWell(
                   key: Key('customer-open-${o.id}'),
                   borderRadius: BorderRadius.circular(14),
-                  onTap: () => showShopOrder(context, o),
+                  onTap: () => _show(context, o),
                   child: Padding(
                     padding: const EdgeInsets.all(12),
                     child: Row(
@@ -1387,7 +1431,7 @@ class _CustomerDetail extends StatelessWidget {
                 for (final (i, o) in orders.indexed)
                   InkWell(
                     key: Key('customer-order-${o.id}'),
-                    onTap: () => showShopOrder(context, o),
+                    onTap: () => _show(context, o),
                     child: Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(

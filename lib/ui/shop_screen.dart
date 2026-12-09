@@ -105,7 +105,12 @@ class _ShopState extends ConsumerState<ShopScreen> {
   Future<List<PartListing>> _loadParts() =>
       ref.read(partsProvider).shopParts(widget.shopId);
 
+  /// Goes up each time orders or parts change here, so panels that fetch
+  /// their own lists fetch them again.
+  int version = 0;
+
   void _reload() => setState(() {
+    version++;
     orders = _loadOrders();
     parts = _loadParts();
   });
@@ -206,7 +211,8 @@ class _ShopState extends ConsumerState<ShopScreen> {
     if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
   }
 
-  List<Widget> _actions(PartsOrder o) => [
+  /// [close] shuts the order view the buttons sit in, if any, first.
+  List<Widget> _actions(PartsOrder o, [VoidCallback? close]) => [
     if (o.status.shopNext case final next?)
       BigButton(
         key: Key('order-next-${o.id}'),
@@ -218,7 +224,10 @@ class _ShopState extends ConsumerState<ShopScreen> {
           OrderStatus.ready => 'Ready to collect',
           _ => 'Mark collected',
         },
-        onPressed: () => _move(o, next),
+        onPressed: () {
+          close?.call();
+          _move(o, next);
+        },
       ),
     if (o.status.isOpen)
       TextButton(
@@ -227,7 +236,10 @@ class _ShopState extends ConsumerState<ShopScreen> {
           foregroundColor: muted,
           minimumSize: const Size(0, 48),
         ),
-        onPressed: () => _cancel(o),
+        onPressed: () {
+          close?.call();
+          _cancel(o);
+        },
         child: Text(
           o.status == OrderStatus.placed ? "Can't supply it" : 'Cancel',
         ),
@@ -265,12 +277,18 @@ class _ShopState extends ConsumerState<ShopScreen> {
             onAdd: _edit,
             onEditPart: _edit,
             onPreview: _previewMine,
+            orderActions: _actions,
           ),
         ),
       );
     }
     if (tab == 3) {
-      return StoreCustomersPanel(shopId: widget.shopId, wide: wide);
+      return StoreCustomersPanel(
+        shopId: widget.shopId,
+        wide: wide,
+        orderActions: _actions,
+        version: version,
+      );
     }
     if (tab == 4) {
       return StorefrontPanel(

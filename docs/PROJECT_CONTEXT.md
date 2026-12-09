@@ -303,6 +303,28 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Store: Order details, second look (9 Dec 2026)
+
+The full view of one order, opened from Home, a customer or past orders.
+
+- **The next step is in the view.** An open order shows its button at the foot: Confirm
+  order, Ready to collect, Mark collected, and "Can't supply it" or Cancel. The shop no
+  longer has to find the order again on the Orders board. Taking the step closes the view,
+  and the buyer is told as before. Opened from a customer, the customer panel closes too
+  and their list is fetched again, so it shows the change.
+- **One line says where it stands.** For example, "New. Confirm it so the buyer knows
+  you have the parts." or "Waiting for the buyer to collect. KES 3,400 to be paid when
+  collected." A new order waiting past 15 minutes shows in amber, with "The buyer may look
+  elsewhere." Delivery orders get their own wording (on the way, paid on delivery). Done
+  orders say what was counted; cancelled ones say nothing is owed.
+- **When it was placed:** "Placed today at 08:17 · 3 h ago".
+- **The buyer's number** shows under their name, kept on one line, next to the call
+  button.
+- **The order number is shown once,** in the title, with the Pickup or Delivery tag beside
+  it. The strip that repeated it is gone from this view (the boards keep it).
+
+No database change. 111 Flutter tests, 18 SQL test files.
+
 ## Store: Our parts, fourth look (9 Dec 2026)
 
 - The stock filters (All, In stock, Running low, Out of stock, No photo, Hidden) wrap

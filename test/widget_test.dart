@@ -2630,6 +2630,108 @@ void main() {
       );
     });
 
+    testWidgets('an order opened on home or from a customer says what to do '
+        'next and does it there', (tester) async {
+      await pumpApp(tester, portal: Portal.parts);
+      final dir = account.directory;
+      dir.claim(SampleDirectory.mechanicPhone);
+      final buyerParts = SamplePartsRepository(
+        dir,
+        () => SampleDirectory.mechanicPhone,
+      );
+      final buyer = dir.listingOwnedBy(SampleDirectory.mechanicPhone)!;
+      final id = await buyerParts.placeOrder(
+        buyerId: buyer.id,
+        lines: [(partId: 'part1', qty: 1)],
+      );
+      await signIn(tester, '0711 000 002');
+      final home = find
+          .descendant(
+            of: find.byKey(const Key('store-home')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.byKey(Key('home-order-$id')),
+        200,
+        scrollable: home,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('home-order-$id')));
+      await tester.pumpAndSettle();
+      // When it came in, what to do, and the buyer's number on one line.
+      expect(find.textContaining('Placed today at'), findsOneWidget);
+      expect(
+        find.text('New. Confirm it so the buyer knows you have the parts.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('0711 000 001'), findsOneWidget);
+      // The order number is said once, in the title.
+      final ref = dir.orders.single.order.ref;
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('shop-order-view')),
+          matching: find.textContaining('#$ref'),
+        ),
+        findsOneWidget,
+      );
+      // Confirming there closes it; the buyer is told.
+      await tester.tap(find.byKey(Key('order-next-$id')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('shop-order-view')), findsNothing);
+      expect(dir.orders.single.order.status, OrderStatus.confirmed);
+      expect(
+        find.text('Order #$ref confirmed. The buyer is told.'),
+        findsOneWidget,
+      );
+
+      // From the customer: mark it ready. Both close; the list is fresh.
+      await tester.tap(find.byKey(const Key('shop-tab-customers')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(Key('customer-${buyer.id}')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('customer-${buyer.id}')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('customer-open-$id')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Confirmed. Get the parts ready, then tell the buyer to come.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(Key('order-next-$id')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('shop-order-view')), findsNothing);
+      expect(find.byKey(const Key('customer-detail')), findsNothing);
+      expect(dir.orders.single.order.status, OrderStatus.ready);
+      await tester.tap(find.byKey(Key('customer-${buyer.id}')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('customer-open-$id')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Waiting for the buyer to collect. '
+          'KES 3,400 to be paid when collected.',
+        ),
+        findsOneWidget,
+      );
+      // A done order has nothing left to press.
+      await tester.tap(find.byKey(Key('order-next-$id')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('customer-${buyer.id}')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(Key('customer-order-$id')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('customer-order-$id')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Done. KES 3,400 counted as collected.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('shop-order-actions')), findsNothing);
+    });
+
     testWidgets('the store home says how long a new order has waited, what '
         'is owed at pickup, and keeps the list short on a phone', (
       tester,

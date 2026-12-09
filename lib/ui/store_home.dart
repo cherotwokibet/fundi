@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/trade.dart';
-import 'parts_screen.dart' show OrderCard, showShopOrder;
+import 'parts_screen.dart' show OrderCard, ShopOrderActions, showShopOrder;
 import 'photos.dart';
 import 'theme.dart';
 
@@ -22,6 +22,7 @@ class StoreHomePanel extends StatelessWidget {
     required this.onAdd,
     required this.onEditPart,
     required this.onPreview,
+    this.orderActions,
     this.now,
   });
   final String shopName;
@@ -34,6 +35,9 @@ class StoreHomePanel extends StatelessWidget {
   final VoidCallback onAdd;
   final void Function(PartListing) onEditPart;
   final VoidCallback onPreview;
+
+  /// The next step for an open order, shown in its full view.
+  final ShopOrderActions? orderActions;
 
   /// For tests; defaults to the clock.
   final DateTime? now;
@@ -214,7 +218,12 @@ class StoreHomePanel extends StatelessWidget {
           : Column(
               children: [
                 for (final o in recent.take(6))
-                  _OrderRow(o, now: t, onTap: () => showShopOrder(context, o)),
+                  _OrderRow(
+                    o,
+                    now: t,
+                    onTap: () =>
+                        showShopOrder(context, o, actions: orderActions),
+                  ),
               ],
             ),
     );
