@@ -303,6 +303,17 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Store: sign-in, second look (9 Dec 2026)
+
+- The /store sign-in says who it is for: mechanics and garages Fundi has checked.
+- On a phone, the panel's three points show as short chips under the headline (all portals).
+- In sample mode, a "Sample: use 0711 000 001" chip fills the number (each portal its own).
+- A phone-number error gives the example, so the format hint under the box steps aside.
+- "Run a parts shop?" at the foot opens the shop portal, so shop staff don't sign in to the
+  wrong place.
+
+No database change. 107 Flutter tests, 18 SQL test files.
+
 ## Store: part details, second look (9 Dec 2026)
 
 - The add button (or the in-cart stepper) is pinned to the bottom of the part page, on phone and

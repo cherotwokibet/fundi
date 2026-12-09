@@ -2702,6 +2702,55 @@ void main() {
     }
   });
 
+  testWidgets('the store sign-in says who it is for, fills the sample number '
+      'and sends shop staff to their portal', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          accountProvider.overrideWithValue(SampleAccountRepository()),
+          gpsLookupProvider.overrideWithValue(() async => null),
+        ],
+        child: const FundiApp(portal: Portal.store),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'For mechanics and garages Fundi has checked. '
+        'Sign in with the number our team added.',
+      ),
+      findsOneWidget,
+    );
+    // The wide panel's points show on a phone too.
+    expect(find.byKey(const Key('signin-points')), findsOneWidget);
+    expect(find.text('Parts that fit'), findsOneWidget);
+
+    // A short number: the error gives the example, the hint steps aside.
+    await tester.enterText(find.byKey(const Key('phone')), '0711');
+    await tester.tap(find.byKey(const Key('send-code')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('for example 0712 345 678'), findsOneWidget);
+    expect(find.text('0712…, 712… and +254712… all work.'), findsNothing);
+
+    // The sample chip fills the number and clears the error.
+    await tester.tap(find.byKey(const Key('signin-sample-fill')));
+    await tester.pumpAndSettle();
+    expect(find.text('0711 000 001'), findsOneWidget);
+    expect(find.textContaining('for example'), findsNothing);
+
+    // Shop staff go to the shop portal.
+    await tester.ensureVisible(find.byKey(const Key('signin-open-shop')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('signin-open-shop')));
+    await tester.pumpAndSettle();
+    expect(find.text('Parts shops'), findsOneWidget);
+    expect(find.byKey(const Key('signin-open-shop')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'admin console on a laptop: sidebar with counts, overview first',
     (tester) async {

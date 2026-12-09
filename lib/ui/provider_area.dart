@@ -343,6 +343,24 @@ String _signInTitle(Portal p) => switch (p) {
   _ => 'Mechanics and garages',
 };
 
+/// The sample number for each portal, as typed.
+String _sampleDigits(Portal p) => switch (p) {
+  Portal.admin => '0700 000 000',
+  Portal.parts => '0711 000 002',
+  _ => '0711 000 001',
+};
+
+/// Who can sign in here, under the heading.
+String _intro(Portal p) => switch (p) {
+  Portal.admin => 'For the Fundi team only. Sign in with your team number.',
+  Portal.store =>
+    'For mechanics and garages Fundi has checked. '
+        'Sign in with the number our team added.',
+  _ =>
+    'Our team adds every mechanic, garage and parts shop after checking them. '
+        'Sign in with the number you gave our team.',
+};
+
 String _sampleNumber(Portal p) => switch (p) {
   Portal.admin => 'Sample admin: 0700 000 000.',
   Portal.parts => 'Sample parts shop: 0711 000 002.',
@@ -361,9 +379,13 @@ class _SignInScreen extends ConsumerStatefulWidget {
 }
 
 /// What each portal's sign-in says about it, on the forest panel.
-({String badge, String headline, List<(IconData, String)> points}) _pitch(
-  Portal p,
-) => switch (p) {
+({
+  String badge,
+  String headline,
+  List<(IconData, String)> points,
+  List<(IconData, String)> short,
+})
+_pitch(Portal p) => switch (p) {
   Portal.admin => (
     badge: 'Admin',
     headline: 'Run the Fundi network.',
@@ -374,6 +396,11 @@ class _SignInScreen extends ConsumerStatefulWidget {
       ),
       (Icons.forum_outlined, 'See every request as it happens'),
       (Icons.flag_outlined, 'Decide complaints and refunds'),
+    ],
+    short: [
+      (Icons.verified_user_outlined, 'Approvals'),
+      (Icons.forum_outlined, 'Requests'),
+      (Icons.flag_outlined, 'Complaints'),
     ],
   ),
   Portal.parts => (
@@ -386,6 +413,11 @@ class _SignInScreen extends ConsumerStatefulWidget {
       ),
       (Icons.inventory_2_outlined, 'Confirm, get it ready, hand it over'),
       (Icons.notifications_none, 'New orders show at once, with a count'),
+    ],
+    short: [
+      (Icons.storefront_outlined, 'Checked buyers'),
+      (Icons.inventory_2_outlined, 'Orders'),
+      (Icons.notifications_none, 'New order alerts'),
     ],
   ),
   Portal.store => (
@@ -405,6 +437,11 @@ class _SignInScreen extends ConsumerStatefulWidget {
         'Pick up, or have it delivered where the store delivers',
       ),
     ],
+    short: [
+      (Icons.verified_outlined, 'Checked shops'),
+      (Icons.directions_car_outlined, 'Parts that fit'),
+      (Icons.local_shipping_outlined, 'Pickup or delivery'),
+    ],
   ),
   _ => (
     badge: 'Garages',
@@ -416,6 +453,11 @@ class _SignInScreen extends ConsumerStatefulWidget {
         'Send your price, the owner approves in one tap',
       ),
       (Icons.build_outlined, 'Order spare parts from checked shops'),
+    ],
+    short: [
+      (Icons.mic_none, 'Jobs near you'),
+      (Icons.receipt_long_outlined, 'Send prices'),
+      (Icons.build_outlined, 'Order parts'),
     ],
   ),
 };
@@ -652,10 +694,8 @@ class _SignInState extends ConsumerState<_SignInScreen> {
         Text('Sign in', style: heading(32)),
         const SizedBox(height: 10),
         Text(
-          widget.portal == Portal.admin
-              ? 'For the Fundi team only. Sign in with your team number.'
-              : 'Our team adds every mechanic, garage and parts shop after checking them. '
-                    'Sign in with the number you gave our team.',
+          _intro(widget.portal),
+          key: const Key('signin-intro'),
           style: const TextStyle(fontSize: 15, color: muted, height: 1.45),
         ),
         const SizedBox(height: 28),
@@ -704,15 +744,65 @@ class _SignInState extends ConsumerState<_SignInScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 8),
-        const Text(
-          '0712…, 712… and +254712… all work.',
-          style: TextStyle(fontSize: 13, color: muted),
-        ),
+        // The error already gives an example, so the hint steps aside.
+        if (phoneError == null) ...[
+          const SizedBox(height: 8),
+          const Text(
+            '0712…, 712… and +254712… all work.',
+            style: TextStyle(fontSize: 13, color: muted),
+          ),
+        ],
+        if (ref.watch(sampleModeProvider)) ...[
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ActionChip(
+              key: const Key('signin-sample-fill'),
+              avatar: const Icon(Icons.science_outlined, size: 16),
+              backgroundColor: warnFill,
+              side: const BorderSide(color: warnLine),
+              labelStyle: const TextStyle(fontSize: 13, color: warnInk),
+              label: Text('Sample: use ${_sampleDigits(widget.portal)}'),
+              onPressed: () {
+                phone.text = _sampleDigits(widget.portal);
+                phone.selection = TextSelection.collapsed(
+                  offset: phone.text.length,
+                );
+                setState(() => phoneError = null);
+              },
+            ),
+          ),
+        ],
         const SizedBox(height: 22),
         _button(const Key('send-code'), 'Send me a code', _send),
         const SizedBox(height: 22),
         const _Assurance(),
+        // Shop staff land here from a store link: their orders are in the
+        // shop portal, so send them there before they try their number.
+        if (widget.portal == Portal.store) ...[
+          const SizedBox(height: 18),
+          const Divider(height: 1, color: hairline),
+          const SizedBox(height: 14),
+          Row(
+            key: const Key('signin-shop-note'),
+            children: [
+              const Icon(Icons.storefront_outlined, size: 20, color: muted),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'Run a parts shop? Your orders and stock are in the shop portal.',
+                  style: TextStyle(fontSize: 13, color: muted, height: 1.4),
+                ),
+              ),
+              const SizedBox(width: 8),
+              TextButton(
+                key: const Key('signin-open-shop'),
+                onPressed: () => openPortal(context, Portal.parts),
+                child: const Text('Open it'),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -883,6 +973,39 @@ class _Panel extends StatelessWidget {
             brand,
             const SizedBox(height: 18),
             Text(p.headline, style: heading(24, color: Colors.white)),
+            const SizedBox(height: 12),
+            // The wide panel's points, in a few words, so a phone sees
+            // them too.
+            Wrap(
+              key: const Key('signin-points'),
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final (icon, text) in p.short)
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(icon, size: 14, color: lime),
+                        const SizedBox(width: 5),
+                        Text(
+                          text,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: Color(0xFFDCE6E0),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
           ],
         ),
       );
