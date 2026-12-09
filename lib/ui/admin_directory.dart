@@ -216,33 +216,34 @@ class _DirectoryState extends ConsumerState<AdminDirectory> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Every tab in sight: on a phone they wrap rather than slide
+          // under the add button. A laptop has room for one row.
           Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  tab(
-                    'dir-tab-pending',
-                    'Waiting',
-                    ListingStatus.pending,
-                    counts[ListingStatus.pending],
-                  ),
-                  tab(
-                    'dir-tab-approved',
-                    'Live',
-                    ListingStatus.approved,
-                    counts[ListingStatus.approved],
-                  ),
-                  tab(
-                    'dir-tab-suspended',
-                    'Paused',
-                    ListingStatus.suspended,
-                    counts[ListingStatus.suspended],
-                  ),
-                  tab('dir-tab-all', 'All', null, all),
-                ],
-              ),
+            child: _TabsRow(
+              wide: wide,
+              children: [
+                tab(
+                  'dir-tab-pending',
+                  'Waiting',
+                  ListingStatus.pending,
+                  counts[ListingStatus.pending],
+                ),
+                tab(
+                  'dir-tab-approved',
+                  'Live',
+                  ListingStatus.approved,
+                  counts[ListingStatus.approved],
+                ),
+                tab(
+                  'dir-tab-suspended',
+                  'Paused',
+                  ListingStatus.suspended,
+                  counts[ListingStatus.suspended],
+                ),
+                tab('dir-tab-all', 'All', null, all),
+              ],
             ),
           ),
           const SizedBox(width: 12),
@@ -693,7 +694,7 @@ class _Table extends StatelessWidget {
                                 Text(
                                   compact
                                       ? '${r.area} · ${r.teamText}'
-                                      : '${r.area} · ${r.phone}',
+                                      : '${r.area} · ${readPhone(r.phone)}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
@@ -1089,7 +1090,7 @@ class _ListingDetailState extends ConsumerState<ListingDetail> {
                       ),
                     ),
                     Text(
-                      '${l.type == ProviderType.garage ? 'Garage' : 'Mobile mechanic'} · ${l.area} · ${l.phone}',
+                      '${l.type == ProviderType.garage ? 'Garage' : 'Mobile mechanic'} · ${l.area} · ${readPhone(l.phone)}',
                       style: const TextStyle(fontSize: 13, color: muted),
                     ),
                   ],
@@ -1236,10 +1237,10 @@ class _ListingDetailState extends ConsumerState<ListingDetail> {
               m.name ?? (m.role == MemberRole.owner ? 'Owner' : 'Helper'),
               size: 36,
             ),
-            title: Text(m.name ?? m.phone),
+            title: Text(m.name ?? readPhone(m.phone)),
             trailing: PhoneActions(m.phone, compact: true),
             subtitle: Text(
-              '${m.role == MemberRole.owner ? 'Owner' : 'Helper'} · ${m.phone}'
+              '${m.role == MemberRole.owner ? 'Owner' : 'Helper'} · ${readPhone(m.phone)}'
               '${m.active ? '' : ' · switched off'}'
               '${m.signedIn ? '' : ' · not signed in yet'}',
             ),
@@ -1451,4 +1452,20 @@ class _GaragePickerState extends ConsumerState<GaragePicker> {
       ],
     );
   }
+}
+
+/// The status tabs: one sliding row on a laptop, wrapped on a phone so
+/// none hides under the add button.
+class _TabsRow extends StatelessWidget {
+  const _TabsRow({required this.wide, required this.children});
+  final bool wide;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => wide
+      ? SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(children: children),
+        )
+      : Wrap(key: const Key('dir-tabs'), runSpacing: 8, children: children);
 }

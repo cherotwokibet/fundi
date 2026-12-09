@@ -180,6 +180,9 @@ String agoText(DateTime? t, {DateTime? now}) {
 String clockText(DateTime t) =>
     '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
+/// A Kenyan number as people say it, kept on one line: 0711 000 002.
+String readPhone(String p) => localPhone(p).replaceAll(' ', '\u00A0');
+
 /// A Kenyan number as people say it: +254711000002 → 0711 000 002.
 String localPhone(String p) {
   final d = p.replaceAll(RegExp(r'[^0-9]'), '');

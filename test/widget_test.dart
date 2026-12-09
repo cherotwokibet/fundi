@@ -3884,10 +3884,16 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byType(NavigationDestination), findsNWidgets(5));
+    // Mechanics & garages: every status tab in sight beside the add button.
+    await tester.tap(find.text('Mechanics').last);
+    await tester.pumpAndSettle();
+    for (final t in ['pending', 'approved', 'suspended', 'all']) {
+      expect(find.byKey(Key('dir-tab-$t')).hitTestable(), findsOneWidget);
+    }
     await tester.tap(find.byKey(const Key('admin-more')));
     await tester.pumpAndSettle();
-    // Who is signed in, with Sign out.
-    expect(find.text('+254700000000'), findsOneWidget);
+    // Who is signed in, with Sign out, the number as people say it.
+    expect(find.text('0700\u00A0000\u00A0000'), findsOneWidget);
     expect(find.byKey(const Key('admin-sign-out')), findsOneWidget);
     await tester.tap(find.byKey(const Key('admin-tab-activity')));
     await tester.pumpAndSettle();
@@ -3952,7 +3958,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('brakes still squeal'), findsOneWidget);
-    expect(find.textContaining('+254700000000'), findsOneWidget);
+    expect(
+      find.textContaining('M-Pesa: 0700\u00A0000\u00A0000'),
+      findsOneWidget,
+    );
     expect(
       find.text('1 to decide · 0 refunds to send · 0 closed'),
       findsOneWidget,
@@ -3988,7 +3997,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('complaint-uphold-sample-c1')));
     await tester.pumpAndSettle();
-    expect(find.text('Refund due: KES 2,000 to +254700000000'), findsOneWidget);
+    expect(
+      find.text('Refund due: KES 2,000 to 0700\u00A0000\u00A0000'),
+      findsOneWidget,
+    );
     expect(find.text('Upheld · refund to send'), findsOneWidget);
 
     await tester.enterText(

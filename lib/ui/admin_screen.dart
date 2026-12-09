@@ -507,7 +507,7 @@ class _Who extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  phone ?? 'Signed in',
+                  phone == null ? 'Signed in' : readPhone(phone),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -917,7 +917,7 @@ class _ShopCard extends StatelessWidget {
                         runSpacing: 2,
                         children: [
                           _ShopFact(Icons.place_outlined, s.area),
-                          _ShopFact(Icons.call_outlined, s.phone),
+                          _ShopFact(Icons.call_outlined, readPhone(s.phone)),
                         ],
                       ),
                       if (s.slug != null) ...[
@@ -2077,10 +2077,10 @@ class _MembersState extends ConsumerState<MembersScreen> {
                           key: Key(
                             'member-active-${m.phone.replaceAll('+', '')}',
                           ),
-                          title: Text(m.name ?? m.phone),
+                          title: Text(m.name ?? readPhone(m.phone)),
                           subtitle: Text(
                             [
-                              if (m.name != null) m.phone,
+                              if (m.name != null) readPhone(m.phone),
                               m.role == MemberRole.owner
                                   ? 'Owner'
                                   : (shop ? 'Worker' : 'Helper'),
@@ -2302,7 +2302,7 @@ class _ComplaintCardState extends ConsumerState<_ComplaintCard> {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    'Wants their money back. M-Pesa: +${c.refundPhone ?? '?'}',
+                    'Wants their money back. M-Pesa: ${c.refundPhone == null ? '?' : readPhone('+${c.refundPhone}')}',
                     style: const TextStyle(
                       fontWeight: FontWeight.w600,
                       color: warnInk,
@@ -2437,7 +2437,7 @@ class _ComplaintCardState extends ConsumerState<_ComplaintCard> {
           if (c.refundStatus == RefundStatus.due) ...[
             const SizedBox(height: 12),
             Text(
-              'Refund due: ${kes(c.refundKes)} to +${c.refundPhone ?? '?'}',
+              'Refund due: ${kes(c.refundKes)} to ${c.refundPhone == null ? '?' : readPhone('+${c.refundPhone}')}',
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 4),
@@ -2527,7 +2527,7 @@ class _ComplaintCardState extends ConsumerState<_ComplaintCard> {
                       ),
                     Text(
                       [
-                        ?c.providerPhone,
+                        if (c.providerPhone case final p?) readPhone(p),
                         'reported ${clockText(c.createdAt)}',
                         'job cost ${kes(c.jobCostKes ?? 0)}',
                       ].join(' · '),

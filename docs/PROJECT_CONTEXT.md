@@ -303,6 +303,22 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Admin console: numbers as people say them, tabs in sight (9 Dec 2026)
+
+The overview, live requests, directory, shops, complaints and activity pages already had
+full passes. This look fixed two things seen across them:
+
+- **Phone numbers read the way people say them, on one line.** 0700 000 000 instead of
+  +254700000000. This applies to the signed-in admin (sidebar and More), directory rows
+  and the detail header, team members, parts shops, complaint headers, refund lines
+  ("M-Pesa: 0700 000 000", "Refund due: KES 2,000 to 0700 000 000") and search results.
+  Call and text buttons still dial the full number. A shared helper, `readPhone`, lives in
+  theme.dart.
+- **Mechanics & garages on a phone: every tab in sight.** "All" slid under the + button.
+  On a phone the tabs now wrap. A laptop keeps one row.
+
+No database change. 112 Flutter tests, 18 SQL test files.
+
 ## Garage: the quote form, second look (9 Dec 2026)
 
 The job board, job page and garage home already had a recent pass, so this look focused on

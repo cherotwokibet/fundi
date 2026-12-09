@@ -83,7 +83,7 @@ class AdminSearchResults extends StatelessWidget {
                     leading: AdminAvatar(l.name, size: 36),
                     title: l.name,
                     detail:
-                        '${l.area} · ${l.phone} · ${switch (l.status) {
+                        '${l.area} · ${readPhone(l.phone)} · ${switch (l.status) {
                           ListingStatus.pending => 'waiting for checks',
                           ListingStatus.approved => 'live',
                           ListingStatus.suspended => 'paused',
@@ -99,7 +99,7 @@ class AdminSearchResults extends StatelessWidget {
                     leading: const _Square(Icons.storefront_outlined),
                     title: p.name,
                     detail:
-                        '${p.area} · ${p.phone}${p.active ? '' : ' · paused'}',
+                        '${p.area} · ${readPhone(p.phone)}${p.active ? '' : ' · paused'}',
                     onTap: () => onShop(p),
                   ),
               ]),
