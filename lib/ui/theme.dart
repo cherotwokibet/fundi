@@ -179,3 +179,15 @@ String agoText(DateTime? t, {DateTime? now}) {
 /// 12:04
 String clockText(DateTime t) =>
     '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+/// A Kenyan number as people say it: +254711000002 → 0711 000 002.
+String localPhone(String p) {
+  final d = p.replaceAll(RegExp(r'[^0-9]'), '');
+  final local = d.startsWith('254') && d.length == 12
+      ? '0${d.substring(3)}'
+      : d.length == 10 && d.startsWith('0')
+      ? d
+      : null;
+  if (local == null) return p;
+  return '${local.substring(0, 4)} ${local.substring(4, 7)} ${local.substring(7)}';
+}

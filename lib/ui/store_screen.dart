@@ -2957,7 +2957,7 @@ class _StoreFooter extends StatelessWidget {
               ? '${s.deliveryText} · ${s.deliveryNote}'
               : s.deliveryText,
         ),
-        line(Icons.call_outlined, _localPhone(s.phone)),
+        line(Icons.call_outlined, localPhone(s.phone)),
       ],
     );
     const promise = Column(
@@ -3993,7 +3993,7 @@ class _PartDetails extends ConsumerWidget {
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               Text(
-                'Questions? Ask the store · ${_localPhone(store.phone).replaceAll(' ', '\u00A0')}',
+                'Questions? Ask the store · ${localPhone(store.phone).replaceAll(' ', '\u00A0')}',
                 style: const TextStyle(fontSize: 12.5, color: muted),
               ),
             ],
@@ -4681,7 +4681,7 @@ class _NoMatch extends StatelessWidget {
             runSpacing: 8,
             children: [
               Text(
-                'Ask the store · ${_localPhone(phone)}',
+                'Ask the store · ${localPhone(phone)}',
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               PhoneActions(phone, callKey: const Key('no-match-call')),
@@ -6254,7 +6254,7 @@ class _OrderPlacedState extends ConsumerState<OrderPlaced> {
           children: [
             Expanded(
               child: Text(
-                _localPhone(o.shopPhone),
+                localPhone(o.shopPhone),
                 key: const Key('done-store-phone'),
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
@@ -6779,18 +6779,6 @@ class _Track extends StatelessWidget {
       ],
     );
   }
-}
-
-/// A Kenyan number as people say it: +254711000002 → 0711 000 002.
-String _localPhone(String p) {
-  final d = p.replaceAll(RegExp(r'[^0-9]'), '');
-  final local = d.startsWith('254') && d.length == 12
-      ? '0${d.substring(3)}'
-      : d.length == 10 && d.startsWith('0')
-      ? d
-      : null;
-  if (local == null) return p;
-  return '${local.substring(0, 4)} ${local.substring(4, 7)} ${local.substring(7)}';
 }
 
 /// Where to collect it, or where it goes; the note; the job it is for.

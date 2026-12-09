@@ -98,8 +98,24 @@ class _CustomersState extends ConsumerState<StoreCustomersPanel> {
     );
   }();
   String query = '';
+  final searchText = TextEditingController();
   _Sort sort = _Sort.spent;
   _Group group = _Group.all;
+
+  @override
+  void dispose() {
+    searchText.dispose();
+    super.dispose();
+  }
+
+  /// Back to everyone: no search, no group.
+  void _showAll() {
+    searchText.clear();
+    setState(() {
+      query = '';
+      group = _Group.all;
+    });
+  }
 
   bool _in(_Group g, StoreCustomer c, DateTime now, List<PartsOrder> mine) =>
       switch (g) {
@@ -203,6 +219,10 @@ class _CustomersState extends ConsumerState<StoreCustomersPanel> {
         final quiet = count(_Group.quiet);
         final regulars = count(_Group.regular);
         final top = people.fold(0, (m, c) => c.spentKes > m ? c.spentKes : m);
+        final waiting = {
+          for (final e in byCustomer.entries)
+            e.key: e.value.where((o) => o.status.isOpen).length,
+        };
         final stats = [
           _Stat(
             'stat-sales-30',
@@ -237,10 +257,22 @@ class _CustomersState extends ConsumerState<StoreCustomersPanel> {
         ];
         final search = TextField(
           key: const Key('customers-search'),
+          controller: searchText,
           onChanged: (v) => setState(() => query = v),
           decoration: InputDecoration(
             hintText: 'Search by name, area or phone',
             prefixIcon: const Icon(Icons.search, size: 20),
+            suffixIcon: query.trim().isEmpty
+                ? null
+                : IconButton(
+                    key: const Key('customers-search-clear'),
+                    tooltip: 'Clear the search',
+                    onPressed: () {
+                      searchText.clear();
+                      setState(() => query = '');
+                    },
+                    icon: const Icon(Icons.close, size: 18),
+                  ),
             isDense: true,
             filled: true,
             fillColor: Colors.white,
@@ -281,24 +313,23 @@ class _CustomersState extends ConsumerState<StoreCustomersPanel> {
               ),
           ],
         );
-        final groups = SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final g in _Group.values)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: _GroupChip(
-                    key: Key('customers-group-${g.name}'),
-                    label: g.label,
-                    count: count(g),
-                    selected: group == g,
-                    warn: g == _Group.quiet && quiet > 0,
-                    onTap: () => setState(() => group = g),
-                  ),
-                ),
-            ],
-          ),
+        // Wrapped, not scrolled sideways, so "Gone quiet" is never hidden
+        // off the edge of a phone.
+        final groups = Wrap(
+          key: const Key('customers-groups'),
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final g in _Group.values)
+              _GroupChip(
+                key: Key('customers-group-${g.name}'),
+                label: g.label,
+                count: count(g),
+                selected: group == g,
+                warn: g == _Group.quiet && quiet > 0,
+                onTap: () => setState(() => group = g),
+              ),
+          ],
         );
         return ListView(
           key: const Key('customers-panel'),
@@ -433,14 +464,46 @@ class _CustomersState extends ConsumerState<StoreCustomersPanel> {
               ),
               const SizedBox(height: 8),
               if (shown.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 24),
-                  child: Text(
-                    query.trim().isNotEmpty
-                        ? 'No customer matches that search.'
-                        : 'Nobody here right now.',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: muted),
+                Container(
+                  key: const Key('customers-none'),
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: hairline),
+                  ),
+                  child: Column(
+                    children: [
+                      Icon(
+                        query.trim().isNotEmpty
+                            ? Icons.search_off
+                            : Icons.groups_outlined,
+                        color: muted,
+                        size: 28,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        query.trim().isNotEmpty
+                            ? 'No customer matches "${query.trim()}"'
+                                  '${group == _Group.all ? '' : ' in ${group.label}'}'
+                            : switch (group) {
+                                _Group.quiet => 'Nobody has gone quiet. Everyone ordered in the last month.',
+                                _Group.regular =>
+                                  'No regulars yet. A customer becomes one at '
+                                      '${StoreCustomersPanel.regularAt} orders.',
+                                _Group.fresh => 'No new customers this month.',
+                                _Group.all => 'Nobody here right now.',
+                              },
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton(
+                        key: const Key('customers-show-all'),
+                        onPressed: _showAll,
+                        child: Text('Show all ${people.length} customers'),
+                      ),
+                    ],
                   ),
                 )
               else if (wide)
@@ -454,6 +517,7 @@ class _CustomersState extends ConsumerState<StoreCustomersPanel> {
                           .where((o) => o.status == OrderStatus.collected)
                           .length,
                   },
+                  waiting: waiting,
                   onOpen: (c) => _open(c, byCustomer[c.id]!, now),
                 )
               else
@@ -463,6 +527,7 @@ class _CustomersState extends ConsumerState<StoreCustomersPanel> {
                     child: _CustomerCard(
                       c,
                       now: now,
+                      waiting: waiting[c.id] ?? 0,
                       onOpen: () => _open(c, byCustomer[c.id]!, now),
                     ),
                   ),
@@ -687,8 +752,23 @@ String _initials(String name) => name
     .map((w) => w[0].toUpperCase())
     .join();
 
-/// Regular, or gone quiet: what to do about this customer, if anything.
-List<Widget> _badges(StoreCustomer c, DateTime now) => [
+/// Where they are and their number, on one line: "Kasarani · 0711 000 001".
+String _whereAndPhone(StoreCustomer c) => [
+  if (c.area.isNotEmpty) c.area,
+  // Non-breaking spaces: the number never splits over two lines.
+  if (c.phone.isNotEmpty) localPhone(c.phone).replaceAll(' ', '\u00A0'),
+].join(' · ');
+
+/// Open orders, regular, or gone quiet: what to do about this customer.
+List<Widget> _badges(StoreCustomer c, DateTime now, {int waiting = 0}) => [
+  // An order of theirs is open: the first thing the shop should see.
+  if (waiting > 0)
+    _Badge(
+      waiting == 1 ? '1 order open' : '$waiting orders open',
+      lime,
+      forest,
+      key: Key('customer-waiting-${c.id}'),
+    ),
   if (c.orders >= StoreCustomersPanel.regularAt)
     const _Badge('Regular', tint, forest),
   if (now.difference(c.lastOrderAt) >= StoreCustomersPanel.quietAfter)
@@ -696,7 +776,7 @@ List<Widget> _badges(StoreCustomer c, DateTime now) => [
 ];
 
 class _Badge extends StatelessWidget {
-  const _Badge(this.text, this.fill, this.ink);
+  const _Badge(this.text, this.fill, this.ink, {super.key});
   final String text;
   final Color fill;
   final Color ink;
@@ -780,10 +860,14 @@ class _CustomerTable extends StatelessWidget {
     required this.top,
     required this.paid,
     required this.onOpen,
+    this.waiting = const {},
   });
   final List<StoreCustomer> people;
   final DateTime now;
   final int top;
+
+  /// Open orders per customer.
+  final Map<String, int> waiting;
 
   /// Collected orders per customer: what the average is taken over.
   final Map<String, int> paid;
@@ -856,12 +940,16 @@ class _CustomerTable extends StatelessWidget {
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
-                                  ..._badges(c, now),
+                                  ..._badges(
+                                    c,
+                                    now,
+                                    waiting: waiting[c.id] ?? 0,
+                                  ),
                                 ],
                               ),
-                              if (c.area.isNotEmpty)
+                              if (_whereAndPhone(c).isNotEmpty)
                                 Text(
-                                  c.area,
+                                  _whereAndPhone(c),
                                   style: const TextStyle(
                                     fontSize: 13,
                                     color: muted,
@@ -916,10 +1004,16 @@ class _CustomerTable extends StatelessWidget {
 
 /// On a phone: a card per customer, the numbers side by side.
 class _CustomerCard extends StatelessWidget {
-  const _CustomerCard(this.c, {required this.now, required this.onOpen});
+  const _CustomerCard(
+    this.c, {
+    required this.now,
+    required this.onOpen,
+    this.waiting = 0,
+  });
   final StoreCustomer c;
   final DateTime now;
   final VoidCallback onOpen;
+  final int waiting;
 
   @override
   Widget build(BuildContext context) {
@@ -940,7 +1034,7 @@ class _CustomerCard extends StatelessWidget {
         ],
       ),
     );
-    final badges = _badges(c, now);
+    final badges = _badges(c, now, waiting: waiting);
     return Material(
       color: Colors.white,
       shape: RoundedRectangleBorder(
@@ -971,9 +1065,9 @@ class _CustomerCard extends StatelessWidget {
                             fontSize: 15,
                           ),
                         ),
-                        if (c.area.isNotEmpty)
+                        if (_whereAndPhone(c).isNotEmpty)
                           Text(
-                            c.area,
+                            _whereAndPhone(c),
                             style: const TextStyle(fontSize: 13, color: muted),
                           ),
                       ],
@@ -1037,14 +1131,14 @@ class _CustomerDetail extends StatelessWidget {
     }
     final most = buys.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
-    final badges = _badges(c, now);
-    final kept = [
-      for (final o in orders)
-        if (o.status != OrderStatus.cancelled) o,
-    ];
     final open = [
       for (final o in orders)
         if (o.status.isOpen) o,
+    ];
+    final badges = _badges(c, now, waiting: open.length);
+    final kept = [
+      for (final o in orders)
+        if (o.status != OrderStatus.cancelled) o,
     ];
     final paid = orders.where((o) => o.status == OrderStatus.collected).length;
     final first = orders.isEmpty ? null : orders.last.createdAt;
@@ -1114,8 +1208,12 @@ class _CustomerDetail extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(c.name, style: heading(20)),
-                  if (c.area.isNotEmpty)
-                    Text(c.area, style: const TextStyle(color: muted)),
+                  if (_whereAndPhone(c).isNotEmpty)
+                    Text(
+                      _whereAndPhone(c),
+                      key: const Key('customer-where'),
+                      style: const TextStyle(color: muted),
+                    ),
                   if (badges.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Wrap(spacing: 6, runSpacing: 4, children: badges),

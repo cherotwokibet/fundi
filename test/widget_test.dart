@@ -2336,18 +2336,30 @@ void main() {
         await shopParts.updateOrder(id, st);
       }
 
+      // A second order, still open.
+      await buyerParts.placeOrder(
+        buyerId: buyer.id,
+        lines: [(partId: 'part3', qty: 1)],
+      );
       // Customers: the mechanic, with what they spent.
       await tester.tap(find.byKey(const Key('shop-tab-customers')));
       await tester.pumpAndSettle();
       expect(find.text('Sample: Baraka Mobile Mechanic'), findsOneWidget);
       expect(find.textContaining('KES 3,400'), findsWidgets);
+      // Their number shows, kept on one line, and their open order.
+      expect(find.textContaining('0711\u00A0000\u00A0001'), findsOneWidget);
+      expect(find.text('1 order open'), findsOneWidget);
       // Search narrows the list; a search with no match says so.
       await tester.enterText(
         find.byKey(const Key('customers-search')),
         'nobody here',
       );
       await tester.pumpAndSettle();
-      expect(find.text('No customer matches that search.'), findsOneWidget);
+      expect(find.text('No customer matches "nobody here"'), findsOneWidget);
+      // One tap clears it.
+      await tester.tap(find.byKey(const Key('customers-show-all')));
+      await tester.pumpAndSettle();
+      expect(find.text('Sample: Baraka Mobile Mechanic'), findsOneWidget);
       await tester.enterText(
         find.byKey(const Key('customers-search')),
         'kasarani',
@@ -2370,7 +2382,10 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('customers-group-regular')));
       await tester.pumpAndSettle();
-      expect(find.text('Nobody here right now.'), findsOneWidget);
+      expect(
+        find.text('No regulars yet. A customer becomes one at 3 orders.'),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(const Key('customers-group-fresh')));
       await tester.pumpAndSettle();
       // Tapping a customer shows their orders.
@@ -2383,10 +2398,17 @@ void main() {
       expect(find.text('Buys most'), findsOneWidget);
       expect(find.byKey(const Key('customer-facts')), findsOneWidget);
       expect(find.textContaining('First order'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(Key('customer-order-$id')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(Key('customer-order-$id')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('shop-order-view')), findsOneWidget);
       await tester.tap(find.byKey(const Key('shop-order-close')));
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const Key('customer-detail')),
+        const Offset(0, 2000),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('customer-close')));
       await tester.pumpAndSettle();

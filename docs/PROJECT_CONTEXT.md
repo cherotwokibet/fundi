@@ -303,6 +303,20 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Store: the Customers page, second look (9 Dec 2026)
+
+- Each customer shows their number beside their area ("Kasarani · 0711 000 001"), in the
+  table, the phone cards and the customer panel. The number never splits over two lines.
+- A lime "1 order open" badge marks customers with an order still open at the shop.
+- The group chips (All, Regulars, New this month, Gone quiet) wrap instead of scrolling
+  sideways, so "Gone quiet" is never hidden off the edge of a phone.
+- Search has a clear (x). An empty result is a card that says why (the search, or e.g.
+  "Nobody has gone quiet", "No regulars yet. A customer becomes one at 3 orders.") with
+  "Show all n customers".
+- `localPhone()` moved to `theme.dart` so the store pages and the shop pages share it.
+
+No database change. 108 Flutter tests, 18 SQL test files.
+
 ## Store: the Orders page, third look (9 Dec 2026)
 
 - Each stage lists the oldest order first, so the buyer who has waited longest is served first.
