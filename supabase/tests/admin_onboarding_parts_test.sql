@@ -211,6 +211,9 @@ begin
   select * into strict r from public.search_parts('brake', 'toyota');
   perform pg_temp.check(r.shop_name = 'Roysambu Spares' and r.price_kes = 3400 and r.distance_km < 2,
                         'search result wrong: ' || r::text);
+  -- Each result says its aisle, as stored on the part.
+  perform pg_temp.check(r.category = (select category from public.parts_listings where id = r.id),
+                        'search result has no aisle: ' || r::text);
   -- Fits-all parts show for any make; the other shop has nothing.
   perform pg_temp.check((select count(*) = 1 from public.search_parts('wiper', 'Nissan')), 'fits-all part missing');
   perform pg_temp.check((select count(*) = 0 from public.search_parts('brake', 'Nissan')), 'Toyota part shown for Nissan');

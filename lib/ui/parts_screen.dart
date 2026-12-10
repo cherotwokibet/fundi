@@ -374,36 +374,51 @@ class _MarketState extends ConsumerState<PartsMarketScreen> {
                               : c.maxWidth >= 640
                               ? 2
                               : 1;
-                          const gap = 12.0;
-                          final w = (c.maxWidth - gap * (cols - 1)) / cols;
-                          return Wrap(
-                            spacing: gap,
-                            runSpacing: gap,
+                          const gap = 14.0;
+                          Widget card(List<PartListing> g) => g.length > 1
+                              ? _CompareCard(
+                                  offers: g,
+                                  basket: {
+                                    for (final e in basket.entries)
+                                      e.key: e.value.qty,
+                                  },
+                                  onOrder: buyer == null ? null : _add,
+                                  compact: cols == 1,
+                                )
+                              : _PartCard(
+                                  part: g.single,
+                                  inBasket: basket[g.single.id]?.qty ?? 0,
+                                  onOrder: buyer == null
+                                      ? null
+                                      : () => _add(g.single),
+                                  compact: cols == 1,
+                                );
+                          return Column(
                             children: [
-                              for (final g in groups!)
-                                if (g.length > 1)
-                                  SizedBox(
-                                    width: cols >= 2 ? w * 2 + gap : w,
-                                    child: _CompareCard(
-                                      offers: g,
-                                      basket: {
-                                        for (final e in basket.entries)
-                                          e.key: e.value.qty,
-                                      },
-                                      onOrder: buyer == null ? null : _add,
-                                    ),
-                                  )
-                                else
-                                  SizedBox(
-                                    width: w,
-                                    child: _PartCard(
-                                      part: g.single,
-                                      inBasket: basket[g.single.id]?.qty ?? 0,
-                                      onOrder: buyer == null
-                                          ? null
-                                          : () => _add(g.single),
+                              for (var i = 0; i < groups!.length; i += cols)
+                                Padding(
+                                  padding: EdgeInsets.only(
+                                    top: i == 0 ? 0 : gap,
+                                  ),
+                                  // Cards in a row share one height, so the
+                                  // prices and buttons line up.
+                                  child: IntrinsicHeight(
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        for (var k = 0; k < cols; k++) ...[
+                                          if (k > 0) const SizedBox(width: gap),
+                                          Expanded(
+                                            child: i + k < groups.length
+                                                ? card(groups[i + k])
+                                                : const SizedBox(),
+                                          ),
+                                        ],
+                                      ],
                                     ),
                                   ),
+                                ),
                             ],
                           );
                         },
@@ -956,14 +971,166 @@ class _StoreMark extends StatelessWidget {
   );
 }
 
+/// The photo across the top of a part card: the store's own, or a stand-in
+/// for the aisle marked as an example. [badge] sits on its top left.
+class _CardPhoto extends StatelessWidget {
+  const _CardPhoto(this.part, {this.badge});
+  final PartListing part;
+  final Widget? badge;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 156,
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        part.photoPath != null
+            ? PartPhoto(
+                part.photoPath!,
+                size: double.infinity,
+                height: 156,
+                radius: 0,
+              )
+            : AislePhoto(part.category, radius: 0),
+        if (badge != null) Positioned(left: 10, top: 10, child: badge!),
+      ],
+    ),
+  );
+}
+
+/// "Brakes · New", or just "Used" when the part has no aisle.
+String _kindLine(PartListing p) => [
+  if (p.category != PartCategory.other) p.category.label,
+  p.condition.label,
+].join(' · ');
+
+/// Fits what, and the part number.
+String _fitLine(PartListing p) => [
+  p.fitment,
+  if (p.partNumber != null && p.partNumber!.isNotEmpty) 'No. ${p.partNumber}',
+].join(' · ');
+
+/// The white rounded box every part card sits in.
+BoxDecoration _cardBox(bool picked) => BoxDecoration(
+  color: Colors.white,
+  borderRadius: BorderRadius.circular(18),
+  border: Border.all(
+    color: picked ? forest : hairline,
+    width: picked ? 1.5 : 1,
+  ),
+  boxShadow: const [
+    BoxShadow(color: Color(0x0D10231A), blurRadius: 10, offset: Offset(0, 3)),
+  ],
+);
+
+/// The photo, aisle, name and what it fits. On a laptop the photo runs across
+/// the top; on a phone it sits small on the left, so more parts fit a screen.
+class _CardTop extends StatelessWidget {
+  const _CardTop(this.part, {required this.compact, this.badge, this.below});
+  final PartListing part;
+  final bool compact;
+  final Widget? badge;
+  final Widget? below;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!compact) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _CardPhoto(part, badge: badge),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [_CardHead(part), ?below],
+            ),
+          ),
+        ],
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 92,
+            height: 92,
+            child: part.photoPath != null
+                ? PartPhoto(part.photoPath!, size: 92, radius: 12)
+                : AislePhoto(part.category, radius: 12),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (badge != null) ...[badge!, const SizedBox(height: 6)],
+                _CardHead(part),
+                ?below,
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Aisle, name and what it fits: the top of every part card.
+class _CardHead extends StatelessWidget {
+  const _CardHead(this.part);
+  final PartListing part;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        _kindLine(part),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: Color(0xFF135C37),
+        ),
+      ),
+      const SizedBox(height: 3),
+      Text(
+        part.title,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          fontSize: 16,
+          height: 1.25,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      const SizedBox(height: 3),
+      Text(
+        _fitLine(part),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 13, height: 1.3, color: muted),
+      ),
+    ],
+  );
+}
+
 /// One part sold by several stores: each store's offer, cheapest first.
 class _CompareCard extends ConsumerWidget {
   const _CompareCard({
     required this.offers,
     required this.basket,
     required this.onOrder,
+    this.compact = false,
   });
   final List<PartListing> offers;
+
+  /// A phone: the photo sits small on the left.
+  final bool compact;
   final Map<String, int> basket;
   final ValueChanged<PartListing>? onOrder;
 
@@ -975,126 +1142,74 @@ class _CompareCard extends ConsumerWidget {
     final any = offers.any((p) => (basket[p.id] ?? 0) > 0);
     return Container(
       key: Key('compare-${top.id}'),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: any ? forest : hairline,
-          width: any ? 1.5 : 1,
-        ),
-      ),
+      decoration: _cardBox(any),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 76,
-                  height: 76,
-                  child: top.photoPath != null
-                      ? PartPhoto(top.photoPath!, size: 76)
-                      : AislePhoto(top.category),
+          _CardTop(
+            top,
+            compact: compact,
+            badge: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+              decoration: BoxDecoration(
+                color: lime,
+                borderRadius: BorderRadius.circular(99),
+              ),
+              child: Text(
+                '${offers.length} stores have it',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: forest,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: lime,
-                          borderRadius: BorderRadius.circular(99),
-                        ),
-                        child: Text(
-                          '${offers.length} stores have it',
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w800,
-                            color: forest,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        top.title,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(
-                        [
-                          top.fitment,
-                          if (top.partNumber != null &&
-                              top.partNumber!.isNotEmpty)
-                            'No. ${top.partNumber}',
-                        ].join(' · '),
-                        style: const TextStyle(fontSize: 13, color: muted),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        high == low
-                            ? 'Same price everywhere: ${kes(low)}'
-                            : 'From ${kes(low)} · save up to ${kes(high - low)}',
-                        key: Key('compare-save-${top.id}'),
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF135C37),
-                        ),
-                      ),
-                    ],
-                  ),
+              ),
+            ),
+            below: Padding(
+              padding: const EdgeInsets.only(top: 6, bottom: 8),
+              child: Text(
+                high == low
+                    ? 'Same price everywhere: ${kes(low)}'
+                    : 'From ${kes(low)} · save up to ${kes(high - low)}',
+                key: Key('compare-save-${top.id}'),
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF135C37),
                 ),
-              ],
+              ),
             ),
           ),
+          const Spacer(),
           for (final (i, p) in offers.indexed)
             Container(
               key: Key('offer-${p.id}'),
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
               decoration: BoxDecoration(
                 color: i == 0 ? const Color(0xFFF3F9E3) : null,
                 border: const Border(top: BorderSide(color: Color(0xFFEEF0EC))),
               ),
-              child: LayoutBuilder(
-                builder: (context, c) {
-                  final narrow = c.maxWidth < 440;
-                  final who = Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              // Two lines, so the store's whole name fits: who and the price,
+              // then how far and how many, with call and add.
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     children: [
-                      Text(
-                        p.shopName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      _StoreMark(p.shopName, size: 26),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          p.shopName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
-                      Text(
-                        [
-                          p.condition.label,
-                          '${p.stockQty} in stock',
-                          if (p.distanceKm != null)
-                            '${p.distanceKm!.toStringAsFixed(1)} km',
-                        ].join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12.5, color: muted),
-                      ),
-                    ],
-                  );
-                  final price = Column(
-                    crossAxisAlignment: narrow
-                        ? CrossAxisAlignment.start
-                        : CrossAxisAlignment.end,
-                    children: [
+                      const SizedBox(width: 8),
                       Text(
                         kes(p.priceKes),
                         style: const TextStyle(
@@ -1103,69 +1218,50 @@ class _CompareCard extends ConsumerWidget {
                           fontFeatures: [FontFeature.tabularFigures()],
                         ),
                       ),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      const SizedBox(width: 34),
+                      Expanded(
+                        child: Text(
+                          [
+                            if (p.distanceKm != null)
+                              '${p.distanceKm!.toStringAsFixed(1)} km',
+                            '${p.stockQty} in stock',
+                          ].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12, color: muted),
+                        ),
+                      ),
                       Text(
                         i == 0 ? 'Lowest' : '+${kes(p.priceKes - low)}',
                         style: TextStyle(
-                          fontSize: 11.5,
+                          fontSize: 12,
                           fontWeight: FontWeight.w700,
                           color: i == 0 ? const Color(0xFF135C37) : muted,
                         ),
                       ),
-                    ],
-                  );
-                  final call = IconButton(
-                    key: Key('call-shop-${p.id}'),
-                    tooltip: 'Call ${p.shopName}',
-                    color: forest,
-                    onPressed: () => ref.read(dialerProvider)(p.shopPhone),
-                    icon: const Icon(Icons.call_outlined, size: 20),
-                  );
-                  final add = onOrder == null
-                      ? null
-                      : _addButton(
+                      const SizedBox(width: 4),
+                      IconButton(
+                        key: Key('call-shop-${p.id}'),
+                        tooltip: 'Call ${p.shopName}',
+                        color: forest,
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => ref.read(dialerProvider)(p.shopPhone),
+                        icon: const Icon(Icons.call_outlined, size: 19),
+                      ),
+                      if (onOrder != null)
+                        _addButton(
                           p,
                           basket[p.id] ?? 0,
                           () => onOrder!(p),
                           compact: true,
-                        );
-                  if (narrow) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            _StoreMark(p.shopName),
-                            const SizedBox(width: 10),
-                            Expanded(child: who),
-                          ],
                         ),
-                        const SizedBox(height: 6),
-                        Padding(
-                          padding: const EdgeInsets.only(left: 38),
-                          child: Row(
-                            children: [
-                              Expanded(child: price),
-                              call,
-                              ?add,
-                            ],
-                          ),
-                        ),
-                      ],
-                    );
-                  }
-                  return Row(
-                    children: [
-                      _StoreMark(p.shopName),
-                      const SizedBox(width: 10),
-                      Expanded(child: who),
-                      const SizedBox(width: 8),
-                      price,
-                      const SizedBox(width: 6),
-                      call,
-                      ?add,
                     ],
-                  );
-                },
+                  ),
+                ],
               ),
             ),
         ],
@@ -1180,8 +1276,12 @@ class _PartCard extends ConsumerWidget {
     required this.part,
     required this.onOrder,
     this.inBasket = 0,
+    this.compact = false,
   });
   final PartListing part;
+
+  /// A phone: the photo sits small on the left.
+  final bool compact;
   final VoidCallback? onOrder;
 
   /// How many of this part are in the order being put together.
@@ -1190,85 +1290,36 @@ class _PartCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = part;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: inBasket > 0 ? forest : hairline,
-          width: inBasket > 0 ? 1.5 : 1,
-        ),
+    final few = p.stockQty <= 2;
+    final price = Text(
+      kes(p.priceKes),
+      style: const TextStyle(
+        fontSize: 20,
+        fontWeight: FontWeight.w800,
+        fontFeatures: [FontFeature.tabularFigures()],
       ),
+    );
+    return Container(
+      decoration: _cardBox(inBasket > 0),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 84,
-                height: 84,
-                child: p.photoPath != null
-                    ? PartPhoto(p.photoPath!, size: 84)
-                    : AislePhoto(p.category),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      p.category.label.toUpperCase(),
-                      style: const TextStyle(
-                        fontSize: 10.5,
-                        letterSpacing: 0.6,
-                        fontWeight: FontWeight.w700,
-                        color: muted,
-                      ),
-                    ),
-                    Text(
-                      p.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      [
-                        p.fitment,
-                        p.condition.label,
-                        if (p.partNumber != null && p.partNumber!.isNotEmpty)
-                          'No. ${p.partNumber}',
-                      ].join(' · '),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12.5, color: muted),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      kes(p.priceKes),
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          _CardTop(
+            p,
+            compact: compact,
+            below: compact
+                ? Padding(padding: const EdgeInsets.only(top: 6), child: price)
+                : null,
           ),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.fromLTRB(8, 6, 4, 6),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF7F8F4),
-              borderRadius: BorderRadius.circular(12),
+          const Spacer(),
+          if (!compact)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+              child: price,
             ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 6, 6, 0),
             child: Row(
               children: [
                 _StoreMark(p.shopName, size: 26),
@@ -1288,19 +1339,17 @@ class _PartCard extends ConsumerWidget {
                       ),
                       Text(
                         [
-                          if (p.stockQty <= 2)
-                            'Only ${p.stockQty} left'
-                          else
-                            '${p.stockQty} in stock',
                           if (p.distanceKm != null)
                             '${p.distanceKm!.toStringAsFixed(1)} km',
-                          'One store has it',
+                          few
+                              ? 'Only ${p.stockQty} left'
+                              : '${p.stockQty} in stock',
                         ].join(' · '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 12,
-                          color: p.stockQty <= 2 ? warnInk : muted,
+                          color: few ? warnInk : muted,
                         ),
                       ),
                     ],
@@ -1316,10 +1365,12 @@ class _PartCard extends ConsumerWidget {
               ],
             ),
           ),
-          if (onOrder != null) ...[
-            const SizedBox(height: 10),
-            _addButton(p, inBasket, onOrder),
-          ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+            child: onOrder == null
+                ? const SizedBox.shrink()
+                : _addButton(p, inBasket, onOrder),
+          ),
         ],
       ),
     );

@@ -303,6 +303,19 @@ letters** to each part.
 
 No database change. 99 Flutter tests, 18 SQL test files.
 
+## Compare prices: even grid, aisles and photos (10 Dec 2026)
+
+- Live search left out each part's aisle, so every part read "Other" and the aisle
+  tiles filtered nothing. Migration `20261210000000_search_parts_category.sql`
+  adds `category` to `search_parts`. Applied live.
+- Part cards are now an even grid: cards in a row share one height so prices and
+  buttons line up, and a part several stores sell is one card like the rest
+  (it no longer spans two columns and leaves holes). Laptop: photo across the
+  top. Phone: a small photo on the left with the price beside it.
+- Each store in a "2 stores have it" card has two lines, so its whole name fits.
+- Netlify now sends the app's own files with `Cache-Control: no-cache`, so a
+  deploy shows on the next reload rather than an old cached copy.
+
 ## Personal demo links and UAT of every role (9 Dec 2026)
 
 An admin can now send one person a link that opens a full Fundi to try:
