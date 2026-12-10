@@ -353,6 +353,23 @@ a laptop with no errors. Fixed along the way:
   offline".
 - A long delivery note ran off its chip in the stores list.
 
+**The same sample on the live test project.** `supabase/seed/test_project_sample.sql`
+(test project only, never production) adds the same 18 listings, 3 garage staff
+and 6 shops with 35 parts. Running it again does nothing. Their parts use photos
+shipped with the app (`assets/photos/...`), which the live app now shows as they
+are. Sign in with these numbers through the test codes page:
+
+| Who | Number | Link |
+| --- | --- | --- |
+| Baraka, mobile mechanic on his own | 0711 000 001 | /garage |
+| Brian, mobile mechanic for Kasarani Auto Garage | 0711 000 014 | /garage |
+| Kasarani Auto Garage, owner | 0711 000 010 | /garage |
+| Akinyi, Kasarani Auto Garage staff | 0711 000 013 | /garage |
+| Kirinyaga Road Spares, owner | 0711 000 002 | /parts |
+| Peter, Kirinyaga Road Spares counter | 0711 000 003 | /parts |
+| Other garages | 0711 000 020 to 080 | /garage |
+| Other shops | 0711 000 004 to 008 | /parts |
+
 Known gap: in the demo, the admin's live requests and complaints are the
 admin's own examples, not the visitor's requests.
 

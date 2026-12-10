@@ -188,6 +188,8 @@ class SupabasePartsRepository implements PartsRepository {
 
   @override
   Future<String> photoUrl(String path) {
+    // Sample parts on the test project use photos shipped with the app.
+    if (path.startsWith('assets/')) return Future.value(path);
     final now = DateTime.now();
     final hit = _urls[path];
     if (hit != null && hit.until.isAfter(now)) return hit.url;
