@@ -762,10 +762,21 @@ class _ShopsTab extends ConsumerStatefulWidget {
 }
 
 class _ShopsState extends ConsumerState<_ShopsTab> {
-  late Future<List<PartsShop>> rows = ref.read(adminProvider).shops();
+  late Future<(List<PartsShop>, Map<String, ShopStats>)> rows = _load();
+
+  /// The shops, and their numbers. The list still shows without numbers
+  /// while the numbers function is not on the database.
+  Future<(List<PartsShop>, Map<String, ShopStats>)> _load() async {
+    final admin = ref.read(adminProvider);
+    final (list, stats) = await (
+      admin.shops(),
+      admin.shopStats().catchError((_) => <String, ShopStats>{}),
+    ).wait;
+    return (list, stats);
+  }
 
   void _reload() {
-    final next = ref.read(adminProvider).shops();
+    final next = _load();
     setState(() {
       rows = next;
     });
@@ -805,7 +816,7 @@ class _ShopsState extends ConsumerState<_ShopsTab> {
               ),
             ),
             Expanded(
-              child: FutureBuilder<List<PartsShop>>(
+              child: FutureBuilder<(List<PartsShop>, Map<String, ShopStats>)>(
                 future: rows,
                 builder: (context, snap) {
                   if (snap.connectionState != ConnectionState.done) {
@@ -819,7 +830,7 @@ class _ShopsState extends ConsumerState<_ShopsTab> {
                       ),
                     );
                   }
-                  final list = snap.data!;
+                  final (list, stats) = snap.data!;
                   if (list.isEmpty) {
                     return const AdminEmpty(
                       icon: Icons.storefront_outlined,
@@ -828,6 +839,10 @@ class _ShopsState extends ConsumerState<_ShopsTab> {
                     );
                   }
                   final open = list.where((s) => s.active).length;
+                  final collected = stats.values.fold(
+                    0,
+                    (t, st) => t + st.salesKes,
+                  );
                   return ListView(
                     key: const Key('admin-shops-list'),
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
@@ -837,7 +852,8 @@ class _ShopsState extends ConsumerState<_ShopsTab> {
                         child: Text(
                           '${list.length} '
                           '${list.length == 1 ? 'shop' : 'shops'} · '
-                          '$open open · ${list.length - open} paused',
+                          '$open open · ${list.length - open} paused'
+                          '${stats.isEmpty ? '' : ' · KES ${thousands(collected)} collected in 30 days'}',
                           key: const Key('admin-shops-count'),
                           style: const TextStyle(
                             color: muted,
@@ -848,6 +864,7 @@ class _ShopsState extends ConsumerState<_ShopsTab> {
                       for (final s in list)
                         _ShopCard(
                           s,
+                          stats: stats[s.id],
                           onToggle: () => _toggle(s),
                           onPeople: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
@@ -888,11 +905,15 @@ class _ShopsState extends ConsumerState<_ShopsTab> {
 class _ShopCard extends StatelessWidget {
   const _ShopCard(
     this.s, {
+    this.stats,
     required this.onToggle,
     required this.onPeople,
     required this.onStorefront,
   });
   final PartsShop s;
+
+  /// Last 30 days; null when the numbers could not be loaded.
+  final ShopStats? stats;
   final VoidCallback onToggle;
   final VoidCallback onPeople;
   final VoidCallback? onStorefront;
@@ -962,6 +983,7 @@ class _ShopCard extends StatelessWidget {
               ],
             ),
           ),
+          if (stats case final st?) _ShopNumbers(s.id, st),
           if (!s.active)
             Container(
               color: warnFill,
@@ -1005,6 +1027,109 @@ class _ShopCard extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A shop's last 30 days: orders (and how many are open), money collected,
+/// buyers, and when its last order came in.
+class _ShopNumbers extends StatelessWidget {
+  const _ShopNumbers(this.shopId, this.st);
+  final String shopId;
+  final ShopStats st;
+
+  @override
+  Widget build(BuildContext context) {
+    final cells = [
+      (
+        'Orders',
+        '${st.orders}',
+        st.open == 0 ? 'none open' : '${st.open} open',
+      ),
+      ('Collected', 'KES ${thousands(st.salesKes)}', 'picked up or delivered'),
+      (
+        'Buyers',
+        '${st.buyers}',
+        st.buyers == 1 ? 'garage or mechanic' : 'garages and mechanics',
+      ),
+      (
+        'Last order',
+        st.lastOrderAt == null ? 'None yet' : agoText(st.lastOrderAt),
+        st.lastOrderAt == null ? 'no orders so far' : 'any time',
+      ),
+    ];
+    return Container(
+      key: Key('shop-stats-$shopId'),
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+      decoration: BoxDecoration(
+        color: page,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'LAST 30 DAYS',
+            style: TextStyle(
+              fontSize: 11,
+              letterSpacing: 0.8,
+              fontWeight: FontWeight.w700,
+              color: muted,
+            ),
+          ),
+          const SizedBox(height: 6),
+          LayoutBuilder(
+            builder: (context, c) {
+              final perRow = c.maxWidth < 460 ? 2 : 4;
+              final w = (c.maxWidth - 12 * (perRow - 1)) / perRow;
+              return Wrap(
+                spacing: 12,
+                runSpacing: 10,
+                children: [
+                  for (final (label, value, note) in cells)
+                    SizedBox(
+                      width: w,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            label,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: muted,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            value,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: heading(20).copyWith(
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          if (note != 'any time')
+                            Text(
+                              note,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: muted,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
         ],
       ),

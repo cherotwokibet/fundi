@@ -455,10 +455,16 @@ listing sites people already use.
   with a fixed seed so every demo is the same): mostly from garages near them, a best
   customer, one buyer gone quiet, one cancellation. Cheap everyday parts sell most;
   parts over KES 30,000 (engines, gearboxes) go only to garages, alone on the order.
-  The history shows on each shop's own pages and in buyers' My parts orders; the
-  admin's Parts shops list shows no order numbers.
+  The history shows on each shop's own pages, in buyers' My parts orders, and in the
+  admin's Parts shops list.
+- Admin Parts shops list: each card has a "Last 30 days" strip (key
+  `shop-stats-<id>`): orders not cancelled and how many are open, KES collected
+  (picked up or delivered), buyers, and the last order (or "None yet"); the count line
+  adds KES collected across shops. Data from `admin_shop_stats(p_days)` (migration
+  20261223020000, admins only, every shop listed with zeros if quiet, applied live
+  23 Dec 2026). The list still shows without the strip if the numbers fail.
 
-140 Flutter tests, 21 SQL test files.
+141 Flutter tests, 22 SQL test files.
 
 ## Admin: overview, live requests and activity, second look (9 Dec 2026)
 

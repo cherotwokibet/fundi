@@ -353,6 +353,25 @@ void main() {
       }
     });
 
+    test('the admin sees each shop\'s last 30 days', () async {
+      final d = w.directory;
+      final stats = await SampleAdminRepository(d, w.owner).shopStats();
+      expect(stats.keys.toSet(), {for (final s in d.shops) s.id});
+      final kirinyaga = d.shops.firstWhere(
+        (s) => s.name == 'Sample: Kirinyaga Road Spares',
+      );
+      final k = stats[kirinyaga.id]!;
+      expect(k.orders, greaterThanOrEqualTo(20));
+      expect(k.salesKes, greaterThan(100000));
+      // New, getting ready and waiting for pickup.
+      expect(k.open, 3);
+      expect(DateTime.now().difference(k.lastOrderAt!).inMinutes, lessThan(5));
+      for (final st in stats.values) {
+        expect(st.orders, greaterThan(0));
+        expect(st.buyers, lessThanOrEqualTo(st.orders));
+      }
+    });
+
     test('the admin counts calls and WhatsApp taps per mechanic', () async {
       final admin = SampleAdminRepository(w.directory, w.owner);
       final baraka = w.idOf('baraka');

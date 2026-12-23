@@ -127,6 +127,9 @@ abstract class AdminRepository {
   );
 
   Future<List<PartsShop>> shops();
+
+  /// Each shop's last [days] days, by shop id. Shops with no orders have zeros.
+  Future<Map<String, ShopStats>> shopStats({int days = 30});
   Future<String> createShop(NewShop shop);
   Future<void> setShopActive(String shopId, bool active);
 
@@ -182,6 +185,23 @@ abstract class AdminRepository {
   /// Call and WhatsApp taps on each mechanic over the last [days] days,
   /// most contacted first. Mechanics nobody contacted are left out.
   Future<List<ContactCount>> contacts({int days = 7});
+}
+
+/// How a parts shop is doing: orders not cancelled, sales collected or
+/// delivered, buyers, orders still open, and its last order.
+class ShopStats {
+  const ShopStats({
+    this.orders = 0,
+    this.salesKes = 0,
+    this.buyers = 0,
+    this.open = 0,
+    this.lastOrderAt,
+  });
+  final int orders;
+  final int salesKes;
+  final int buyers;
+  final int open;
+  final DateTime? lastOrderAt;
 }
 
 /// How often owners reached one mechanic from the app.
@@ -348,6 +368,25 @@ class SupabaseAdminRepository implements AdminRepository {
           slug: r['slug'] as String?,
         ),
     ];
+  }
+
+  @override
+  Future<Map<String, ShopStats>> shopStats({int days = 30}) async {
+    final rows = await _guard(
+      () => _client.rpc('admin_shop_stats', params: {'p_days': days}),
+    ) as List;
+    return {
+      for (final r in rows.cast<Map<String, dynamic>>())
+        r['shop_id'] as String: ShopStats(
+          orders: (r['orders'] as num).toInt(),
+          salesKes: (r['sales_kes'] as num).toInt(),
+          buyers: (r['buyers'] as num).toInt(),
+          open: (r['open_orders'] as num).toInt(),
+          lastOrderAt: r['last_order_at'] == null
+              ? null
+              : DateTime.parse(r['last_order_at'] as String).toLocal(),
+        ),
+    };
   }
 
   @override
@@ -759,6 +798,46 @@ class SampleAdminRepository implements AdminRepository {
     String mime,
   ) async {
     _listing(providerId).documents[kind] = 'sample/${kind.code}';
+  }
+
+  @override
+  Future<Map<String, ShopStats>> shopStats({int days = 30}) async {
+    final since = DateTime.now().subtract(Duration(days: days));
+    final out = <String, ShopStats>{};
+    for (final shop in directory.shops) {
+      final mine = [
+        for (final o in directory.orders)
+          if (o.order.shopId == shop.id &&
+              o.order.status != OrderStatus.cancelled)
+            o,
+      ];
+      final recent = [
+        for (final o in mine)
+          if (o.order.createdAt.isAfter(since)) o,
+      ];
+      out[shop.id] = ShopStats(
+        orders: recent.length,
+        salesKes: recent
+            .where((o) => o.order.status == OrderStatus.collected)
+            .fold(0, (t, o) => t + o.order.totalKes),
+        buyers: recent.map((o) => o.buyerId).toSet().length,
+        open: mine
+            .where(
+              (o) => const [
+                OrderStatus.placed,
+                OrderStatus.confirmed,
+                OrderStatus.ready,
+              ].contains(o.order.status),
+            )
+            .length,
+        lastOrderAt: mine.isEmpty
+            ? null
+            : mine
+                  .map((o) => o.order.createdAt)
+                  .reduce((a, b) => a.isAfter(b) ? a : b),
+      );
+    }
+    return out;
   }
 
   @override

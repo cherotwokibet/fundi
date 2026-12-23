@@ -3209,6 +3209,17 @@ void main() {
       await tester.tap(find.byKey(const Key('admin-tab-shops')));
       await tester.pumpAndSettle();
       final shop = account.directory.shops.single;
+      // Its last 30 days, on a phone: a new shop has no orders yet.
+      final numbers = find.byKey(Key('shop-stats-${shop.id}'));
+      expect(numbers, findsOneWidget);
+      expect(
+        find.descendant(of: numbers, matching: find.text('None yet')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: numbers, matching: find.text('KES 0')),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(Key('people-${shop.id}')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('member-name')), 'Otieno');
