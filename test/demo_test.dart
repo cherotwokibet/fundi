@@ -8,6 +8,7 @@ import 'package:fundi/data/account_repository.dart';
 import 'package:fundi/data/admin_repository.dart';
 import 'package:fundi/data/demo_repository.dart';
 import 'package:fundi/data/inbox_repository.dart';
+import 'package:fundi/data/provider_repository.dart';
 import 'package:fundi/data/sample_world.dart';
 import 'package:fundi/data/zones.dart';
 import 'package:fundi/main.dart';
@@ -280,6 +281,30 @@ void main() {
       expect(
         (await admin.activity(kind: 'complaint')).rows.length,
         greaterThanOrEqualTo(2),
+      );
+    });
+
+    test('the admin counts calls and WhatsApp taps per mechanic', () async {
+      final admin = SampleAdminRepository(w.directory, w.owner);
+      final baraka = w.idOf('baraka');
+      ContactCount of(List<ContactCount> l) =>
+          l.firstWhere((c) => c.providerId == baraka);
+      final before = of(await admin.contacts());
+      expect(before.name, startsWith('Sample:'));
+      await w.owner.logContact(baraka, ContactKind.whatsAppTap);
+      await w.owner.logContact(baraka, ContactKind.whatsAppTap);
+      await w.owner.logContact(baraka, ContactKind.callTap);
+      final after = of(await admin.contacts());
+      expect(after.whatsApp, before.whatsApp + 2);
+      expect(after.calls, before.calls + 1);
+      // Most contacted first; only approved listings.
+      final all = await admin.contacts();
+      for (var i = 1; i < all.length; i++) {
+        expect(all[i - 1].total, greaterThanOrEqualTo(all[i].total));
+      }
+      expect(
+        all.any((c) => c.name == 'Sample: Mwangi Mobile Mechanic'),
+        isFalse,
       );
     });
 
@@ -593,6 +618,15 @@ void main() {
       await tester.ensureVisible(find.byKey(const Key('demo-open-admin')));
       await tester.tap(find.byKey(const Key('demo-open-admin')));
       await tester.pumpAndSettle();
+      // The overview shows who owners reach, calls and WhatsApp apart.
+      final contacts = find.byKey(const Key('admin-contacts'));
+      await tester.ensureVisible(contacts);
+      await tester.pumpAndSettle();
+      expect(find.text('Owners reaching mechanics'), findsOneWidget);
+      expect(
+        find.descendant(of: contacts, matching: find.text('WhatsApp')),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(const Key('admin-tab-requests')));
       await tester.pumpAndSettle();
       expect(find.byKey(Key('request-row-$id')), findsOneWidget);

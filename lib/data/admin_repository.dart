@@ -178,6 +178,32 @@ abstract class AdminRepository {
 
   /// Requests sent and taken each day for the last [days] days, today last.
   Future<List<DayCount>> requestsByDay({int days = 14});
+
+  /// Call and WhatsApp taps on each mechanic over the last [days] days,
+  /// most contacted first. Mechanics nobody contacted are left out.
+  Future<List<ContactCount>> contacts({int days = 7});
+}
+
+/// How often owners reached one mechanic from the app.
+class ContactCount {
+  const ContactCount({
+    required this.providerId,
+    required this.name,
+    required this.area,
+    required this.calls,
+    required this.whatsApp,
+    required this.helped,
+  });
+  final String providerId;
+  final String name;
+  final String area;
+  final int calls;
+  final int whatsApp;
+
+  /// Owners who said yes when asked "Did they help?" after a call.
+  final int helped;
+
+  int get total => calls + whatsApp;
 }
 
 class SupabaseAdminRepository implements AdminRepository {
@@ -569,6 +595,24 @@ class SupabaseAdminRepository implements AdminRepository {
           day: DateTime.parse(r['day'] as String),
           sent: (r['sent'] as num).toInt(),
           taken: (r['taken'] as num).toInt(),
+        ),
+    ];
+  }
+
+  @override
+  Future<List<ContactCount>> contacts({int days = 7}) async {
+    final rows = await _guard(
+      () => _client.rpc('admin_contacts', params: {'p_days': days}),
+    ) as List;
+    return [
+      for (final r in rows.cast<Map<String, dynamic>>())
+        ContactCount(
+          providerId: r['provider_id'] as String,
+          name: r['name'] as String,
+          area: (r['area'] as String?) ?? '',
+          calls: (r['calls'] as num).toInt(),
+          whatsApp: (r['whatsapp'] as num).toInt(),
+          helped: (r['helped'] as num).toInt(),
         ),
     ];
   }
@@ -1217,5 +1261,51 @@ class SampleAdminRepository implements AdminRepository {
           );
         }(),
     ];
+  }
+
+  /// Invented counts for the approved sample listings (names say Sample),
+  /// plus what the visitor tapped as the car owner in this demo.
+  @override
+  Future<List<ContactCount>> contacts({int days = 7}) async {
+    final scale = days / 7;
+    final mine = owner?.loggedContacts ?? const [];
+    final list = <ContactCount>[];
+    for (final (i, l)
+        in directory.listings
+            .where((l) => l.status == ListingStatus.approved)
+            .indexed) {
+      int n(int base) => (base * scale).round();
+      final calls =
+          n(14 - (i * 3) % 13) +
+          mine
+              .where((c) => c.id == l.id && c.kind == ContactKind.callTap)
+              .length;
+      final whatsApp =
+          n(9 - (i * 2) % 9) +
+          mine
+              .where((c) => c.id == l.id && c.kind == ContactKind.whatsAppTap)
+              .length;
+      final helped =
+          n(5 - i % 5) +
+          mine
+              .where((c) => c.id == l.id && c.kind == ContactKind.callHelped)
+              .length;
+      if (calls + whatsApp == 0) continue;
+      list.add(
+        ContactCount(
+          providerId: l.id,
+          name: l.name,
+          area: l.area,
+          calls: calls,
+          whatsApp: whatsApp,
+          helped: helped,
+        ),
+      );
+    }
+    list.sort((a, b) {
+      final t = b.total.compareTo(a.total);
+      return t != 0 ? t : a.name.compareTo(b.name);
+    });
+    return list;
   }
 }

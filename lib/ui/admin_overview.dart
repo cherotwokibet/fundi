@@ -43,6 +43,7 @@ class AdminSnapshot {
     required this.requests,
     this.byDay = const [],
     this.recent = const [],
+    this.contacts = const [],
   });
 
   /// How many mechanics and garages are in each state. Counts only: the
@@ -62,6 +63,9 @@ class AdminSnapshot {
 
   /// The newest lines of the activity log.
   final List<ActivityEntry> recent;
+
+  /// Call and WhatsApp taps per mechanic, the last 7 days.
+  final List<ContactCount> contacts;
 
   DayCount? get today => byDay.isEmpty ? null : byDay.last;
 
@@ -130,6 +134,7 @@ class AdminSnapshot {
       // So are the chart and the activity: they need the audit migration.
       admin.requestsByDay().catchError((_) => <DayCount>[]),
       admin.activity(pageSize: 6).catchError((_) => const ActivityPage([], 0)),
+      admin.contacts().catchError((_) => <ContactCount>[]),
     ]);
     final page = results[0] as DirectoryPage;
     return AdminSnapshot(
@@ -142,6 +147,7 @@ class AdminSnapshot {
       requests: results[3] as List<AdminRequest>,
       byDay: results[4] as List<DayCount>,
       recent: (results[5] as ActivityPage).rows,
+      contacts: results[6] as List<ContactCount>,
     );
   }
 }
@@ -219,12 +225,16 @@ class _AdminOverviewState extends ConsumerState<AdminOverview> {
                     onAll: () => widget.onGo(AdminSection.activity),
                     onOpenListing: widget.onOpenListing,
                   );
+                  final contacts = _Contacts(
+                    s.contacts,
+                    onOpenListing: widget.onOpenListing,
+                  );
                   const gap = SizedBox(height: 16, width: 16);
                   // Phones: what needs doing first, then how things are going.
                   if (c.maxWidth < 1000) {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [needs, gap, chart, gap, recent],
+                      children: [needs, gap, chart, gap, contacts, gap, recent],
                     );
                   }
                   Widget pair(Widget a, Widget b) => IntrinsicHeight(
@@ -249,6 +259,8 @@ class _AdminOverviewState extends ConsumerState<AdminOverview> {
                         ),
                         recent,
                       ),
+                      gap,
+                      contacts,
                     ],
                   );
                 },
@@ -926,6 +938,264 @@ class _CountPill extends StatelessWidget {
         fontWeight: FontWeight.w700,
         color: forest,
       ),
+    ),
+  );
+}
+
+/// Owners reaching mechanics from the app: calls, WhatsApp, and who helped,
+/// then the mechanics contacted most. Taps only, never what was said.
+class _Contacts extends StatelessWidget {
+  const _Contacts(this.rows, {this.onOpenListing});
+  final List<ContactCount> rows;
+  final ValueChanged<String>? onOpenListing;
+
+  static const _whatsApp = Color(0xFF0E7A3E);
+
+  @override
+  Widget build(BuildContext context) =>
+      LayoutBuilder(builder: (context, c) => _build(c.maxWidth < 560));
+
+  Widget _build(bool narrow) {
+    final calls = rows.fold(0, (t, r) => t + r.calls);
+    final chats = rows.fold(0, (t, r) => t + r.whatsApp);
+    final helped = rows.fold(0, (t, r) => t + r.helped);
+    final total = calls + chats;
+    final top = rows.take(5).toList();
+    final most = top.isEmpty ? 1 : top.first.total;
+    // Side by side, each takes a third; stacked on a phone, each its height.
+    Widget cell(Widget w) => narrow ? w : Expanded(child: w);
+    Widget stat(IconData icon, Color ink, String label, int n, String note) =>
+        cell(
+          Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: ink.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(icon, size: 20, color: ink),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: muted,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      thousands(n),
+                      style: heading(26).copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    Text(
+                      note,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12, color: muted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+    return _Panel(
+      panelKey: const Key('admin-contacts'),
+      title: 'Owners reaching mechanics',
+      subtitle: 'Taps on Call and WhatsApp in the app, the last 7 days',
+      child: total == 0
+          ? const Padding(
+              padding: EdgeInsets.symmetric(vertical: 20),
+              child: Text(
+                'No calls or WhatsApp taps yet this week.',
+                style: TextStyle(color: muted, height: 1.4),
+              ),
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Flex(
+                  direction: narrow ? Axis.vertical : Axis.horizontal,
+                  children: [
+                    stat(
+                      Icons.call_outlined,
+                      forest,
+                      'Calls',
+                      calls,
+                      'Tapped Call',
+                    ),
+                    const SizedBox(width: 12, height: 10),
+                    stat(
+                      Icons.chat_outlined,
+                      _whatsApp,
+                      'WhatsApp',
+                      chats,
+                      'Opened a chat',
+                    ),
+                    const SizedBox(width: 12, height: 10),
+                    stat(
+                      Icons.thumb_up_alt_outlined,
+                      infoInk,
+                      'Helped',
+                      helped,
+                      calls == 0
+                          ? 'Said yes after a call'
+                          : '${(helped * 100 / calls).round()}% of calls',
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                // How the taps split between calling and WhatsApp.
+                Semantics(
+                  label:
+                      '${(calls * 100 / total).round()}% calls, '
+                      '${(chats * 100 / total).round()}% WhatsApp',
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: SizedBox(
+                      height: 10,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (calls > 0)
+                            Expanded(
+                              flex: calls,
+                              child: const ColoredBox(color: forest),
+                            ),
+                          if (calls > 0 && chats > 0) const SizedBox(width: 3),
+                          if (chats > 0)
+                            Expanded(
+                              flex: chats,
+                              child: const ColoredBox(color: _whatsApp),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '${(calls * 100 / total).round()}% call · '
+                  '${(chats * 100 / total).round()}% WhatsApp',
+                  style: const TextStyle(fontSize: 12, color: muted),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'MOST CONTACTED',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    letterSpacing: 0.8,
+                    fontWeight: FontWeight.w700,
+                    color: muted,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                for (final (i, r) in top.indexed)
+                  InkWell(
+                    key: Key('contacts-${r.providerId}'),
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: onOpenListing == null
+                        ? null
+                        : () => onOpenListing!(r.providerId),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 9),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 22,
+                            child: Text(
+                              '${i + 1}',
+                              style: const TextStyle(
+                                color: muted,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            flex: 5,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  r.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                Text(
+                                  r.area,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    color: muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (!narrow) ...[
+                            const SizedBox(width: 12),
+                            Expanded(
+                              flex: 4,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(99),
+                                child: LinearProgressIndicator(
+                                  value: r.total / most,
+                                  minHeight: 6,
+                                  color: forest,
+                                  backgroundColor: tint,
+                                ),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(width: 12),
+                          _Count(Icons.call_outlined, r.calls, forest),
+                          const SizedBox(width: 10),
+                          _Count(Icons.chat_outlined, r.whatsApp, _whatsApp),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+    );
+  }
+}
+
+class _Count extends StatelessWidget {
+  const _Count(this.icon, this.n, this.ink);
+  final IconData icon;
+  final int n;
+  final Color ink;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 52,
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        Icon(icon, size: 15, color: ink),
+        const SizedBox(width: 4),
+        Text(
+          '$n',
+          style: const TextStyle(
+            fontWeight: FontWeight.w700,
+            fontFeatures: [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
     ),
   );
 }
