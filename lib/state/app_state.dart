@@ -103,9 +103,14 @@ final devCodesProvider = Provider<DevCodesRepository>(
   (ref) => SampleDevCodesRepository(),
 );
 
-final adminProvider = Provider<AdminRepository>(
-  (ref) => SampleAdminRepository(_sampleDirectory(ref)),
-);
+final adminProvider = Provider<AdminRepository>((ref) {
+  // In the demo, the admin also sees what the visitor sent as the owner.
+  final owner = ref.watch(repositoryProvider);
+  return SampleAdminRepository(
+    _sampleDirectory(ref),
+    owner is SampleProviderRepository ? owner : null,
+  );
+});
 
 typedef PickedPhoto = ({Uint8List bytes, String mime});
 

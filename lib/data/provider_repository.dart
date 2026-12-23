@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -306,6 +307,38 @@ class SupabaseProviderRepository implements ProviderRepository {
 
 /// Built-in sample data, used until Supabase keys are supplied.
 /// Names are marked "Sample" and phone numbers are placeholders.
+/// One request the owner sent in sample mode, kept after it ends, so the
+/// demo's admin can show it in Live requests.
+class SampleSentRequest {
+  SampleSentRequest({
+    required this.id,
+    required this.createdAt,
+    required this.mode,
+    this.area,
+    this.note,
+    this.hasPhoto = false,
+    this.hasVoice = false,
+  });
+  final String id;
+  final DateTime createdAt;
+  final RequestMode mode;
+  final String? area;
+  final String? note;
+  final bool hasPhoto;
+  final bool hasVoice;
+
+  DateTime? doneAt;
+  DateTime? cancelledAt;
+
+  /// Who did the job, once it is done.
+  String? providerId;
+  String? providerName;
+  String? providerPhone;
+
+  /// What the job cost: the approved price, else the call-out fee.
+  int? costKes;
+}
+
 class SampleProviderRepository implements ProviderRepository {
   /// [acceptAfter]: how long until the sample mechanic "accepts" a request,
   /// so the waiting screen can be tried without a backend. Null = never.
@@ -323,6 +356,24 @@ class SampleProviderRepository implements ProviderRepository {
 
   /// The open request, for the demo's mechanic side.
   OwnerRequest? get openRequest => _open;
+
+  /// Every request sent, oldest first, for the demo's admin.
+  final List<SampleSentRequest> history = [];
+
+  /// The latest price from the mechanic, for the demo's admin.
+  Quote? get quote => _quote;
+
+  SampleSentRequest? _record(String id) =>
+      history.where((h) => h.id == id).firstOrNull;
+
+  /// What the job cost so far: the approved price, else the call-out fee.
+  int? _cost(OwnerRequest r) {
+    final q = _quote;
+    if (q != null && q.requestId == r.id && q.status == QuoteStatus.approved) {
+      return q.totalKes;
+    }
+    return r.calloutFeeKes;
+  }
 
   /// What the owner wrote and where they are, for the demo's mechanic side.
   String? lastNote;
@@ -426,6 +477,14 @@ class SampleProviderRepository implements ProviderRepository {
     );
     finishedAt = DateTime.now();
     finishedProviderId = r.providerId;
+    final h = _record(r.id);
+    if (h != null) {
+      h.doneAt = finishedAt;
+      h.providerId = r.providerId;
+      h.providerName = r.providerName;
+      h.providerPhone = r.providerPhone;
+      h.costKes = _cost(r);
+    }
     _open = null;
   }
 
@@ -477,12 +536,19 @@ class SampleProviderRepository implements ProviderRepository {
         'Enter a Kenyan mobile number, for example 0712 345 678',
       );
     }
+    // Who the job was with and what it cost, so the admin can decide it.
+    final h = _record(requestId);
+    final r = underWay ? _open! : null;
     complaints[requestId] = Complaint(
       id: 'c${complaints.length + 1}',
       requestId: requestId,
       message: text,
       wantsRefund: wantsRefund,
+      refundPhone: wantsRefund ? normalizeKenyanPhone(refundPhone!) : null,
       createdAt: DateTime.now(),
+      providerName: r?.providerName ?? h?.providerName,
+      providerPhone: r?.providerPhone ?? h?.providerPhone,
+      jobCostKes: r == null ? h?.costKes : _cost(r),
     );
   }
 
@@ -821,8 +887,25 @@ class SampleProviderRepository implements ProviderRepository {
     final p = _providers.where((x) => x.id == providerId).firstOrNull;
     lastNote = note;
     lastArea = area;
+    // A new request replaces one still open, as the owner screens allow.
+    if (_open != null) _record(_open!.id)?.cancelledAt = DateTime.now();
+    // Six hex characters first: the admin shows them as the reference.
+    final id =
+        '${_rand.nextInt(0x1000000).toRadixString(16).padLeft(6, '0')}'
+        '-sample-${requests.length}';
+    history.add(
+      SampleSentRequest(
+        id: id,
+        createdAt: DateTime.now(),
+        mode: mode,
+        area: area,
+        note: note,
+        hasPhoto: photo != null,
+        hasVoice: voice != null,
+      ),
+    );
     _open = OwnerRequest(
-      id: 'sample-${requests.length}',
+      id: id,
       mode: mode,
       status: OwnerRequestStatus.waiting,
       createdAt: DateTime.now(),
@@ -853,6 +936,10 @@ class SampleProviderRepository implements ProviderRepository {
 
   @override
   Future<void> cancelRequest(String requestId) async {
-    if (_open?.id == requestId) _open = null;
+    if (_open?.id != requestId) return;
+    _record(requestId)?.cancelledAt = DateTime.now();
+    _open = null;
   }
+
+  static final _rand = Random();
 }

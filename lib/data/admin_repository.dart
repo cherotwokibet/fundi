@@ -7,8 +7,10 @@ import '../models/admin_request.dart';
 import '../models/complaint.dart';
 import '../models/directory.dart';
 import '../models/service_provider.dart';
+import '../models/quote.dart';
 import '../models/trade.dart';
 import 'account_repository.dart';
+import 'provider_repository.dart';
 import 'sample_directory.dart';
 
 /// A provider as the admin sees it: details, checks and uploaded documents.
@@ -583,9 +585,12 @@ class SupabaseAdminRepository implements AdminRepository {
 /// Works on the shared sample data so the console can be tried without a
 /// backend. Everything in it is invented.
 class SampleAdminRepository implements AdminRepository {
-  SampleAdminRepository([SampleDirectory? directory])
+  /// [owner]: the car owner using the same sample app. In the demo, the
+  /// requests and complaints the visitor sends as the owner show here too.
+  SampleAdminRepository([SampleDirectory? directory, this.owner])
     : directory = directory ?? SampleDirectory.seeded();
   final SampleDirectory directory;
+  final SampleProviderRepository? owner;
 
   SampleListingRecord _listing(String id) =>
       directory.listings.firstWhere((l) => l.id == id);
@@ -799,10 +804,28 @@ class SampleAdminRepository implements AdminRepository {
     return i;
   }
 
+  /// The visitor's own complaints, newest first, then the invented ones.
+  List<Complaint> get _allComplaints => [
+    ...?owner?.complaints.values.toList().reversed,
+    ...sampleComplaints,
+  ];
+
+  /// Where a complaint lives, so a decision reaches the owner's screens.
+  (Complaint, void Function(Complaint)) _find(String id) {
+    final mine = owner?.complaints.entries
+        .where((e) => e.value.id == id)
+        .firstOrNull;
+    if (mine != null) {
+      return (mine.value, (c) => owner!.complaints[mine.key] = c);
+    }
+    final i = _i(id);
+    return (sampleComplaints[i], (c) => sampleComplaints[i] = c);
+  }
+
   @override
   Future<List<Complaint>> complaints() async => [
-    ...sampleComplaints.where((c) => c.needsAdmin),
-    ...sampleComplaints.where((c) => !c.needsAdmin),
+    ..._allComplaints.where((c) => c.needsAdmin),
+    ..._allComplaints.where((c) => !c.needsAdmin),
   ];
 
   @override
@@ -812,8 +835,7 @@ class SampleAdminRepository implements AdminRepository {
     required String note,
     int refundKes = 0,
   }) async {
-    final i = _i(complaintId);
-    final c = sampleComplaints[i];
+    final (c, save) = _find(complaintId);
     if (!c.open) throw AccountException('This complaint was already decided');
     if (note.trim().length < 2) {
       throw AccountException(
@@ -828,11 +850,13 @@ class SampleAdminRepository implements AdminRepository {
         'The refund cannot be more than the job cost (${kes(c.jobCostKes ?? 0)})',
       );
     }
-    sampleComplaints[i] = c.copyWith(
-      status: uphold ? ComplaintStatus.upheld : ComplaintStatus.rejected,
-      adminNote: note.trim(),
-      refundKes: refundKes,
-      refundStatus: refundKes > 0 ? RefundStatus.due : RefundStatus.none,
+    save(
+      c.copyWith(
+        status: uphold ? ComplaintStatus.upheld : ComplaintStatus.rejected,
+        adminNote: note.trim(),
+        refundKes: refundKes,
+        refundStatus: refundKes > 0 ? RefundStatus.due : RefundStatus.none,
+      ),
     );
     _log(
       'complaint.decided',
@@ -846,17 +870,18 @@ class SampleAdminRepository implements AdminRepository {
 
   @override
   Future<void> markRefundPaid(String complaintId, String reference) async {
-    final i = _i(complaintId);
-    final c = sampleComplaints[i];
+    final (c, save) = _find(complaintId);
     if (c.refundStatus != RefundStatus.due) {
       throw AccountException('No refund is due on this complaint');
     }
     if (reference.trim().length < 2) {
       throw AccountException('Enter the M-Pesa code of the refund');
     }
-    sampleComplaints[i] = c.copyWith(
-      refundStatus: RefundStatus.paid,
-      refundReference: reference.trim().toUpperCase(),
+    save(
+      c.copyWith(
+        refundStatus: RefundStatus.paid,
+        refundReference: reference.trim().toUpperCase(),
+      ),
     );
     _log(
       'refund.paid',
@@ -961,9 +986,70 @@ class SampleAdminRepository implements AdminRepository {
     ];
   }();
 
+  /// The visitor's own requests as the owner, newest first.
+  List<AdminRequest> get _visitorRequests {
+    final o = owner;
+    if (o == null) return [];
+    return [for (final h in o.history.reversed) _fromVisitor(o, h)];
+  }
+
+  /// Everything Live requests and the daily counts are made from.
+  List<AdminRequest> get _allRequests => [
+    ..._visitorRequests,
+    ...sampleRequests,
+  ];
+
+  AdminRequest _fromVisitor(SampleProviderRepository o, SampleSentRequest h) {
+    final now = DateTime.now();
+    final open = o.openRequest?.id == h.id ? o.openRequest : null;
+    final q = o.quote?.requestId == h.id ? o.quote : null;
+    final c = o.complaints[h.id];
+    final stage = h.doneAt != null
+        ? RequestStage.done
+        : open == null
+        ? RequestStage.cancelled
+        : open.providerId == null
+        ? RequestStage.unassigned
+        : !open.accepted
+        ? (now.difference(open.waitingSince) >= const Duration(minutes: 5)
+              ? RequestStage.noAnswer
+              : RequestStage.waiting)
+        : switch (q?.status) {
+            QuoteStatus.sent => RequestStage.priceSent,
+            QuoteStatus.declined => RequestStage.priceDeclined,
+            QuoteStatus.approved => RequestStage.working,
+            _ => RequestStage.taken,
+          };
+    return AdminRequest(
+      id: h.id,
+      createdAt: h.createdAt,
+      waitingSince: open?.waitingSince ?? h.createdAt,
+      stage: stage,
+      // "You" first, so it shows even when the column cuts the area short.
+      area: h.area == null ? 'You' : 'You, ${h.area}',
+      note: h.note,
+      comeToMe: h.mode == RequestMode.comeToMe,
+      providerId: open?.providerId ?? h.providerId,
+      providerName: open?.providerName ?? h.providerName,
+      providerPhone: open?.providerPhone ?? h.providerPhone,
+      handoff: switch (open?.handoff) {
+        Handoff.passed => 'passed',
+        Handoff.noAnswer => 'no_answer',
+        _ => 'first',
+      },
+      rematchCount: open?.rematchCount ?? 0,
+      doneAt: h.doneAt,
+      quoteTotalKes: q?.totalKes ?? h.costKes,
+      hasPhoto: h.hasPhoto,
+      hasVoice: h.hasVoice,
+      complaintStatus: c?.status,
+      refundStatus: c?.refundStatus,
+    );
+  }
+
   @override
   Future<List<AdminRequest>> requests({int days = 7}) async => [
-    for (final r in sampleRequests)
+    for (final r in _allRequests)
       if (r.stage.open ||
           DateTime.now().difference(r.createdAt) < Duration(days: days))
         r,
@@ -1115,7 +1201,7 @@ class SampleAdminRepository implements AdminRepository {
           final day = today.subtract(Duration(days: i));
           bool on(DateTime t) =>
               t.year == day.year && t.month == day.month && t.day == day.day;
-          final sent = sampleRequests.where((r) => on(r.createdAt));
+          final sent = _allRequests.where((r) => on(r.createdAt));
           return (
             day: day,
             sent: sent.length,

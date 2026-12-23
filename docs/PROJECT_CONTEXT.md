@@ -389,10 +389,17 @@ the repository; see Admin → Demo links. Each tester got a PDF of the test link
 sample sign-in numbers with only their own demo link, and without the test codes link
 or the admin number (they ask for codes). These PDFs are not kept in the repository.
 
-Known gap: in the demo, the admin's live requests and complaints are the
-admin's own examples, not the visitor's requests.
+**The demo admin sees the visitor's own requests (23 Dec 2026).** What the visitor
+sends as the car owner shows first in the admin's Live requests, marked "You, <area>",
+next to the invented examples. Its stage follows what they do as the mechanic (waiting,
+taken, price sent, working, done) and as the owner (cancelled). A problem they report
+shows in Complaints with the mechanic, the job cost and the refund number, and the
+admin's decision and refund reach the owner's and the mechanic's screens. The sample
+owner keeps a history of requests (`SampleProviderRepository.history`), and
+`SampleAdminRepository` takes the owner as an optional second argument. Request ids in
+sample mode now start with six random hex characters, so each has its own reference.
 
-130 Flutter tests, 19 SQL test files.
+133 Flutter tests, 19 SQL test files.
 
 ## Admin: overview, live requests and activity, second look (9 Dec 2026)
 

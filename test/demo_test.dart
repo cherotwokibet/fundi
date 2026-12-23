@@ -5,11 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fundi/data/account_repository.dart';
+import 'package:fundi/data/admin_repository.dart';
 import 'package:fundi/data/demo_repository.dart';
 import 'package:fundi/data/inbox_repository.dart';
 import 'package:fundi/data/sample_world.dart';
 import 'package:fundi/data/zones.dart';
 import 'package:fundi/main.dart';
+import 'package:fundi/models/admin_request.dart';
+import 'package:fundi/models/complaint.dart';
 import 'package:fundi/models/quote.dart';
 import 'package:fundi/models/service_provider.dart';
 import 'package:fundi/models/trade.dart';
@@ -177,6 +180,125 @@ void main() {
         expect(done.status, RequestStatus.done);
       },
     );
+
+    test('the demo admin follows the visitor\'s request and decides their complaint', () async {
+      final admin = SampleAdminRepository(w.directory, w.owner);
+      final k = zones.first;
+      Future<AdminRequest> mine() async => (await admin.requests()).firstWhere(
+        (r) => r.id == w.owner.history.last.id,
+      );
+
+      await w.owner.createRequest(
+        mode: RequestMode.comeToMe,
+        lat: k.lat,
+        lng: k.lng,
+        area: k.name,
+        note: 'My car will not start',
+        providerId: w.idOf('baraka'),
+      );
+      final id = w.owner.openRequest!.id;
+      // The visitor's request is first, with their words and where.
+      expect((await admin.requests()).first.id, id);
+      var r = await mine();
+      expect(r.stage, RequestStage.waiting);
+      expect(r.note, 'My car will not start');
+      expect(r.area, 'You, ${k.name}');
+      expect(r.providerName, 'Sample: Baraka Mobile Mechanic');
+      expect(r.ref, hasLength(6));
+      expect(r.ref, isNot('SAMPLE'));
+
+      // Each step on the mechanic's side moves it along.
+      await w.account.verifyCode('+254711000001', '123456');
+      await w.inbox.respond(id, accept: true);
+      expect((await mine()).stage, RequestStage.taken);
+      await w.inbox.sendQuote(id, const [
+        QuoteLine(
+          kind: QuoteLineKind.labour,
+          description: 'Labour',
+          unitPriceKes: 1500,
+        ),
+      ]);
+      r = await mine();
+      expect(r.stage, RequestStage.priceSent);
+      expect(r.quoteTotalKes, 1500);
+      await w.owner.respondToQuote(
+        (await w.owner.latestQuote(id))!.id,
+        approve: true,
+      );
+      expect((await mine()).stage, RequestStage.working);
+      await w.inbox.markDone(id);
+      r = await mine();
+      expect(r.stage, RequestStage.done);
+      expect(r.providerName, 'Sample: Baraka Mobile Mechanic');
+      expect(r.quoteTotalKes, 1500);
+      final today = (await admin.requestsByDay()).last;
+      expect(today.sent, greaterThanOrEqualTo(1));
+
+      // The visitor reports a problem, wanting money back.
+      await w.owner.raiseComplaint(
+        id,
+        'The car stopped again the next morning.',
+        wantsRefund: true,
+        refundPhone: '0712 345 678',
+      );
+      expect((await mine()).complaintStatus, ComplaintStatus.open);
+      final c = (await admin.complaints()).first;
+      expect(c.requestId, id);
+      expect(c.providerName, 'Sample: Baraka Mobile Mechanic');
+      expect(c.jobCostKes, 1500);
+      expect(c.refundPhone, '+254712345678');
+      // The refund cannot be more than the job cost.
+      expect(
+        () => admin.resolveComplaint(
+          c.id,
+          uphold: true,
+          note: 'Sorry about that',
+          refundKes: 2000,
+        ),
+        throwsA(isA<AccountException>()),
+      );
+      await admin.resolveComplaint(
+        c.id,
+        uphold: true,
+        note: 'Sorry about that',
+        refundKes: 500,
+      );
+      // The decision reaches the owner's screens.
+      var seen = (await w.owner.complaintFor(id))!;
+      expect(seen.status, ComplaintStatus.upheld);
+      expect(seen.refundStatus, RefundStatus.due);
+      expect(seen.adminNote, 'Sorry about that');
+      await admin.markRefundPaid(c.id, 'qk12ab34cd');
+      seen = (await w.owner.complaintFor(id))!;
+      expect(seen.refundStatus, RefundStatus.paid);
+      expect(seen.refundReference, 'QK12AB34CD');
+      // The invented complaint is still there.
+      expect(
+        (await admin.complaints()).any((x) => x.id == 'sample-c1'),
+        isTrue,
+      );
+      expect(
+        (await admin.activity(kind: 'complaint')).rows.length,
+        greaterThanOrEqualTo(2),
+      );
+    });
+
+    test('a request the visitor cancels shows as cancelled', () async {
+      final admin = SampleAdminRepository(w.directory, w.owner);
+      final k = zones.first;
+      await w.owner.createRequest(
+        mode: RequestMode.visitGarage,
+        lat: k.lat,
+        lng: k.lng,
+        providerId: w.idOf('kasarani'),
+      );
+      final id = w.owner.openRequest!.id;
+      await w.owner.cancelRequest(id);
+      final r = (await admin.requests()).firstWhere((r) => r.id == id);
+      expect(r.stage, RequestStage.cancelled);
+      expect(r.comeToMe, isFalse);
+      expect(r.area, 'You');
+    });
   });
 
   group('demo link', () {
@@ -422,6 +544,32 @@ void main() {
       await asRole(tester, DemoRole.buyer);
       expect(find.textContaining('Sample: Ngara Tyres & Wheels'), findsWidgets);
       expect(find.textContaining('Sample: Westlands Euro Parts'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('UAT: the admin sees the request the visitor sent as owner', (
+      tester,
+    ) async {
+      final w = await pump(tester);
+      await tester.runAsync(
+        () => w.owner.createRequest(
+          mode: RequestMode.comeToMe,
+          lat: zones.first.lat,
+          lng: zones.first.lng,
+          area: zones.first.name,
+          note: 'My car will not start',
+          providerId: w.idOf('baraka'),
+        ),
+      );
+      final id = w.owner.openRequest!.id;
+      await tester.ensureVisible(find.byKey(const Key('demo-open-admin')));
+      await tester.tap(find.byKey(const Key('demo-open-admin')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('admin-tab-requests')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(Key('request-row-$id')), findsOneWidget);
+      expect(find.textContaining('My car will not start'), findsWidgets);
+      expect(find.textContaining('You, ${zones.first.name}'), findsWidgets);
       expect(tester.takeException(), isNull);
     });
 
