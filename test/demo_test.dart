@@ -461,9 +461,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('Switch stays on screens opened inside a role', (
-      tester,
-    ) async {
+    testWidgets('Switch stays on screens opened inside a role', (tester) async {
       await pump(tester);
       await asRole(tester, DemoRole.owner);
       await tester.tap(find.text('Find me a mechanic').first);

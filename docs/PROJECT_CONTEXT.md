@@ -405,7 +405,27 @@ below the DEMO bar and Switch is always in reach. Switch returns to the role pic
 "back to the start" buttons inside a role return to that role's first screen. The inner
 area is its own semantics container, so the bar stays readable to screen readers.
 
-134 Flutter tests, 19 SQL test files.
+**Design pass: owner home, mechanic cards, admin tiles (23 Dec 2026).** Modelled on
+listing sites people already use.
+- Mechanic cards (Mechanics nearby, home): a green band at the top with their initials,
+  or their own photo once they add one (never a stock photo: a picture on a card must
+  be of that mechanic). On the band: an "ID checked" badge (only when the ID check
+  passed), the rating, and whether they are free. Below: the fee in large green type,
+  icon facts (comes to you or garage, distance, area), the checks in words, and Call
+  and WhatsApp side by side. WhatsApp opens a chat with "Hello, I found you on Fundi.
+  I need help with my car." (`whatsAppOpenerProvider`, overridden in tests). WhatsApp
+  taps are not logged yet: only calls are.
+- Mechanics nearby: up to 1240 px wide, three cards a row on a large screen, two on a
+  tablet, one on a phone; cards in a row are the same height.
+- Owner home: top-bar links on a wide window (Find a mechanic, Mechanics nearby,
+  Accident help), then "Free near you now" with the three nearest free mechanics and
+  See all, then a green footer (what Fundi is, links, how we check). On a phone the
+  first screen is unchanged; two cards follow below it.
+- Admin overview tiles: an icon in a tinted square, larger numbers; both turn red
+  when the tile needs the admin.
+- Headings are less tightly spaced (letter spacing -1.2% of the size, was -3%).
+
+137 Flutter tests, 19 SQL test files.
 
 ## Admin: overview, live requests and activity, second look (9 Dec 2026)
 

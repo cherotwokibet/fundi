@@ -273,6 +273,7 @@ class _Kpis extends StatelessWidget {
     final tiles = [
       _Kpi(
         key: const Key('kpi-live'),
+        icon: Icons.verified_user_outlined,
         label: 'Verified and live',
         value: thousands(live),
         suffix: ' / $phase2Gate',
@@ -283,6 +284,7 @@ class _Kpis extends StatelessWidget {
       ),
       _Kpi(
         key: const Key('kpi-waiting'),
+        icon: Icons.pending_actions_outlined,
         label: 'Waiting for checks',
         value: thousands(s.waitingCount),
         alert: s.waitingCount > 0,
@@ -291,6 +293,7 @@ class _Kpis extends StatelessWidget {
       ),
       _Kpi(
         key: const Key('kpi-requests'),
+        icon: Icons.forum_outlined,
         label: 'Requests today',
         value: today == null ? '–' : '${today.sent}',
         note: today == null
@@ -303,6 +306,7 @@ class _Kpis extends StatelessWidget {
       ),
       _Kpi(
         key: const Key('kpi-complaints'),
+        icon: Icons.flag_outlined,
         label: 'Open complaints',
         value: '${s.openComplaints.length}',
         alert: s.openComplaints.isNotEmpty,
@@ -332,6 +336,7 @@ class _Kpis extends StatelessWidget {
 class _Kpi extends StatelessWidget {
   const _Kpi({
     super.key,
+    required this.icon,
     required this.label,
     required this.value,
     required this.note,
@@ -341,6 +346,7 @@ class _Kpi extends StatelessWidget {
     this.alert = false,
     this.warn,
   });
+  final IconData icon;
   final String label;
   final String value;
   final String? suffix;
@@ -368,8 +374,8 @@ class _Kpi extends StatelessWidget {
         onTap: onTap,
         child: Container(
           // Same height in a row, with or without the progress bar.
-          constraints: const BoxConstraints(minHeight: 134),
-          padding: const EdgeInsets.all(16),
+          constraints: const BoxConstraints(minHeight: 148),
+          padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -378,20 +384,33 @@ class _Kpi extends StatelessWidget {
                   Expanded(
                     child: Text(
                       label,
-                      style: const TextStyle(fontSize: 13, color: muted),
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: muted,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                  const Icon(Icons.arrow_forward, size: 16, color: muted),
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: alert ? alertFill : tint,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      icon,
+                      size: 19,
+                      color: alert ? alertInk : forest,
+                    ),
+                  ),
                 ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               Text.rich(
                 TextSpan(
                   text: value,
-                  style: TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w700,
-                    color: alert ? alertInk : ink,
+                  style: heading(32, color: alert ? alertInk : ink).copyWith(
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                   children: [

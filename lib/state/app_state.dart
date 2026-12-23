@@ -209,6 +209,18 @@ final dialerProvider = Provider<Future<bool> Function(String phone)>(
       (phone) => launchUrl(Uri(scheme: 'tel', path: phone)),
 );
 
+/// Opens WhatsApp with a number and a first message. Overridden in tests.
+final whatsAppOpenerProvider =
+    Provider<Future<bool> Function(String phone, String text)>(
+      (ref) =>
+          (phone, text) => launchUrl(
+            Uri.https('wa.me', '/${phone.replaceAll(RegExp(r'\D'), '')}', {
+              'text': text,
+            }),
+            mode: LaunchMode.externalApplication,
+          ),
+    );
+
 /// Where the owner is: from GPS, or a zone they picked.
 class OwnerLocation {
   const OwnerLocation(this.lat, this.lng, this.label, {this.fromGps = false});

@@ -29,13 +29,13 @@ const consolePage = Color(0xFFF4F3EE);
 const brandGreen = forest;
 const callGreen = forest;
 
-/// Heading style: Inter Tight ExtraBold, tight letter spacing.
+/// Heading style: Inter Tight ExtraBold, a little tighter than body text.
 TextStyle heading(double size, {Color color = ink}) => TextStyle(
   fontFamily: 'InterTight',
   fontWeight: FontWeight.w800,
   fontSize: size,
   height: 1.05,
-  letterSpacing: -size * 0.03,
+  letterSpacing: -size * 0.012,
   color: color,
 );
 

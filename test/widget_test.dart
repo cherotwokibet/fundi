@@ -158,6 +158,7 @@ void main() {
     late SampleProviderRepository repo;
     late SampleAccountRepository account;
     late List<String> dialed;
+    late List<(String, String)> whatsApped;
 
     Future<void> pumpApp(
       WidgetTester tester, {
@@ -167,6 +168,7 @@ void main() {
       repo = SampleProviderRepository(acceptAfter: null);
       account = SampleAccountRepository();
       dialed = [];
+      whatsApped = [];
       tester.view.physicalSize = const Size(1080, 2340);
       tester.view.devicePixelRatio = 2.75;
       addTearDown(tester.view.reset);
@@ -189,6 +191,10 @@ void main() {
             gpsLookupProvider.overrideWithValue(() async => null),
             dialerProvider.overrideWithValue((phone) async {
               dialed.add(phone);
+              return true;
+            }),
+            whatsAppOpenerProvider.overrideWithValue((phone, text) async {
+              whatsApped.add((phone, text));
               return true;
             }),
           ],
@@ -217,6 +223,59 @@ void main() {
       expect(find.byKey(const Key('home-trust')), findsOneWidget);
       expect(find.text('Price first'), findsOneWidget);
       expect(find.text('Emergency numbers first'), findsOneWidget);
+    });
+
+    testWidgets('browse: WhatsApp opens a chat with a first line ready', (
+      tester,
+    ) async {
+      await pumpApp(tester);
+      await tester.tap(find.byKey(const Key('home-browse')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('whatsapp-s1')));
+      await tester.pump();
+      expect(whatsApped.single.$1, '+254700000001');
+      expect(whatsApped.single.$2, contains('found you on Fundi'));
+      expect(dialed, isEmpty);
+    });
+
+    testWidgets('home: free mechanics near you, with Call and See all', (
+      tester,
+    ) async {
+      await pumpApp(tester);
+      final section = find.byKey(const Key('home-nearby'));
+      await tester.ensureVisible(section);
+      await tester.pumpAndSettle();
+      expect(find.text('Free near you now'), findsOneWidget);
+      final call = find.descendant(
+        of: section,
+        matching: find.byKey(const Key('call-s1')),
+      );
+      await tester.ensureVisible(call);
+      await tester.tap(call);
+      await tester.pump();
+      expect(dialed, ['+254700000001']);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('home-see-all')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('home-see-all')));
+      await tester.pumpAndSettle();
+      expect(find.text('Mechanics nearby'), findsOneWidget);
+    });
+
+    testWidgets('wide home: top links and a footer', (tester) async {
+      await pumpApp(tester);
+      tester.view.physicalSize = const Size(1440, 1000);
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('nav-browse')), findsOneWidget);
+      final foot = find.byKey(const Key('home-footer'));
+      await tester.ensureVisible(foot);
+      await tester.pumpAndSettle();
+      expect(find.text('How we check'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('foot-browse')));
+      await tester.pumpAndSettle();
+      expect(find.text('Mechanics nearby'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('browse then call: two taps open the dialer and log the tap', (

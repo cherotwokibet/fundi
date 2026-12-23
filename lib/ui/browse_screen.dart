@@ -66,7 +66,7 @@ class _State extends ConsumerState<BrowseScreen> {
     return Scaffold(
       appBar: AppBar(),
       body: ContentWidth(
-        max: 1040,
+        max: 1240,
         child: nearby.when(
           loading: () => withHeader(
             const Padding(
@@ -165,7 +165,11 @@ class _State extends ConsumerState<BrowseScreen> {
               // One column on a phone, two side by side on a wide window.
               child: LayoutBuilder(
                 builder: (context, box) {
-                  final columns = box.maxWidth >= 760 ? 2 : 1;
+                  final columns = box.maxWidth >= 1040
+                      ? 3
+                      : box.maxWidth >= 640
+                      ? 2
+                      : 1;
                   final rows = (list.length / columns).ceil();
                   return ListView.builder(
                     padding: const EdgeInsets.only(bottom: 24),
@@ -182,21 +186,20 @@ class _State extends ConsumerState<BrowseScreen> {
                       if (columns == 1) {
                         row = ProviderCard(list[r]);
                       } else {
-                        final left = list[r * 2];
-                        final right = r * 2 + 1 < list.length
-                            ? list[r * 2 + 1]
-                            : null;
+                        // Every card in a row the same height; a short last
+                        // row keeps the column widths.
                         row = IntrinsicHeight(
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Expanded(child: ProviderCard(left)),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: right == null
-                                    ? const SizedBox()
-                                    : ProviderCard(right),
-                              ),
+                              for (var c = 0; c < columns; c++) ...[
+                                if (c > 0) const SizedBox(width: 14),
+                                Expanded(
+                                  child: r * columns + c < list.length
+                                      ? ProviderCard(list[r * columns + c])
+                                      : const SizedBox(),
+                                ),
+                              ],
                             ],
                           ),
                         );
