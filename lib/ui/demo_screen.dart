@@ -587,10 +587,19 @@ class _EndToEnd extends StatelessWidget {
 
 /// A thin strip on top of every screen in the demo: who you are, and a way
 /// back to pick someone else.
-class DemoFrame extends StatelessWidget {
+class DemoFrame extends StatefulWidget {
   const DemoFrame({super.key, required this.who, required this.child});
   final String who;
   final Widget child;
+
+  @override
+  State<DemoFrame> createState() => _DemoFrameState();
+}
+
+class _DemoFrameState extends State<DemoFrame> {
+  // Screens opened inside a role open in this navigator, below the bar, so
+  // Switch stays in reach on every screen (the waiting screen included).
+  final _inner = GlobalKey<NavigatorState>();
 
   @override
   Widget build(BuildContext context) => Column(
@@ -624,7 +633,7 @@ class DemoFrame extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    who,
+                    widget.who,
                     key: const Key('demo-who'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -648,7 +657,19 @@ class DemoFrame extends StatelessWidget {
         child: MediaQuery.removePadding(
           context: context,
           removeTop: true,
-          child: child,
+          // Its own semantics container, so a screen opened inside does not
+          // hide the bar from screen readers.
+          child: Semantics(
+            container: true,
+            child: NavigatorPopHandler(
+              onPopWithResult: (_) => _inner.currentState?.maybePop(),
+              child: Navigator(
+                key: _inner,
+                onGenerateRoute: (_) =>
+                    MaterialPageRoute<void>(builder: (_) => widget.child),
+              ),
+            ),
+          ),
         ),
       ),
     ],

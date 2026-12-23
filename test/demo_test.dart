@@ -461,6 +461,20 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('Switch stays on screens opened inside a role', (
+      tester,
+    ) async {
+      await pump(tester);
+      await asRole(tester, DemoRole.owner);
+      await tester.tap(find.text('Find me a mechanic').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Find me a mechanic'), findsNothing);
+      expect(find.byKey(const Key('demo-switch')), findsOneWidget);
+      expect(find.byKey(const Key('demo-who')), findsOneWidget);
+      await back(tester);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('UAT: independent mobile mechanic sees their own requests', (
       tester,
     ) async {

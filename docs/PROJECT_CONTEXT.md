@@ -399,7 +399,13 @@ owner keeps a history of requests (`SampleProviderRepository.history`), and
 `SampleAdminRepository` takes the owner as an optional second argument. Request ids in
 sample mode now start with six random hex characters, so each has its own reference.
 
-133 Flutter tests, 19 SQL test files.
+**The demo bar stays on every screen (23 Dec 2026).** `DemoFrame` holds its own
+navigator, so screens opened inside a role (the waiting screen, a quote, a store) open
+below the DEMO bar and Switch is always in reach. Switch returns to the role picker;
+"back to the start" buttons inside a role return to that role's first screen. The inner
+area is its own semantics container, so the bar stays readable to screen readers.
+
+134 Flutter tests, 19 SQL test files.
 
 ## Admin: overview, live requests and activity, second look (9 Dec 2026)
 
