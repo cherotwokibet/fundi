@@ -424,6 +424,12 @@ listing sites people already use.
 - Admin overview tiles: an icon in a tinted square, larger numbers; both turn red
   when the tile needs the admin.
 - Headings are less tightly spaced (letter spacing -1.2% of the size, was -3%).
+- Mechanic and garage job board (laptop): three white lanes instead of five grey
+  columns: Needs you now (new requests, then prices to write), In progress (waiting for
+  the owner, working) and Done. Each lane is as tall as what is in it, each stage keeps
+  its heading and count inside the lane (keys `board-<stage>`, lanes `lane-now`,
+  `lane-progress`, `lane-done`), and job titles have room for two full lines. "Today"
+  and the number tiles use the heading font.
 
 137 Flutter tests, 19 SQL test files.
 

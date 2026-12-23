@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,7 +23,6 @@ const garageBoardBreakpoint = 1000.0;
 const _onForest = Color(0xFFCFDCD4);
 const _doneFill = Color(0xFFDCEFE2);
 const _doneInk = Color(0xFF135C37);
-const _column = Color(0xFFECEBE5);
 
 String _friendly(Object e) => e is AccountException
     ? e.message
@@ -541,13 +539,7 @@ class _LaptopToday extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Today',
-                          style: TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
+                        Text('Today', style: heading(30)),
                         Text(
                           '${days[now.weekday - 1]} ${now.day} ${months[now.month - 1]}',
                           style: const TextStyle(color: muted, fontSize: 13),
@@ -649,7 +641,7 @@ class _TodayNumbers extends ConsumerWidget {
           if (i > 0) const SizedBox(width: 12),
           Expanded(
             child: Container(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.fromLTRB(16, 16, 14, 16),
               decoration: BoxDecoration(
                 color: hot ? lime : Colors.white,
                 borderRadius: BorderRadius.circular(16),
@@ -685,11 +677,8 @@ class _TodayNumbers extends ConsumerWidget {
                           value,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                            color: ink,
-                            fontFeatures: [FontFeature.tabularFigures()],
+                          style: heading(26).copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                         Text(
@@ -1675,37 +1664,51 @@ class JobBoard extends ConsumerWidget {
           ),
         ),
         Expanded(
-          child: LayoutBuilder(
-            builder: (context, c) {
-              const gap = 12.0;
-              // New requests hold the owner's words and Take / Pass, so
-              // that column is half as wide again as the others.
-              double share(JobStage s) => s == JobStage.newRequest ? 1.5 : 1;
-              final shares = JobStage.values.fold(0.0, (t, s) => t + share(s));
-              final unit = math.max(
-                180.0,
-                (c.maxWidth - 56 - gap * (JobStage.values.length - 1)) / shares,
-              );
-              return SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(28, 0, 28, 24),
-                child: SizedBox(
-                  height: c.maxHeight - 24,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final (i, s) in JobStage.values.indexed) ...[
-                        if (i > 0) const SizedBox(width: gap),
-                        SizedBox(
-                          width: unit * share(s),
-                          child: _BoardColumn(s, columns[s]!, quotes),
-                        ),
-                      ],
-                    ],
+          // Three lanes, each as tall as what is in it: what needs you now,
+          // what is under way, and what is done.
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(28, 0, 28, 24),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 5,
+                  child: _BoardLane(
+                    key: const Key('lane-now'),
+                    title: 'Needs you now',
+                    icon: Icons.notifications_active_outlined,
+                    strong: true,
+                    stages: const [JobStage.newRequest, JobStage.needsPrice],
+                    columns: columns,
+                    quotes: quotes,
                   ),
                 ),
-              );
-            },
+                const SizedBox(width: 16),
+                Expanded(
+                  flex: 4,
+                  child: _BoardLane(
+                    key: const Key('lane-progress'),
+                    title: 'In progress',
+                    icon: Icons.build_circle_outlined,
+                    stages: const [JobStage.waitingOwner, JobStage.working],
+                    columns: columns,
+                    quotes: quotes,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  flex: 3,
+                  child: _BoardLane(
+                    key: const Key('lane-done'),
+                    title: 'Done',
+                    icon: Icons.task_alt_rounded,
+                    stages: const [JobStage.done],
+                    columns: columns,
+                    quotes: quotes,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -1713,6 +1716,86 @@ class JobBoard extends ConsumerWidget {
   }
 }
 
+/// A white panel holding one or two stages, each with its own small heading.
+class _BoardLane extends StatelessWidget {
+  const _BoardLane({
+    super.key,
+    required this.title,
+    required this.icon,
+    required this.stages,
+    required this.columns,
+    required this.quotes,
+    this.strong = false,
+  });
+  final String title;
+  final IconData icon;
+  final List<JobStage> stages;
+  final Map<JobStage, List<IncomingRequest>> columns;
+  final Map<String, Quote?> quotes;
+
+  /// The lane that needs the mechanic: lime icon, so the eye goes there first.
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = stages.fold(0, (t, s) => t + columns[s]!.length);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: strong && total > 0 ? lime : tint,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, size: 19, color: forest),
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: Text(title, style: heading(19))),
+              _CountBadge(total),
+            ],
+          ),
+          const SizedBox(height: 14),
+          for (final s in stages) _BoardColumn(s, columns[s]!, quotes),
+        ],
+      ),
+    );
+  }
+}
+
+class _CountBadge extends StatelessWidget {
+  const _CountBadge(this.n);
+  final int n;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+    decoration: BoxDecoration(
+      color: n == 0 ? const Color(0xFFF1F1EC) : tint,
+      borderRadius: BorderRadius.circular(99),
+    ),
+    child: Text(
+      '$n',
+      style: TextStyle(
+        fontSize: 12.5,
+        fontWeight: FontWeight.w700,
+        color: n == 0 ? muted : forest,
+      ),
+    ),
+  );
+}
+
+/// One stage inside a lane: a dot, its name and count, then its jobs.
 class _BoardColumn extends StatelessWidget {
   const _BoardColumn(this.stage, this.items, this.quotes);
   final JobStage stage;
@@ -1721,13 +1804,9 @@ class _BoardColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return Padding(
       key: Key('board-${stage.name}'),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: _column,
-        borderRadius: BorderRadius.circular(16),
-      ),
+      padding: const EdgeInsets.only(bottom: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1746,60 +1825,49 @@ class _BoardColumn extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  stage.column,
+                  stage.column.toUpperCase(),
                   style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(99),
-                ),
-                child: Text(
-                  '${items.length}',
-                  style: const TextStyle(
-                    fontSize: 12,
+                    fontSize: 11.5,
+                    letterSpacing: 0.8,
                     fontWeight: FontWeight.w700,
                     color: muted,
                   ),
                 ),
               ),
+              Text(
+                '${items.length}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: muted,
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 10),
-          Expanded(
-            child: items.isEmpty
-                ? Align(
-                    alignment: Alignment.topCenter,
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFD5D3CB)),
-                      ),
-                      child: Text(
-                        stage.emptyHint,
-                        style: const TextStyle(
-                          color: muted,
-                          fontSize: 12.5,
-                          height: 1.35,
-                        ),
-                      ),
-                    ),
-                  )
-                : ListView.separated(
-                    itemCount: items.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (_, i) => stage == JobStage.newRequest
-                        ? RequestCard(items[i], compact: true)
-                        : _BoardJobCard(items[i], quotes[items[i].id], stage),
-                  ),
-          ),
+          const SizedBox(height: 8),
+          if (items.isEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF7F7F3),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                stage.emptyHint,
+                style: const TextStyle(
+                  color: muted,
+                  fontSize: 12.5,
+                  height: 1.35,
+                ),
+              ),
+            )
+          else
+            for (final (i, r) in items.indexed) ...[
+              if (i > 0) const SizedBox(height: 10),
+              stage == JobStage.newRequest
+                  ? RequestCard(r, compact: true)
+                  : _BoardJobCard(r, quotes[r.id], stage),
+            ],
         ],
       ),
     );
