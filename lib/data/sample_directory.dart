@@ -108,6 +108,11 @@ class SampleDirectory {
   final orders = <SampleOrderRecord>[];
   int _seq = 0;
 
+  /// Order ids come from here, not from each repository, so two buyers'
+  /// orders never share an id.
+  int _orderNo = 0;
+  String nextOrderId() => 'o${++_orderNo}';
+
   String _id(String prefix) => '$prefix${++_seq}';
 
   /// The example data sample mode starts with. All of it is marked as a sample.

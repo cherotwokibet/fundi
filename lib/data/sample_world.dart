@@ -1023,7 +1023,7 @@ class SampleWorld {
       d.claim(m.phone);
     }
     String buyerId(String key) => _ids[key]!;
-    Future<void> order(
+    Future<String> order(
       String phone,
       String buyerKey,
       List<({String partId, int qty})> lines, {
@@ -1046,7 +1046,136 @@ class SampleWorld {
       for (final s in then) {
         await seller.updateOrder(id, s);
       }
+      return id;
     }
+
+    // Kirinyaga Road Spares' last 8 weeks, so its home, chart, customers
+    // and top sellers look like a store at work: regulars, one buyer gone
+    // quiet, a new one, a cancellation. Past sales leave the shelf as it is.
+    const done = [
+      OrderStatus.confirmed,
+      OrderStatus.ready,
+      OrderStatus.collected,
+    ];
+    final history =
+        <(String, int, int, List<({String partId, int qty})>, bool)>[
+          // buyer, days ago, hour, lines, cancelled
+          (
+            'ngong',
+            54,
+            10,
+            [(partId: 'w1', qty: 1), (partId: 'w2', qty: 2)],
+            false,
+          ),
+          ('ngong', 47, 15, [(partId: 'w5', qty: 2)], false),
+          ('kasarani', 40, 9, [(partId: 'w4', qty: 6)], false),
+          ('industrial', 33, 11, [(partId: 'w7', qty: 1)], false),
+          (
+            'kasarani',
+            27,
+            14,
+            [(partId: 'w5', qty: 1), (partId: 'w4', qty: 1)],
+            false,
+          ),
+          ('otieno', 25, 9, [(partId: 'w1', qty: 1)], false),
+          ('westlands', 22, 16, [(partId: 'w6', qty: 1)], false),
+          ('industrial', 20, 10, [(partId: 'w3', qty: 1)], false),
+          (
+            'baraka',
+            18,
+            12,
+            [(partId: 'w4', qty: 2), (partId: 'w8', qty: 1)],
+            false,
+          ),
+          ('kasarani', 16, 8, [(partId: 'w1', qty: 2)], false),
+          ('musa', 13, 13, [(partId: 'w2', qty: 2)], false),
+          ('westlands', 12, 10, [(partId: 'w5', qty: 3)], false),
+          ('otieno', 12, 15, [(partId: 'w8', qty: 2)], true),
+          (
+            'industrial',
+            11,
+            9,
+            [(partId: 'w4', qty: 10), (partId: 'w5', qty: 2)],
+            false,
+          ),
+          ('kasarani', 10, 11, [(partId: 'w7', qty: 1)], false),
+          (
+            'brian',
+            9,
+            14,
+            [(partId: 'w1', qty: 1), (partId: 'w4', qty: 1)],
+            false,
+          ),
+          ('faith', 8, 10, [(partId: 'w6', qty: 1)], false),
+          ('baraka', 7, 16, [(partId: 'w5', qty: 1)], false),
+          (
+            'westlands',
+            6,
+            9,
+            [(partId: 'w2', qty: 2), (partId: 'w1', qty: 1)],
+            false,
+          ),
+          ('industrial', 5, 12, [(partId: 'w3', qty: 1)], false),
+          (
+            'southb',
+            4,
+            11,
+            [(partId: 'w4', qty: 3), (partId: 'w5', qty: 1)],
+            false,
+          ),
+          ('kasarani', 4, 15, [(partId: 'w8', qty: 1)], false),
+          ('otieno', 3, 10, [(partId: 'w7', qty: 1)], false),
+          ('musa', 2, 9, [(partId: 'w5', qty: 2)], false),
+          (
+            'industrial',
+            2,
+            14,
+            [(partId: 'w1', qty: 2), (partId: 'w4', qty: 2)],
+            false,
+          ),
+          ('westlands', 1, 10, [(partId: 'w4', qty: 4)], false),
+          ('brian', 1, 16, [(partId: 'w6', qty: 1)], false),
+        ];
+    final today = DateTime.now();
+    for (final (key, days, hour, lines, cancelled) in history) {
+      final shelf = List.of(d.parts);
+      final phone = d.listings.firstWhere((l) => l.id == _ids[key]).phone;
+      final id = await order(
+        phone,
+        key,
+        lines,
+        then: cancelled ? const [OrderStatus.cancelled] : done,
+      );
+      d.parts
+        ..clear()
+        ..addAll(shelf);
+      final r = d.orders.firstWhere((o) => o.order.id == id);
+      final o = r.order;
+      r.order = PartsOrder(
+        id: o.id,
+        shopId: o.shopId,
+        shopName: o.shopName,
+        shopPhone: o.shopPhone,
+        buyerName: o.buyerName,
+        buyerPhone: o.buyerPhone,
+        status: o.status,
+        totalKes: o.totalKes,
+        createdAt: DateTime(
+          today.year,
+          today.month,
+          today.day - days,
+          hour,
+          (days * 7) % 60,
+        ),
+        items: o.items,
+        note: o.note,
+        fulfilment: o.fulfilment,
+        deliveryPlace: o.deliveryPlace,
+        deliveryFeeKes: o.deliveryFeeKes,
+        requestId: o.requestId,
+      );
+    }
+    d.orders.sort((a, b) => b.order.createdAt.compareTo(a.order.createdAt));
 
     await order(
       '+254711000013',
@@ -1074,6 +1203,22 @@ class SampleWorld {
       then: [OrderStatus.confirmed, OrderStatus.ready],
     );
     await order('+254711000014', 'brian', [(partId: 'w31', qty: 1)]);
+    // Kirinyaga Road Spares' board has an order in each column.
+    String phoneOf(String key) =>
+        d.listings.firstWhere((l) => l.id == _ids[key]).phone;
+    await order(
+      phoneOf('musa'),
+      'musa',
+      [(partId: 'w7', qty: 1)],
+      then: [OrderStatus.confirmed, OrderStatus.ready],
+    );
+    await order(
+      phoneOf('faith'),
+      'faith',
+      [(partId: 'w2', qty: 2), (partId: 'w1', qty: 1)],
+      fulfilment: Fulfilment.delivery,
+      place: 'Westlands Service Centre, Waiyaki Way',
+    );
   }
 
   /// Requests already waiting in the portals, beside the ones the visitor

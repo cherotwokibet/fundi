@@ -622,7 +622,7 @@ class SamplePartsRepository implements PartsRepository {
     }
     final shop = _shop(parts.first.shopId);
     final buyer = directory.listings.firstWhere((p) => p.id == buyerId);
-    final id = 'o${++_seq}';
+    final id = directory.nextOrderId();
     directory.orders.insert(
       0,
       SampleOrderRecord(

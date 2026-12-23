@@ -444,8 +444,15 @@ listing sites people already use.
   Compare prices already searching for that part (`PartsMarketScreen(query:)`); See
   all opens it empty. Section headings (Parts in stock, Shop by aisle, Stores, How it
   works) have an icon in a lime square and a short line under them.
+- Store owner pages (sample, 23 Dec 2026): Sample: Kirinyaga Road Spares now has 8
+  weeks of invented orders (27 past orders from 9 sample garages and mechanics, one
+  cancelled), so its home chart, numbers, customers (5 regulars, Ngong Road Garage gone
+  quiet, new buyers) and top sellers look like a working store, and today's board has
+  one order in each column. Past sales put the shelf back, so stock is as designed.
+  Fixed: sample order ids came from a counter per repository, so two buyers' orders
+  could share an id (both showed #01); they now come from `SampleDirectory.nextOrderId`.
 
-138 Flutter tests, 21 SQL test files.
+139 Flutter tests, 21 SQL test files.
 
 ## Admin: overview, live requests and activity, second look (9 Dec 2026)
 

@@ -10,6 +10,8 @@ import 'package:fundi/data/demo_repository.dart';
 import 'package:fundi/data/inbox_repository.dart';
 import 'package:fundi/data/provider_repository.dart';
 import 'package:fundi/data/sample_world.dart';
+import 'package:fundi/ui/store_admin.dart';
+import 'package:fundi/data/parts_repository.dart';
 import 'package:fundi/data/zones.dart';
 import 'package:fundi/main.dart';
 import 'package:fundi/models/admin_request.dart';
@@ -282,6 +284,44 @@ void main() {
         (await admin.activity(kind: 'complaint')).rows.length,
         greaterThanOrEqualTo(2),
       );
+    });
+
+    test('Kirinyaga Road Spares has 8 weeks of orders', () async {
+      final d = w.directory;
+      // Every order has its own id.
+      final ids = [for (final o in d.orders) o.order.id];
+      expect(ids.toSet().length, ids.length);
+      final shop = d.shops.firstWhere(
+        (s) => s.name == 'Sample: Kirinyaga Road Spares',
+      );
+      final seller = SamplePartsRepository(d, () => shop.phone);
+      final sum = await seller.storeSummary(shop.id);
+      expect(sum.orders30d, greaterThanOrEqualTo(20));
+      expect(sum.customers30d, greaterThanOrEqualTo(7));
+      expect(sum.sales7dKes, greaterThan(0));
+      // Past sales leave the shelf as designed: the alternator runs low.
+      expect(d.parts.firstWhere((p) => p.title == 'Alternator').stockQty, 2);
+      final buyers = await seller.storeCustomers(shop.id);
+      final now = DateTime.now();
+      // Regulars, and one buyer gone quiet.
+      expect(
+        buyers.where((c) => c.orders >= StoreCustomersPanel.regularAt),
+        isNotEmpty,
+      );
+      expect(
+        buyers.where(
+          (c) => now.difference(c.lastOrderAt) > StoreCustomersPanel.quietAfter,
+        ),
+        hasLength(1),
+      );
+      // The chart has more than one day with orders.
+      final days = {
+        for (final o in d.orders)
+          if (o.order.shopId == shop.id &&
+              now.difference(o.order.createdAt).inDays < 14)
+            DateUtils.dateOnly(o.order.createdAt),
+      };
+      expect(days.length, greaterThanOrEqualTo(8));
     });
 
     test('the admin counts calls and WhatsApp taps per mechanic', () async {
