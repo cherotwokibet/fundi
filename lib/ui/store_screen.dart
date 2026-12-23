@@ -191,6 +191,13 @@ enum _StoreSort {
 
 class _DirectoryState extends ConsumerState<StoreDirectory> {
   late Future<List<Store>> stores = ref.read(partsProvider).stores();
+
+  /// A few parts from every store, for the row at the top. Shown only when
+  /// the search works; the stores list is what matters.
+  late final Future<List<PartListing>> inStock = ref
+      .read(partsProvider)
+      .search()
+      .catchError((Object _) => <PartListing>[]);
   Timer? debounce;
 
   /// This buyer's orders: what is open, and the stores they buy from.
@@ -604,9 +611,29 @@ class _DirectoryState extends ConsumerState<StoreDirectory> {
                               const SizedBox(height: 12),
                               _OrdersStrip(mine, onOpen: openOrders),
                             ],
-                            const SizedBox(height: 22),
-                            const _SectionTitle('Shop by aisle'),
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 26),
+                            FutureBuilder<List<PartListing>>(
+                              future: inStock,
+                              builder: (context, snap) => _InStockRow(
+                                parts: snap.data ?? const [],
+                                wide: wide,
+                                onPart: (p) => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => PartsMarketScreen(
+                                      access: widget.access,
+                                      query: p.title,
+                                    ),
+                                  ),
+                                ),
+                                onSeeAll: _searchAll,
+                              ),
+                            ),
+                            const _SectionTitle(
+                              'Shop by aisle',
+                              icon: Icons.category_outlined,
+                              line: 'Every store at once, one aisle at a time.',
+                            ),
+                            const SizedBox(height: 14),
                             // Wide: every aisle in view, on as many rows as
                             // it takes. Phones: one row that swipes.
                             if (wide)
@@ -674,13 +701,21 @@ class _DirectoryState extends ConsumerState<StoreDirectory> {
                               Row(
                                 children: [
                                   const Expanded(
-                                    child: _SectionTitle('Stores'),
+                                    child: _SectionTitle(
+                                      'Stores',
+                                      icon: Icons.storefront_outlined,
+                                      line: 'Checked stores with trade prices.',
+                                    ),
                                   ),
                                   SizedBox(width: 360, child: findBox),
                                 ],
                               )
                             else ...[
-                              const _SectionTitle('Stores'),
+                              const _SectionTitle(
+                                'Stores',
+                                icon: Icons.storefront_outlined,
+                                line: 'Checked stores with trade prices.',
+                              ),
                               const SizedBox(height: 10),
                               findBox,
                             ],
@@ -949,7 +984,7 @@ class _HowItWorks extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const _SectionTitle('How it works'),
+            const _SectionTitle('How it works', icon: Icons.route_outlined),
             const SizedBox(height: 10),
             if (wide)
               IntrinsicHeight(
@@ -2549,14 +2584,41 @@ class _TopBar extends StatelessWidget {
   }
 }
 
+/// A section heading: an icon in a lime square, the title, and a short line.
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text);
+  const _SectionTitle(this.text, {this.icon, this.line, this.action});
   final String text;
+  final IconData? icon;
+  final String? line;
+  final Widget? action;
 
   @override
-  Widget build(BuildContext context) => Text(
-    text,
-    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+  Widget build(BuildContext context) => Row(
+    children: [
+      if (icon != null) ...[
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: lime,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, size: 20, color: forest),
+        ),
+        const SizedBox(width: 12),
+      ],
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(text, style: heading(22)),
+            if (line != null)
+              Text(line!, style: const TextStyle(color: muted, fontSize: 13.5)),
+          ],
+        ),
+      ),
+      ?action,
+    ],
   );
 }
 
@@ -7138,6 +7200,97 @@ class _Receipt extends StatelessWidget {
             ],
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// "Parts in stock": four from across the stores (a row that swipes on a
+/// phone), each with its price. A tap compares that part in every store.
+class _InStockRow extends StatelessWidget {
+  const _InStockRow({
+    required this.parts,
+    required this.wide,
+    required this.onPart,
+    required this.onSeeAll,
+  });
+  final List<PartListing> parts;
+  final bool wide;
+  final ValueChanged<PartListing> onPart;
+  final VoidCallback onSeeAll;
+
+  @override
+  Widget build(BuildContext context) {
+    if (parts.isEmpty) return const SizedBox.shrink();
+    // Each from a different store and a different aisle where it can be,
+    // so the row shows the spread of what is on offer.
+    final stores = <String>{};
+    final aisles = <PartCategory>{};
+    final first = <PartListing>[];
+    for (final p in parts) {
+      if (!stores.contains(p.shopId) && !aisles.contains(p.category)) {
+        first.add(p);
+        stores.add(p.shopId);
+        aisles.add(p.category);
+      }
+    }
+    final pick = [
+      ...first,
+      for (final p in parts)
+        if (!first.contains(p)) p,
+    ].take(wide ? 4 : 6).toList();
+    return Column(
+      key: const Key('stores-in-stock'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SectionTitle(
+          'Parts in stock',
+          icon: Icons.local_fire_department_outlined,
+          line: 'Tap one to compare its price in every store.',
+          action: TextButton(
+            key: const Key('stores-in-stock-all'),
+            onPressed: onSeeAll,
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('See all', style: TextStyle(fontWeight: FontWeight.w700)),
+                SizedBox(width: 4),
+                Icon(Icons.arrow_forward_rounded, size: 18),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        if (wide)
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, p) in pick.indexed) ...[
+                  if (i > 0) const SizedBox(width: 14),
+                  Expanded(child: InStockCard(p, onTap: () => onPart(p))),
+                ],
+                for (var i = pick.length; i < 4; i++) ...[
+                  const SizedBox(width: 14),
+                  const Expanded(child: SizedBox()),
+                ],
+              ],
+            ),
+          )
+        else
+          SizedBox(
+            height: 292,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: pick.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 12),
+              itemBuilder: (_, i) => SizedBox(
+                width: 220,
+                child: InStockCard(pick[i], onTap: () => onPart(pick[i])),
+              ),
+            ),
+          ),
+        const SizedBox(height: 28),
       ],
     );
   }

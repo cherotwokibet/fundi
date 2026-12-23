@@ -556,6 +556,22 @@ void main() {
       await asRole(tester, DemoRole.buyer);
       expect(find.textContaining('Sample: Ngara Tyres & Wheels'), findsWidgets);
       expect(find.textContaining('Sample: Westlands Euro Parts'), findsWidgets);
+      // Parts in stock, one from each store first; a tap compares it.
+      final row = find.byKey(const Key('stores-in-stock'));
+      expect(row, findsOneWidget);
+      final first = find.descendant(
+        of: row,
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w.key is ValueKey<String> &&
+              (w.key! as ValueKey<String>).value.startsWith('in-stock-'),
+        ),
+      );
+      expect(first, findsNWidgets(4));
+      await tester.ensureVisible(first.first);
+      await tester.tap(first.first);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('stores-in-stock')), findsNothing);
       expect(tester.takeException(), isNull);
     });
 

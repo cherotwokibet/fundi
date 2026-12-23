@@ -18,8 +18,16 @@ String _friendly(Object e) => e is AccountException
 /// The spare parts marketplace for registered garages and mechanics (and
 /// parts shop people, who can look but not order). Car owners never reach it.
 class PartsMarketScreen extends ConsumerStatefulWidget {
-  const PartsMarketScreen({super.key, required this.access, this.aisle});
+  const PartsMarketScreen({
+    super.key,
+    required this.access,
+    this.aisle,
+    this.query,
+  });
   final TradeAccess access;
+
+  /// Open already searching for this (from a part on the stores page).
+  final String? query;
 
   /// Open on one aisle (from a store list's aisle tiles).
   final PartCategory? aisle;
@@ -29,7 +37,7 @@ class PartsMarketScreen extends ConsumerStatefulWidget {
 }
 
 class _MarketState extends ConsumerState<PartsMarketScreen> {
-  final query = TextEditingController();
+  late final query = TextEditingController(text: widget.query);
   final make = TextEditingController();
   late Future<List<PartListing>> results = _load();
 
@@ -2951,4 +2959,107 @@ Future<void> showShopOrder(
       ),
     ),
   );
+}
+
+/// A part on the stores page: photo, price, name, which store. A tap compares
+/// it across every store.
+class InStockCard extends StatelessWidget {
+  const InStockCard(this.part, {super.key, required this.onTap});
+  final PartListing part;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = part;
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: hairline),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: Key('in-stock-${p.id}'),
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _CardPhoto(
+              p,
+              badge: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text(
+                  p.condition.label,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: forest,
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'KES ${_money(p.priceKes)}',
+                    style: heading(21, color: forest),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    p.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      height: 1.25,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.storefront_outlined,
+                        size: 16,
+                        color: muted,
+                      ),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          [
+                            p.shopName,
+                            if (p.shopArea.isNotEmpty) p.shopArea,
+                          ].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: muted, fontSize: 13),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static String _money(int n) {
+    final s = '$n';
+    final b = StringBuffer();
+    for (var i = 0; i < s.length; i++) {
+      if (i > 0 && (s.length - i) % 3 == 0) b.write(',');
+      b.write(s[i]);
+    }
+    return '$b';
+  }
 }

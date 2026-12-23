@@ -430,6 +430,12 @@ listing sites people already use.
   its heading and count inside the lane (keys `board-<stage>`, lanes `lane-now`,
   `lane-progress`, `lane-done`), and job titles have room for two full lines. "Today"
   and the number tiles use the heading font.
+- Parts stores page (trade buyers): a "Parts in stock" row under the hero, four cards
+  on a laptop (six that swipe on a phone), each from a different store and aisle where
+  it can be: photo, condition, price in large green type, name, store. A tap opens
+  Compare prices already searching for that part (`PartsMarketScreen(query:)`); See
+  all opens it empty. Section headings (Parts in stock, Shop by aisle, Stores, How it
+  works) have an icon in a lime square and a short line under them.
 
 137 Flutter tests, 19 SQL test files.
 
