@@ -413,8 +413,11 @@ listing sites people already use.
   passed), the rating, and whether they are free. Below: the fee in large green type,
   icon facts (comes to you or garage, distance, area), the checks in words, and Call
   and WhatsApp side by side. WhatsApp opens a chat with "Hello, I found you on Fundi.
-  I need help with my car." (`whatsAppOpenerProvider`, overridden in tests). WhatsApp
-  taps are not logged yet: only calls are.
+  I need help with my car." (`whatsAppOpenerProvider`, overridden in tests). A WhatsApp
+  tap is logged in `contact_events` as `whatsapp_tap` (migration
+  20261223000000, applied live 23 Dec 2026), apart from `call_tap`; same access as
+  calls: anyone logs a tap, only admins and that mechanic read them. Known gap: no
+  screen shows contact counts yet, for calls or WhatsApp; they are only stored.
 - Mechanics nearby: up to 1240 px wide, three cards a row on a large screen, two on a
   tablet, one on a phone; cards in a row are the same height.
 - Owner home: top-bar links on a wide window (Find a mechanic, Mechanics nearby,
@@ -437,7 +440,7 @@ listing sites people already use.
   all opens it empty. Section headings (Parts in stock, Shop by aisle, Stores, How it
   works) have an icon in a lime square and a short line under them.
 
-137 Flutter tests, 19 SQL test files.
+137 Flutter tests, 20 SQL test files.
 
 ## Admin: overview, live requests and activity, second look (9 Dec 2026)
 

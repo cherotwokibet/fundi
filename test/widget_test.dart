@@ -236,6 +236,9 @@ void main() {
       expect(whatsApped.single.$1, '+254700000001');
       expect(whatsApped.single.$2, contains('found you on Fundi'));
       expect(dialed, isEmpty);
+      // Logged as a WhatsApp tap, apart from calls.
+      expect(repo.loggedContacts.single.kind, ContactKind.whatsAppTap);
+      expect(repo.loggedContacts.single.id, 's1');
     });
 
     testWidgets('home: free mechanics near you, with Call and See all', (

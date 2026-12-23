@@ -12,7 +12,13 @@ import 'zones.dart';
 /// A photo or voice note attached to a request.
 typedef Attachment = ({Uint8List bytes, String mime});
 
-enum ContactKind { profileView, callTap, callHelped, callNotHelped }
+enum ContactKind {
+  profileView,
+  callTap,
+  callHelped,
+  callNotHelped,
+  whatsAppTap,
+}
 
 /// A finished job the owner can still rate.
 typedef ReviewDue = ({String requestId, String providerName});
@@ -109,6 +115,7 @@ class SupabaseProviderRepository implements ProviderRepository {
     ContactKind.callTap: 'call_tap',
     ContactKind.callHelped: 'call_helped',
     ContactKind.callNotHelped: 'call_not_helped',
+    ContactKind.whatsAppTap: 'whatsapp_tap',
   };
 
   @override

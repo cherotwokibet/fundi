@@ -108,6 +108,10 @@ Future<void> whatsAppProvider(
   WidgetRef ref,
   ServiceProvider p,
 ) async {
+  final repo = ref.read(repositoryProvider);
+  final area = ref.read(locationProvider).value?.label;
+  // Logging must never block or break the chat.
+  repo.logContact(p.id, ContactKind.whatsAppTap, area: area).catchError((_) {});
   final messenger = ScaffoldMessenger.of(context);
   bool opened;
   try {
