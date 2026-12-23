@@ -383,6 +383,12 @@ are. Sign in with these numbers through the test codes page:
 | Other garages | 0711 000 020 to 080 | /garage |
 | Other shops | 0711 000 004 to 008 | /parts |
 
+**Demo links handed out (23 Dec 2026).** On the test project: Boniface, Collins and
+"Tester 1" to "Tester 5", all ending 8 Jan 2027, 17:00 Nairobi. The codes stay out of
+the repository; see Admin → Demo links. Each tester got a PDF of the test links and
+sample sign-in numbers with only their own demo link, and without the test codes link
+or the admin number (they ask for codes). These PDFs are not kept in the repository.
+
 Known gap: in the demo, the admin's live requests and complaints are the
 admin's own examples, not the visitor's requests.
 
