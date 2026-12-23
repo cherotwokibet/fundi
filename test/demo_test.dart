@@ -324,6 +324,35 @@ void main() {
       expect(days.length, greaterThanOrEqualTo(8));
     });
 
+    test('every sample shop has weeks of orders', () async {
+      final d = w.directory;
+      final now = DateTime.now();
+      for (final shop in d.shops) {
+        final seller = SamplePartsRepository(d, () => shop.phone);
+        final sum = await seller.storeSummary(shop.id);
+        expect(sum.orders30d, greaterThanOrEqualTo(8), reason: shop.name);
+        expect(sum.sales30dKes, greaterThan(0), reason: shop.name);
+        final buyers = await seller.storeCustomers(shop.id);
+        expect(
+          buyers.where((c) => c.orders >= StoreCustomersPanel.regularAt),
+          isNotEmpty,
+          reason: '${shop.name} has no regular',
+        );
+        expect(
+          buyers.where(
+            (c) =>
+                now.difference(c.lastOrderAt) > StoreCustomersPanel.quietAfter,
+          ),
+          hasLength(1),
+          reason: '${shop.name}: one buyer gone quiet',
+        );
+        // Past sales put the shelf back: nothing was sold out by history.
+        for (final p in d.parts.where((p) => p.shopId == shop.id)) {
+          expect(p.stockQty, greaterThan(0), reason: p.title);
+        }
+      }
+    });
+
     test('the admin counts calls and WhatsApp taps per mechanic', () async {
       final admin = SampleAdminRepository(w.directory, w.owner);
       final baraka = w.idOf('baraka');

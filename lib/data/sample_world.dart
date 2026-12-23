@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import '../models/complaint.dart';
 import '../models/quote.dart';
 import '../models/service_provider.dart';
@@ -1137,7 +1139,13 @@ class SampleWorld {
           ('brian', 1, 16, [(partId: 'w6', qty: 1)], false),
         ];
     final today = DateTime.now();
-    for (final (key, days, hour, lines, cancelled) in history) {
+    Future<void> past(
+      String key,
+      int days,
+      int hour,
+      List<({String partId, int qty})> lines,
+      bool cancelled,
+    ) async {
       final shelf = List.of(d.parts);
       final phone = d.listings.firstWhere((l) => l.id == _ids[key]).phone;
       final id = await order(
@@ -1174,6 +1182,100 @@ class SampleWorld {
         deliveryFeeKes: o.deliveryFeeKes,
         requestId: o.requestId,
       );
+    }
+
+    for (final (key, days, hour, lines, cancelled) in history) {
+      await past(key, days, hour, lines, cancelled);
+    }
+
+    // The other shops: about 8 weeks each, mostly from garages near them.
+    // The first buyer listed is their best customer; the last has gone quiet.
+    final regulars = <String, List<String>>{
+      'Sample: Industrial Area Truck & Pickup Parts': [
+        'industrial',
+        'musa',
+        'southb',
+        'kamau',
+        'ngong',
+      ],
+      'Sample: Westlands Euro Parts': [
+        'westlands',
+        'faith',
+        'wanjiru',
+        'otieno',
+      ],
+      'Sample: Grogan Ex-Japan Spares': [
+        'baraka',
+        'kasarani',
+        'kamau',
+        'otieno',
+        'southb',
+        'westlands',
+      ],
+      'Sample: Ngara Tyres & Wheels': [
+        'otieno',
+        'brian',
+        'kasarani',
+        'wanjiru',
+        'industrial',
+      ],
+      'Sample: Kasarani Quick Spares': [
+        'kasarani',
+        'brian',
+        'baraka',
+        'otieno',
+        'musa',
+      ],
+    };
+    var seed = 0;
+    for (final MapEntry(key: name, value: buyers) in regulars.entries) {
+      final shopId = d.shops.firstWhere((s) => s.name == name).id;
+      final shelf = [
+        for (final p in d.parts)
+          if (p.shopId == shopId && p.active && p.stockQty > 0) p,
+      ]..sort((a, b) => a.priceKes.compareTo(b.priceKes));
+      if (shelf.isEmpty) continue;
+      final rnd = Random(++seed);
+      // Cheap, everyday parts sell most; a gearbox or engine now and then.
+      // Engines and gearboxes (over KES 30,000) go only to garages, alone.
+      final everyday = [
+        for (final p in shelf)
+          if (p.priceKes <= 30000) p,
+      ];
+      PartListing pick(List<PartListing> from) =>
+          from[(from.length * pow(rnd.nextDouble(), 2.2)).floor()];
+      final count = 14 + rnd.nextInt(5);
+      for (var i = 0; i < count; i++) {
+        // Spread over 2 to 52 days ago, busier lately.
+        final days = 2 + (50 * pow(i / count, 1.4)).round();
+        final quiet = buyers.last;
+        final key = days > 35 && i.isEven
+            ? quiet
+            : i % 3 == 0
+            ? buyers.first
+            : buyers[rnd.nextInt(buyers.length - 1)];
+        final garage =
+            d.listings.firstWhere((l) => l.id == _ids[key]).type ==
+            ProviderType.garage;
+        final first = pick(garage || everyday.isEmpty ? shelf : everyday);
+        final big = first.priceKes > 30000;
+        final second = everyday.isEmpty ? first : pick(everyday);
+        await past(key, days, 8 + rnd.nextInt(10), [
+          (
+            partId: first.id,
+            qty: !big && first.stockQty >= 10 ? 1 + rnd.nextInt(3) : 1,
+          ),
+          if (!big && second.id != first.id && rnd.nextBool())
+            (partId: second.id, qty: 1),
+        ], i == 5);
+      }
+      // Everyone but the quiet one has ordered in the last few weeks.
+      for (final (j, key) in buyers.indexed) {
+        if (key == buyers.last) continue;
+        final cheap = everyday.isEmpty ? shelf : everyday;
+        final p = cheap[j % ((cheap.length + 1) ~/ 2)];
+        await past(key, 3 + j * 4, 9 + j, [(partId: p.id, qty: 1)], false);
+      }
     }
     d.orders.sort((a, b) => b.order.createdAt.compareTo(a.order.createdAt));
 

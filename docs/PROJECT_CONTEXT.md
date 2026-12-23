@@ -451,8 +451,14 @@ listing sites people already use.
   one order in each column. Past sales put the shelf back, so stock is as designed.
   Fixed: sample order ids came from a counter per repository, so two buyers' orders
   could share an id (both showed #01); they now come from `SampleDirectory.nextOrderId`.
+  The other five sample shops get about 8 weeks each too (16 to 23 orders, generated
+  with a fixed seed so every demo is the same): mostly from garages near them, a best
+  customer, one buyer gone quiet, one cancellation. Cheap everyday parts sell most;
+  parts over KES 30,000 (engines, gearboxes) go only to garages, alone on the order.
+  The history shows on each shop's own pages and in buyers' My parts orders; the
+  admin's Parts shops list shows no order numbers.
 
-139 Flutter tests, 21 SQL test files.
+140 Flutter tests, 21 SQL test files.
 
 ## Admin: overview, live requests and activity, second look (9 Dec 2026)
 
