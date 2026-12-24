@@ -695,10 +695,33 @@ void main() {
       expect(shops, hasLength(4));
       expect(find.byKey(Key('in-stock-fits-${ids.first}')), findsOneWidget);
       expect(find.byKey(Key('in-stock-qty-${ids.first}')), findsOneWidget);
+      // A tap opens the part's details, with add to cart; from there,
+      // compare its price in every store.
       await tester.ensureVisible(first.first);
       await tester.tap(first.first);
       await tester.pumpAndSettle();
+      expect(find.byKey(const Key('detail-price')), findsOneWidget);
+      expect(find.byKey(Key('detail-add-${ids.first}')), findsOneWidget);
+      await tester.tap(find.byKey(Key('detail-add-${ids.first}')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(Key('detail-add-${ids.first}')), findsNothing);
+      await tester.ensureVisible(find.byKey(const Key('detail-compare')));
+      await tester.tap(find.byKey(const Key('detail-compare')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('stores-in-stock')), findsNothing);
+      expect(find.text('Compare prices'), findsWidgets);
+      // In Compare prices, a part's photo or name opens it in full too.
+      final open = find.byWidgetPredicate(
+        (w) =>
+            w.key is ValueKey<String> &&
+            (w.key! as ValueKey<String>).value.startsWith('open-'),
+      );
+      expect(open, findsWidgets);
+      await tester.ensureVisible(open.first);
+      await tester.tap(open.first);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('detail-price')), findsOneWidget);
+      expect(find.byKey(const Key('detail-compare')), findsNothing);
       expect(tester.takeException(), isNull);
     });
 

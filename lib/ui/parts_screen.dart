@@ -63,8 +63,45 @@ class _MarketState extends ConsumerState<PartsMarketScreen> {
   void dispose() {
     query.dispose();
     make.dispose();
+    _changes.dispose();
     super.dispose();
   }
+
+  /// Ticks when the order list changes, so open details keep up.
+  final _changes = ValueNotifier(0);
+
+  /// A part in full: every photo, what it fits, how to get it, and the other
+  /// parts that store has in the same aisle.
+  void _open(PartListing p) => showPartDetails(
+    context,
+    p,
+    qtyOf: (id) => basket[id]?.qty ?? 0,
+    onAdd: (_, part) async {
+      if (buyer == null) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('Orders are placed by garages and mechanics.'),
+            ),
+          );
+        return;
+      }
+      await _add(part);
+      _changes.value++;
+    },
+    onQty: (part, n) {
+      setState(() {
+        if (n <= 0) {
+          basket.remove(part.id);
+        } else {
+          basket[part.id] = (part: part, qty: n);
+        }
+      });
+      _changes.value++;
+    },
+    changes: _changes,
+  );
 
   /// Parts picked for the next order, by part id. One shop at a time,
   /// because one order is for one shop.
@@ -396,6 +433,7 @@ class _MarketState extends ConsumerState<PartsMarketScreen> {
                                   },
                                   onOrder: buyer == null ? null : _add,
                                   compact: cols == 1,
+                                  onOpen: _open,
                                 )
                               : _PartCard(
                                   part: g.single,
@@ -404,6 +442,7 @@ class _MarketState extends ConsumerState<PartsMarketScreen> {
                                       ? null
                                       : () => _add(g.single),
                                   compact: cols == 1,
+                                  onOpen: () => _open(g.single),
                                 );
                           return Column(
                             children: [
@@ -1038,14 +1077,27 @@ BoxDecoration _cardBox(bool picked) => BoxDecoration(
 /// The photo, aisle, name and what it fits. On a laptop the photo runs across
 /// the top; on a phone it sits small on the left, so more parts fit a screen.
 class _CardTop extends StatelessWidget {
-  const _CardTop(this.part, {required this.compact, this.badge, this.below});
+  const _CardTop(
+    this.part, {
+    required this.compact,
+    this.badge,
+    this.below,
+    this.onOpen,
+  });
   final PartListing part;
   final bool compact;
   final Widget? badge;
   final Widget? below;
 
+  /// Opens the part's details.
+  final VoidCallback? onOpen;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => onOpen == null
+      ? _top()
+      : InkWell(key: Key('open-${part.id}'), onTap: onOpen, child: _top());
+
+  Widget _top() {
     if (!compact) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1138,8 +1190,12 @@ class _CompareCard extends ConsumerWidget {
     required this.basket,
     required this.onOrder,
     this.compact = false,
+    this.onOpen,
   });
   final List<PartListing> offers;
+
+  /// Opens one store's offer in full.
+  final ValueChanged<PartListing>? onOpen;
 
   /// A phone: the photo sits small on the left.
   final bool compact;
@@ -1162,6 +1218,7 @@ class _CompareCard extends ConsumerWidget {
           _CardTop(
             top,
             compact: compact,
+            onOpen: onOpen == null ? null : () => onOpen!(top),
             badge: Container(
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
               decoration: BoxDecoration(
@@ -1194,86 +1251,94 @@ class _CompareCard extends ConsumerWidget {
           ),
           const Spacer(),
           for (final (i, p) in offers.indexed)
-            Container(
-              key: Key('offer-${p.id}'),
-              padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-              decoration: BoxDecoration(
-                color: i == 0 ? const Color(0xFFF3F9E3) : null,
-                border: const Border(top: BorderSide(color: Color(0xFFEEF0EC))),
-              ),
-              // Two lines, so the store's whole name fits: who and the price,
-              // then how far and how many, with call and add.
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      _StoreMark(p.shopName, size: 26),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          p.shopName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
+            InkWell(
+              key: Key('offer-open-${p.id}'),
+              onTap: onOpen == null ? null : () => onOpen!(p),
+              child: Container(
+                key: Key('offer-${p.id}'),
+                padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+                decoration: BoxDecoration(
+                  color: i == 0 ? const Color(0xFFF3F9E3) : null,
+                  border: const Border(
+                    top: BorderSide(color: Color(0xFFEEF0EC)),
+                  ),
+                ),
+                // Two lines, so the store's whole name fits: who and the price,
+                // then how far and how many, with call and add.
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        _StoreMark(p.shopName, size: 26),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            p.shopName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        kes(p.priceKes),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 15,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                        const SizedBox(width: 8),
+                        Text(
+                          kes(p.priceKes),
+                          style: heading(16, color: i == 0 ? forest : ink)
+                              .copyWith(
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
                         ),
-                      ),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      const SizedBox(width: 34),
-                      Expanded(
-                        child: Text(
-                          [
-                            if (p.distanceKm != null)
-                              '${p.distanceKm!.toStringAsFixed(1)} km',
-                            '${p.stockQty} in stock',
-                          ].join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12, color: muted),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        const SizedBox(width: 34),
+                        Expanded(
+                          child: Text(
+                            [
+                              if (p.distanceKm != null)
+                                '${p.distanceKm!.toStringAsFixed(1)} km',
+                              '${p.stockQty} in stock',
+                            ].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12, color: muted),
+                          ),
                         ),
-                      ),
-                      Text(
-                        i == 0 ? 'Lowest' : '+${kes(p.priceKes - low)}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: i == 0 ? const Color(0xFF135C37) : muted,
+                        Text(
+                          i == 0 ? 'Lowest' : '+${kes(p.priceKes - low)}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: i == 0 ? const Color(0xFF135C37) : muted,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 4),
-                      IconButton(
-                        key: Key('call-shop-${p.id}'),
-                        tooltip: 'Call ${p.shopName}',
-                        color: forest,
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => ref.read(dialerProvider)(p.shopPhone),
-                        icon: const Icon(Icons.call_outlined, size: 19),
-                      ),
-                      if (onOrder != null)
-                        _addButton(
-                          p,
-                          basket[p.id] ?? 0,
-                          () => onOrder!(p),
-                          compact: true,
+                        const SizedBox(width: 4),
+                        IconButton(
+                          key: Key('call-shop-${p.id}'),
+                          tooltip: 'Call ${p.shopName}',
+                          color: forest,
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () =>
+                              ref.read(dialerProvider)(p.shopPhone),
+                          icon: const Icon(Icons.call_outlined, size: 19),
                         ),
-                    ],
-                  ),
-                ],
+                        if (onOrder != null)
+                          _addButton(
+                            p,
+                            basket[p.id] ?? 0,
+                            () => onOrder!(p),
+                            compact: true,
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
         ],
@@ -1289,8 +1354,12 @@ class _PartCard extends ConsumerWidget {
     required this.onOrder,
     this.inBasket = 0,
     this.compact = false,
+    this.onOpen,
   });
   final PartListing part;
+
+  /// Opens the part's details.
+  final VoidCallback? onOpen;
 
   /// A phone: the photo sits small on the left.
   final bool compact;
@@ -1305,11 +1374,10 @@ class _PartCard extends ConsumerWidget {
     final few = p.stockQty <= 2;
     final price = Text(
       kes(p.priceKes),
-      style: const TextStyle(
-        fontSize: 20,
-        fontWeight: FontWeight.w800,
-        fontFeatures: [FontFeature.tabularFigures()],
-      ),
+      style: heading(
+        22,
+        color: forest,
+      ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
     );
     return Container(
       decoration: _cardBox(inBasket > 0),
@@ -1320,6 +1388,7 @@ class _PartCard extends ConsumerWidget {
           _CardTop(
             p,
             compact: compact,
+            onOpen: onOpen,
             below: compact
                 ? Padding(padding: const EdgeInsets.only(top: 6), child: price)
                 : null,
@@ -3110,7 +3179,7 @@ class InStockCard extends StatelessWidget {
                           color: const Color(0xFFF6F8F4),
                         ),
                         child: const Text(
-                          'Compare prices',
+                          'View details',
                           style: TextStyle(
                             color: forest,
                             fontWeight: FontWeight.w700,

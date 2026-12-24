@@ -478,6 +478,17 @@ listing sites people already use.
   the store, not the app; `detail-trust`), and the add button runs the full width of
   its column on laptop and phone. Checkout step titles, Order summary and the total
   use the heading font, the total in green.
+- Every part opens its details (24 Dec 2026). Before, only parts on a store's own
+  page did: a part on the front page went to a Compare prices search, and Compare
+  prices cards opened nothing. Now `showPartDetails` (store_screen.dart) opens the
+  same details dialog (laptop) or sheet (phone) from anywhere; it fetches the store,
+  every photo and the store's other parts in that aisle. From the front page, Add to
+  cart puts it in the store cart (same one-store-per-order question, now shared as
+  `addToStoreCart`), and "Compare its price in every store" (`detail-compare`) opens
+  Compare prices. In Compare prices, the photo and name (`open-<part id>`) or a
+  store's row (`offer-open-<part id>`) open that offer; adding there fills the
+  Compare prices order list. Front-page cards now say "View details". Compare prices
+  shows its prices in the green heading type.
 - Store owner pages (sample, 23 Dec 2026): Sample: Kirinyaga Road Spares now has 8
   weeks of invented orders (27 past orders from 9 sample garages and mechanics, one
   cancelled), so its home chart, numbers, customers (5 regulars, Ngong Road Garage gone

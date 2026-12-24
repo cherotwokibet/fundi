@@ -50,6 +50,271 @@ const commonMakes = [
 // ---------------------------------------------------------------------------
 // The cart: one store at a time, because one order is for one store.
 // ---------------------------------------------------------------------------
+/// Puts a part in the cart. One order is for one store: a part from another
+/// store asks before emptying the cart.
+Future<void> addToStoreCart(
+  BuildContext context,
+  StoreCart cart,
+  Store s,
+  PartListing p,
+) async {
+  if (cart.add(s, p)) {
+    if (cart.qtyOf(p.id) >= p.stockQty && context.mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text('That is all ${p.stockQty} in stock.')),
+        );
+    }
+    return;
+  }
+  final fresh = await showDialog<bool>(
+    context: context,
+    builder: (d) => AlertDialog(
+      title: const Text('One store per order'),
+      content: Text(
+        'Your cart has parts from ${cart.store!.name}. '
+        'Empty it and start an order with ${s.name}?',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(d, false),
+          child: const Text('Keep my cart'),
+        ),
+        FilledButton(
+          key: const Key('cart-replace'),
+          onPressed: () => Navigator.pop(d, true),
+          child: const Text('Start a new order'),
+        ),
+      ],
+    ),
+  );
+  if (fresh == true) {
+    cart.clear();
+    cart.add(s, p);
+  }
+}
+
+/// A part up close: a two-column dialog on a laptop, a tall sheet on a phone.
+Future<void> _showDetailsShell(
+  BuildContext context,
+  Widget Function(bool wide) body,
+) {
+  if (MediaQuery.sizeOf(context).width >= 900) {
+    return showDialog<void>(
+      context: context,
+      builder: (d) => Dialog(
+        backgroundColor: Colors.white,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 980, maxHeight: 680),
+          child: Stack(
+            children: [
+              body(true),
+              Positioned(
+                right: 8,
+                top: 8,
+                child: IconButton.filledTonal(
+                  key: const Key('detail-close'),
+                  tooltip: 'Close',
+                  style: IconButton.styleFrom(
+                    backgroundColor: _shelf,
+                    foregroundColor: forest,
+                  ),
+                  onPressed: () => Navigator.pop(d),
+                  icon: const Icon(Icons.close),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    constraints: sheetConstraints,
+    builder: (_) =>
+        FractionallySizedBox(heightFactor: 0.92, child: body(false)),
+  );
+}
+
+/// A part's details from outside its store's page: the parts stores' front
+/// page and Compare prices. The store, every photo and the other parts in
+/// its aisle are fetched when it opens.
+Future<void> showPartDetails(
+  BuildContext context,
+  PartListing part, {
+  required int Function(String partId) qtyOf,
+  required Future<void> Function(Store store, PartListing part) onAdd,
+  required void Function(PartListing part, int qty) onQty,
+  required Listenable changes,
+  MyCar? car,
+  VoidCallback? onCompare,
+}) {
+  void again(PartListing r) {
+    Navigator.pop(context);
+    showPartDetails(
+      context,
+      r,
+      qtyOf: qtyOf,
+      onAdd: onAdd,
+      onQty: onQty,
+      changes: changes,
+      car: car,
+      onCompare: onCompare,
+    );
+  }
+
+  return _showDetailsShell(
+    context,
+    (wide) => _LoosePartDetails(
+      part,
+      wide: wide,
+      qtyOf: qtyOf,
+      onAdd: onAdd,
+      onQty: onQty,
+      changes: changes,
+      car: car,
+      onOpen: again,
+      onCompare: onCompare,
+    ),
+  );
+}
+
+class _LoosePartDetails extends ConsumerStatefulWidget {
+  const _LoosePartDetails(
+    this.part, {
+    required this.wide,
+    required this.qtyOf,
+    required this.onAdd,
+    required this.onQty,
+    required this.changes,
+    required this.onOpen,
+    this.car,
+    this.onCompare,
+  });
+  final PartListing part;
+  final bool wide;
+  final int Function(String partId) qtyOf;
+  final Future<void> Function(Store store, PartListing part) onAdd;
+  final void Function(PartListing part, int qty) onQty;
+  final Listenable changes;
+  final ValueChanged<PartListing> onOpen;
+  final MyCar? car;
+  final VoidCallback? onCompare;
+
+  @override
+  ConsumerState<_LoosePartDetails> createState() => _LoosePartDetailsState();
+}
+
+class _LoosePartDetailsState extends ConsumerState<_LoosePartDetails> {
+  late final Future<(Store?, PartListing, List<PartListing>)> loaded = _load();
+
+  Future<(Store?, PartListing, List<PartListing>)> _load() async {
+    final parts = ref.read(partsProvider);
+    final p = widget.part;
+    final got = await Future.wait<Object>([
+      parts.stores(),
+      parts.partsByIds([p.id]).catchError((_) => <PartListing>[]),
+      parts
+          .storeParts(p.shopId, StoreQuery(category: p.category, pageSize: 12))
+          .then<Object>((page) => page.rows)
+          .catchError((_) => <PartListing>[]),
+    ]);
+    Store? store;
+    for (final s in got[0] as List<Store>) {
+      if (s.id == p.shopId) store = s;
+    }
+    final full = got[1] as List<PartListing>;
+    final part = full.isEmpty
+        ? p
+        : p.copyWith(
+            photoPaths: full.first.photos,
+            description: full.first.description,
+          );
+    final related = [
+      for (final r in got[2] as List<PartListing>)
+        if (r.id != p.id && r.stockQty > 0) r,
+    ].take(6).toList();
+    return (store, part, related);
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      FutureBuilder<(Store?, PartListing, List<PartListing>)>(
+        future: loaded,
+        builder: (context, snap) {
+          if (snap.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  _friendly(snap.error!),
+                  style: const TextStyle(color: danger),
+                ),
+              ),
+            );
+          }
+          final got = snap.data;
+          if (got == null) {
+            return const SizedBox(
+              height: 320,
+              child: Center(child: CircularProgressIndicator()),
+            );
+          }
+          final (store, p, related) = got;
+          if (store == null) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'This store is not taking orders on Fundi right now.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: muted),
+                ),
+              ),
+            );
+          }
+          return ListenableBuilder(
+            listenable: widget.changes,
+            builder: (context, _) => _PartDetails(
+              p,
+              store: store,
+              car: widget.car,
+              qty: widget.qtyOf(p.id),
+              onAdd: () => widget.onAdd(store, p),
+              onQty: (n) => widget.onQty(p, n),
+              wide: widget.wide,
+              related: related,
+              inCart: widget.qtyOf,
+              onOpen: widget.onOpen,
+              onAddRelated: (r) => widget.onAdd(store, r),
+              extra: widget.onCompare == null
+                  ? null
+                  : OutlinedButton.icon(
+                      key: const Key('detail-compare'),
+                      onPressed: () {
+                        Navigator.pop(context);
+                        widget.onCompare!();
+                      },
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: forest,
+                        minimumSize: const Size(0, 46),
+                        side: const BorderSide(color: hairline),
+                      ),
+                      icon: const Icon(Icons.compare_arrows_rounded),
+                      label: const Text('Compare its price in every store'),
+                    ),
+            ),
+          );
+        },
+      );
+}
+
 class StoreCart extends ChangeNotifier {
   Store? store;
   final Map<String, ({PartListing part, int qty})> lines = {};
@@ -372,6 +637,30 @@ class _DirectoryState extends ConsumerState<StoreDirectory> {
     ].take(12).toList();
   }
 
+  /// A part from the row: its details, with add to cart and a way to
+  /// compare its price.
+  void _openPart(PartListing p) => showPartDetails(
+    context,
+    p,
+    qtyOf: widget.cart.qtyOf,
+    onAdd: (s, part) async {
+      if (widget.access.buyers.isEmpty) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('Orders are placed by garages and mechanics.'),
+            ),
+          );
+        return;
+      }
+      await addToStoreCart(context, widget.cart, s, part);
+    },
+    onQty: (part, n) => widget.cart.setQty(part.id, n),
+    changes: widget.cart,
+    onCompare: () => _findParts(p.title, ''),
+  );
+
   void _searchAll([PartCategory? aisle]) => Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => PartsMarketScreen(access: widget.access, aisle: aisle),
@@ -677,8 +966,7 @@ class _DirectoryState extends ConsumerState<StoreDirectory> {
                                           line: 'Tap one to compare its price in every store.',
                                           parts: _spread(parts),
                                           wide: wide,
-                                          onPart: (p) =>
-                                              _findParts(p.title, ''),
+                                          onPart: _openPart,
                                           onSeeAll: _searchAll,
                                         ),
                                         const SizedBox(height: 38),
@@ -1718,44 +2006,8 @@ class _StorePageState extends ConsumerState<StorePage> {
     }
   }
 
-  Future<void> _add(PartListing p) async {
-    final s = store!;
-    if (widget.cart.add(s, p)) {
-      if (widget.cart.qtyOf(p.id) >= p.stockQty && mounted) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(content: Text('That is all ${p.stockQty} in stock.')),
-          );
-      }
-      return;
-    }
-    final fresh = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: const Text('One store per order'),
-        content: Text(
-          'Your cart has parts from ${widget.cart.store!.name}. '
-          'Empty it and start an order with ${s.name}?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(d, false),
-            child: const Text('Keep my cart'),
-          ),
-          FilledButton(
-            key: const Key('cart-replace'),
-            onPressed: () => Navigator.pop(d, true),
-            child: const Text('Start a new order'),
-          ),
-        ],
-      ),
-    );
-    if (fresh == true) {
-      widget.cart.clear();
-      widget.cart.add(s, p);
-    }
-  }
+  Future<void> _add(PartListing p) =>
+      addToStoreCart(context, widget.cart, store!, p);
 
   Future<void> _pickCar() async {
     final picked = await showModalBottomSheet<(MyCar?,)>(
@@ -1832,49 +2084,9 @@ class _StorePageState extends ConsumerState<StorePage> {
 
   Future<void> _details(PartListing p) {
     final full = _full(p);
-    if (MediaQuery.sizeOf(context).width >= 900) {
-      return showDialog<void>(
-        context: context,
-        builder: (d) => Dialog(
-          backgroundColor: Colors.white,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-          ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 980, maxHeight: 680),
-            child: Stack(
-              children: [
-                _detailsBody(p, full, wide: true),
-                Positioned(
-                  right: 8,
-                  top: 8,
-                  child: IconButton.filledTonal(
-                    key: const Key('detail-close'),
-                    tooltip: 'Close',
-                    style: IconButton.styleFrom(
-                      backgroundColor: _shelf,
-                      foregroundColor: forest,
-                    ),
-                    onPressed: () => Navigator.pop(d),
-                    icon: const Icon(Icons.close),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-    return showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      constraints: sheetConstraints,
-      builder: (_) => FractionallySizedBox(
-        heightFactor: 0.92,
-        child: _detailsBody(p, full, wide: false),
-      ),
+    return _showDetailsShell(
+      context,
+      (wide) => _detailsBody(p, full, wide: wide),
     );
   }
 
@@ -3887,6 +4099,7 @@ class _PartDetails extends ConsumerWidget {
     this.onOpen,
     this.onAddRelated,
     this.onSetCar,
+    this.extra,
   });
   final PartListing p;
   final Store store;
@@ -3904,6 +4117,9 @@ class _PartDetails extends ConsumerWidget {
 
   /// Set the car, to check the fit.
   final VoidCallback? onSetCar;
+
+  /// Shown last, under the other parts: where else to go from here.
+  final Widget? extra;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -4415,6 +4631,7 @@ class _PartDetails extends ConsumerWidget {
           ask,
         ],
         if (more != null) ...[const SizedBox(height: 18), more],
+        if (extra != null) ...[const SizedBox(height: 18), extra!],
       ],
     );
     // The add button stays in sight at the bottom, however far down the
