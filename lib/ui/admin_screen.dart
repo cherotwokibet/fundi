@@ -505,7 +505,7 @@ class _Who extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final phone = ref.read(accountProvider).signedInPhone;
     final fg = dark ? Colors.white : ink;
-    final sub = dark ? const Color(0xFF8FA59A) : muted;
+    final sub = dark ? const Color(0xFF8F99A5) : muted;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
       child: Row(
@@ -540,7 +540,7 @@ class _Who extends ConsumerWidget {
             onPressed: onSignOut,
             icon: Icon(
               Icons.logout,
-              color: dark ? const Color(0xFFCFDCD4) : ink,
+              color: dark ? const Color(0xFFD0D5DB) : ink,
             ),
           ),
         ],
@@ -564,7 +564,7 @@ class _Sidebar extends StatelessWidget {
   final VoidCallback onParts;
   final VoidCallback onSignOut;
 
-  static const _soft = Color(0xFFCFDCD4);
+  static const _soft = Color(0xFFD0D5DB);
 
   @override
   Widget build(BuildContext context) {
@@ -651,7 +651,7 @@ class _Sidebar extends StatelessWidget {
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.9,
-                color: Color(0xFF8FA59A),
+                color: Color(0xFF8F99A5),
               ),
             ),
           );
@@ -1487,7 +1487,7 @@ class _AddListingState extends ConsumerState<AddListingScreen> {
     final on = type == t;
     return Expanded(
       child: Material(
-        color: on ? const Color(0xFFF1F6EC) : Colors.white,
+        color: on ? const Color(0xFFF6F1EC) : Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
           side: BorderSide(color: on ? forest : hairline, width: on ? 2 : 1),
@@ -1623,7 +1623,7 @@ class _AddListingState extends ConsumerState<AddListingScreen> {
                 key: Key('new-make-$m'),
                 label: Text(m),
                 selected: makes.contains(m),
-                selectedColor: const Color(0xFFF1F6EC),
+                selectedColor: const Color(0xFFF6F1EC),
                 onSelected: (on) =>
                     setState(() => on ? makes.add(m) : makes.remove(m)),
               ),

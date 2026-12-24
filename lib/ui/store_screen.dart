@@ -1397,7 +1397,7 @@ class _StoreCard extends StatelessWidget {
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [Color(0x00000000), Color(0x8C0F2A1F)],
+                        colors: [Color(0x00000000), Color(0x8C191C20)],
                       ),
                     ),
                   ),
@@ -1510,7 +1510,7 @@ class _StoreCard extends StatelessWidget {
                       if (s.hours != null) _Chip(Icons.schedule, s.hours!),
                     ],
                   ),
-                  const Divider(height: 24, color: Color(0xFFEEF0EC)),
+                  const Divider(height: 24, color: Color(0xFFECEEF0)),
                   const Row(
                     children: [
                       Expanded(
@@ -1771,7 +1771,7 @@ class _Chip extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
     decoration: BoxDecoration(
-      color: const Color(0xFFF1F6EC),
+      color: const Color(0xFFF6F1EC),
       borderRadius: BorderRadius.circular(99),
     ),
     child: Row(
@@ -2606,7 +2606,7 @@ class _StoreRail extends StatelessWidget {
     Widget row(Key key, String label, int count, PartCategory? c) {
       final on = category == c;
       return Material(
-        color: on ? const Color(0xFFEAF2E4) : Colors.transparent,
+        color: on ? const Color(0xFFF2EBE4) : Colors.transparent,
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
           key: key,
@@ -2868,10 +2868,10 @@ class _SoldBadge extends StatelessWidget {
 }
 
 /// The store's page background, a touch cooler than the work consoles.
-const _page = Color(0xFFF3F4F1);
+const _page = Color(0xFFF1F2F4);
 
 /// Behind part photos and the search box.
-const _shelf = Color(0xFFF1F2EE);
+const _shelf = Color(0xFFEEF0F2);
 
 /// Sticky at the top: back, the store, search, and the cart.
 class _TopBar extends StatelessWidget {
@@ -3115,7 +3115,7 @@ class _StoreBanner extends StatelessWidget {
                       child: Text(
                         s.area,
                         style: const TextStyle(
-                          color: Color(0xFFDCE8E0),
+                          color: Color(0xFFDEE2E6),
                           fontSize: 14,
                         ),
                       ),
@@ -3211,7 +3211,7 @@ class _Perks extends StatelessWidget {
             width: 38,
             height: 38,
             decoration: BoxDecoration(
-              color: const Color(0xFFEFF6E2),
+              color: const Color(0xFFF6EBE2),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(x.$1, size: 20, color: forest),
@@ -3490,7 +3490,7 @@ class _CarBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: car == null ? Colors.white : const Color(0xFFF1F6EC),
+    color: car == null ? Colors.white : const Color(0xFFF6F1EC),
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(14),
       side: BorderSide(color: car == null ? hairline : forest),
@@ -3986,7 +3986,7 @@ class QtyStepper extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     height: expand ? 42 : null,
     decoration: BoxDecoration(
-      color: expand ? const Color(0xFFEFF6E2) : null,
+      color: expand ? const Color(0xFFF6EBE2) : null,
       border: Border.all(color: forest),
       borderRadius: BorderRadius.circular(12),
     ),
@@ -4144,7 +4144,7 @@ class _PartDetails extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
       decoration: BoxDecoration(
         color: fits == null
-            ? const Color(0xFFF4F6F2)
+            ? const Color(0xFFF2F4F6)
             : fits
             ? const Color(0xFFDCEFE2)
             : warnFill,
@@ -4241,7 +4241,7 @@ class _PartDetails extends ConsumerWidget {
             key: const Key('detail-out'),
             padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
             decoration: BoxDecoration(
-              color: const Color(0xFFF4F6F2),
+              color: const Color(0xFFF2F4F6),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
@@ -4278,7 +4278,7 @@ class _PartDetails extends ConsumerWidget {
         : Container(
             padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
             decoration: BoxDecoration(
-              color: const Color(0xFFEFF6E2),
+              color: const Color(0xFFF6EBE2),
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: forest),
             ),
@@ -5291,7 +5291,7 @@ class _CartBar extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            color: Color(0xFFCFDCD4),
+                            color: Color(0xFFD0D5DB),
                             fontSize: 12,
                           ),
                         ),
@@ -6280,7 +6280,7 @@ class _CartStore extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
     decoration: BoxDecoration(
-      color: const Color(0xFFF4F6F2),
+      color: const Color(0xFFF2F4F6),
       borderRadius: BorderRadius.circular(14),
     ),
     child: Row(
@@ -6414,7 +6414,7 @@ class _CartLine extends StatelessWidget {
       decoration: BoxDecoration(
         border: first
             ? null
-            : const Border(top: BorderSide(color: Color(0xFFEEF0EC))),
+            : const Border(top: BorderSide(color: Color(0xFFECEEF0))),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -6532,7 +6532,7 @@ class _AlsoNeed extends StatelessWidget {
     key: const Key('cart-more'),
     padding: const EdgeInsets.fromLTRB(12, 12, 0, 12),
     decoration: BoxDecoration(
-      color: const Color(0xFFF4F6F2),
+      color: const Color(0xFFF2F4F6),
       borderRadius: BorderRadius.circular(14),
     ),
     child: Column(
@@ -6737,7 +6737,7 @@ class _Choice extends StatelessWidget {
   Widget build(BuildContext context) => Opacity(
     opacity: onTap == null ? 0.5 : 1,
     child: Material(
-      color: on ? const Color(0xFFF1F6EC) : Colors.white,
+      color: on ? const Color(0xFFF6F1EC) : Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
         side: BorderSide(color: on ? forest : hairline, width: on ? 2 : 1),
@@ -7053,7 +7053,7 @@ class _Hero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const soft = Color(0xFFDCE8E0);
+    const soft = Color(0xFFDEE2E6);
     final off = o.status == OrderStatus.cancelled;
     final from = store?.pickupNote ?? store?.area;
     final (title, body) = switch (o.status) {
@@ -7381,7 +7381,7 @@ class _Track extends StatelessWidget {
                             width: 2,
                             color: i < reached - 1
                                 ? ok
-                                : const Color(0xFFE6E9E3),
+                                : const Color(0xFFE3E6E9),
                           ),
                         ),
                     ],
@@ -7628,7 +7628,7 @@ class _Receipt extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: const Color(0xFFF4F6F2),
+            color: const Color(0xFFF2F4F6),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Row(

@@ -330,11 +330,11 @@ class _State extends ConsumerState<FindScreen> {
               fillColor: Colors.white,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
-                borderSide: const BorderSide(color: Color(0xFFC9D0CA)),
+                borderSide: const BorderSide(color: Color(0xFFC9CCD0)),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
-                borderSide: const BorderSide(color: Color(0xFFC9D0CA)),
+                borderSide: const BorderSide(color: Color(0xFFC9CCD0)),
               ),
             ),
           ),
@@ -768,7 +768,7 @@ class _ModeTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? const Color(0xFFF1F5EF) : Colors.white,
+      color: selected ? const Color(0xFFF0F2F4) : Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
         side: BorderSide(
@@ -802,7 +802,7 @@ class _ModeTile extends StatelessWidget {
               ),
               Icon(
                 selected ? Icons.radio_button_checked : Icons.radio_button_off,
-                color: selected ? brandGreen : const Color(0xFF9AA5A0),
+                color: selected ? brandGreen : const Color(0xFF9A9FA5),
               ),
             ],
           ),

@@ -546,7 +546,7 @@ class _RequestsChart extends StatelessWidget {
     final taken = days.fold(0, (a, d) => a + d.taken);
     final top = days.fold(0, (a, d) => d.sent > a ? d.sent : a);
     const plot = 150.0;
-    const light = Color(0xFFCFE0D6);
+    const light = Color(0xFFD2D7DD);
     Widget key(Color c, String t) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -614,7 +614,7 @@ class _RequestsChart extends StatelessWidget {
                         left: 0,
                         right: 0,
                         top: plot,
-                        child: Divider(height: 1, color: Color(0xFFB9C4BD)),
+                        child: Divider(height: 1, color: Color(0xFFB9BEC4)),
                       ),
                       Positioned.fill(
                         right: 24,
@@ -775,8 +775,8 @@ class _NeedsYou extends StatelessWidget {
       (
         key: 'task-requests',
         icon: Icons.schedule,
-        fill: const Color(0xFFECEDEA),
-        ink: const Color(0xFF4A524F),
+        fill: const Color(0xFFEAEBED),
+        ink: const Color(0xFF4A4E52),
         title: s.stuckRequests.length == 1
             ? '1 request needs a look'
             : '${s.stuckRequests.length} requests need a look',
@@ -862,7 +862,7 @@ class _NeedsYou extends StatelessWidget {
           for (final t in list)
             DecoratedBox(
               decoration: const BoxDecoration(
-                border: Border(top: BorderSide(color: Color(0xFFEEF0EC))),
+                border: Border(top: BorderSide(color: Color(0xFFECEEF0))),
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(

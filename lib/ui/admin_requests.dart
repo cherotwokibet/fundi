@@ -15,7 +15,7 @@ import 'theme.dart';
 (Color, Color) stageColors(RequestStage s) => switch (s) {
   RequestStage.noAnswer || RequestStage.unassigned => (alertFill, alertInk),
   RequestStage.waiting ||
-  RequestStage.cancelled => (const Color(0xFFECEDEA), const Color(0xFF4A524F)),
+  RequestStage.cancelled => (const Color(0xFFEAEBED), const Color(0xFF4A4E52)),
   RequestStage.taken || RequestStage.priceSent => (infoFill, infoInk),
   RequestStage.priceDeclined ||
   RequestStage.working => (const Color(0xFFFCEBC7), warnInk),
@@ -312,7 +312,7 @@ class _Table extends StatelessWidget {
                 final r = rows[i];
                 final on = r.id == selectedId;
                 return Material(
-                  color: on ? const Color(0xFFF1F6EC) : Colors.white,
+                  color: on ? const Color(0xFFF6F1EC) : Colors.white,
                   child: InkWell(
                     key: Key('request-row-${r.id}'),
                     onTap: () => onTap(r),
@@ -323,7 +323,7 @@ class _Table extends StatelessWidget {
                             color: on ? forest : Colors.transparent,
                             width: 3,
                           ),
-                          bottom: const BorderSide(color: Color(0xFFEEF0EC)),
+                          bottom: const BorderSide(color: Color(0xFFECEEF0)),
                         ),
                       ),
                       padding: const EdgeInsets.fromLTRB(13, 12, 16, 12),
@@ -757,7 +757,7 @@ class LiveRequestsCard extends StatelessWidget {
                   vertical: 11,
                 ),
                 decoration: const BoxDecoration(
-                  border: Border(top: BorderSide(color: Color(0xFFEEF0EC))),
+                  border: Border(top: BorderSide(color: Color(0xFFECEEF0))),
                 ),
                 child: Row(
                   children: [

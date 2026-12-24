@@ -298,7 +298,7 @@ class _MarketState extends ConsumerState<PartsMarketScreen> {
                               const Text(
                                 'One search, every store. The same part from different stores sits side by side, cheapest first.',
                                 style: TextStyle(
-                                  color: Color(0xFFDCE6E0),
+                                  color: Color(0xFFDDE1E5),
                                   fontSize: 14,
                                 ),
                               ),
@@ -747,7 +747,7 @@ class _BasketBar extends StatelessWidget {
                 shop,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Color(0xFFCFDCD4), fontSize: 12),
+                style: const TextStyle(color: Color(0xFFD0D5DB), fontSize: 12),
               ),
               Text(
                 summary,
@@ -1070,7 +1070,7 @@ BoxDecoration _cardBox(bool picked) => BoxDecoration(
     width: picked ? 1.5 : 1,
   ),
   boxShadow: const [
-    BoxShadow(color: Color(0x0D10231A), blurRadius: 10, offset: Offset(0, 3)),
+    BoxShadow(color: Color(0x0D16191D), blurRadius: 10, offset: Offset(0, 3)),
   ],
 );
 
@@ -1258,9 +1258,9 @@ class _CompareCard extends ConsumerWidget {
                 key: Key('offer-${p.id}'),
                 padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
                 decoration: BoxDecoration(
-                  color: i == 0 ? const Color(0xFFF3F9E3) : null,
+                  color: i == 0 ? const Color(0xFFF9EDE3) : null,
                   border: const Border(
-                    top: BorderSide(color: Color(0xFFEEF0EC)),
+                    top: BorderSide(color: Color(0xFFECEEF0)),
                   ),
                 ),
                 // Two lines, so the store's whole name fits: who and the price,
@@ -1802,7 +1802,7 @@ class _BuyerOrdersState extends ConsumerState<BuyerOrdersScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF3F4F1),
+      backgroundColor: const Color(0xFFF1F2F4),
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
@@ -2245,7 +2245,7 @@ class _GroupHead extends StatelessWidget {
                 width: 9,
                 height: 9,
                 decoration: const BoxDecoration(
-                  color: Color(0xFF7DB51C),
+                  color: Color(0xFFE8801E),
                   shape: BoxShape.circle,
                 ),
               ),
@@ -2279,9 +2279,9 @@ class _Callout extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
-      color: const Color(0xFFF3F9E3),
+      color: const Color(0xFFF9EDE3),
       borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: const Color(0xFFD6E9A6)),
+      border: Border.all(color: const Color(0xFFE9C5A6)),
     ),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2347,7 +2347,7 @@ class _OrdersHeader extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 12,
-                color: hot ? forest : const Color(0xFFCFE0D6),
+                color: hot ? forest : const Color(0xFFD2D7DD),
               ),
             ),
           ],
@@ -2376,7 +2376,7 @@ class _OrdersHeader extends StatelessWidget {
           const SizedBox(height: 4),
           const Text(
             'This page updates by itself. Stores also text you at each step.',
-            style: TextStyle(color: Color(0xFFCFE0D6), fontSize: 13),
+            style: TextStyle(color: Color(0xFFD2D7DD), fontSize: 13),
           ),
           const SizedBox(height: 14),
           Row(
@@ -2468,7 +2468,7 @@ class OrderCard extends ConsumerWidget {
                   ? lime
                   : slow
                   ? warnFill
-                  : const Color(0xFFF7F8F4),
+                  : const Color(0xFFF5F6F7),
               padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
               child: Row(
                 children: [
@@ -2612,7 +2612,7 @@ class OrderCard extends ConsumerWidget {
                       ],
                     ),
                   ),
-                const Divider(height: 14, color: Color(0xFFEEF0EC)),
+                const Divider(height: 14, color: Color(0xFFECEEF0)),
                 Row(
                   children: [
                     const Expanded(
@@ -2714,7 +2714,7 @@ class _OrderNote extends StatelessWidget {
     margin: const EdgeInsets.only(top: 10),
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
     decoration: BoxDecoration(
-      color: const Color(0xFFF7F8F4),
+      color: const Color(0xFFF5F6F7),
       borderRadius: BorderRadius.circular(10),
     ),
     child: Row(
@@ -2955,7 +2955,7 @@ Future<void> showShopOrder(
             color: slow
                 ? warnFill
                 : o.status == OrderStatus.cancelled
-                ? const Color(0xFFF7F8F4)
+                ? const Color(0xFFF5F6F7)
                 : open
                 ? lime.withValues(alpha: 0.35)
                 : tint,
@@ -3182,7 +3182,7 @@ class InStockCard extends StatelessWidget {
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(color: hairline),
-                          color: const Color(0xFFF6F8F4),
+                          color: const Color(0xFFF5F6F7),
                         ),
                         child: const Text(
                           'View details',

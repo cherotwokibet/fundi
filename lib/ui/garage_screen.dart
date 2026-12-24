@@ -20,7 +20,7 @@ import 'widgets.dart';
 /// availability panel instead of one column.
 const garageBoardBreakpoint = 1000.0;
 
-const _onForest = Color(0xFFCFDCD4);
+const _onForest = Color(0xFFD0D5DB);
 const _doneFill = Color(0xFFDCEFE2);
 const _doneInk = Color(0xFF135C37);
 
@@ -1101,6 +1101,7 @@ class AvailabilityCard extends StatelessWidget {
                     child: _Segment(
                       key: Key('set-${option.name}'),
                       label: label,
+                      fill: _segmentFill(option),
                       selected: a == option,
                       onTap: busy ? null : () => onSet(option),
                     ),
@@ -1136,14 +1137,24 @@ class AvailabilityCard extends StatelessWidget {
   }
 }
 
+/// The chosen availability lights up in its own colour, as owners see it:
+/// green Available, amber Busy, grey Offline. Dark text on each is over 7:1.
+Color _segmentFill(Availability a) => switch (a) {
+  Availability.available => const Color(0xFF4CC97A),
+  Availability.busy => const Color(0xFFF5B83D),
+  _ => const Color(0xFFC9CED6),
+};
+
 class _Segment extends StatelessWidget {
   const _Segment({
     super.key,
     required this.label,
+    required this.fill,
     required this.selected,
     required this.onTap,
   });
   final String label;
+  final Color fill;
   final bool selected;
   final VoidCallback? onTap;
 
@@ -1152,7 +1163,7 @@ class _Segment extends StatelessWidget {
     selected: selected,
     button: true,
     child: Material(
-      color: selected ? lime : Colors.transparent,
+      color: selected ? fill : Colors.transparent,
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
@@ -1325,7 +1336,7 @@ class _JobRow extends ConsumerWidget {
         decoration: BoxDecoration(
           border: first
               ? null
-              : const Border(top: BorderSide(color: Color(0xFFEEF0EC))),
+              : const Border(top: BorderSide(color: Color(0xFFECEEF0))),
         ),
         child: Row(
           children: [
@@ -1781,7 +1792,7 @@ class _CountBadge extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
     decoration: BoxDecoration(
-      color: n == 0 ? const Color(0xFFF1F1EC) : tint,
+      color: n == 0 ? const Color(0xFFECEEF1) : tint,
       borderRadius: BorderRadius.circular(99),
     ),
     child: Text(
@@ -1849,7 +1860,7 @@ class _BoardColumn extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: const Color(0xFFF7F7F3),
+                color: const Color(0xFFF4F5F6),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
@@ -2416,7 +2427,7 @@ class _JobPartsState extends ConsumerState<_JobParts> {
         return Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: const Color(0xFFF1F6EC),
+            color: const Color(0xFFF6F1EC),
             borderRadius: BorderRadius.circular(14),
           ),
           child: Column(

@@ -115,7 +115,7 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
   Widget build(BuildContext context) {
     final field = OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
-      borderSide: const BorderSide(color: Color(0xFFC9D0CA)),
+      borderSide: const BorderSide(color: Color(0xFFC9CCD0)),
     );
     InputDecoration deco(String label, {String? hint, String? helper}) =>
         InputDecoration(

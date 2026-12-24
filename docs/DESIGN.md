@@ -4,7 +4,8 @@ Full reasoning and before/after screens: https://claude.ai/artifact/SngcAzUst8vE
 
 ## Rules
 
-- One lime button per screen: the main action. Everything else is quieter.
+- One orange button per screen: the main action. Everything else is quieter.
+  (The code still calls the orange `lime` and the graphite `forest`.)
 - The main button sits low on the screen, in one-handed thumb reach.
 - Nothing is sent to a mechanic until the owner taps **Request this mechanic**.
 - Calling is never blocked: every mechanic card has Call, whatever the status.
@@ -29,15 +30,24 @@ Full reasoning and before/after screens: https://claude.ai/artifact/SngcAzUst8vE
 
 | Name | Colour | Used for | Contrast |
 | --- | --- | --- | --- |
-| forest | `#17392C` | Hero card, dark buttons, text on lime | White on it 12.7:1 |
-| lime | `#D8F27E` | The one main button per screen | Forest on it 10.2:1 |
-| page | `#F8F6F1` | Background | Ink on it 15.4:1 |
-| ink | `#14211D` | Body text | 15.4:1 on page |
-| muted | `#55625D` | Secondary lines | 5.9:1 on page |
-| tint | `#E6ECE4` | Second button, quiet panels | Ink on it 13.8:1 |
+| forest (graphite) | `#1E2329` | Hero card, dark buttons, text on orange | White on it 15.8:1 |
+| lime (safety orange) | `#FF8F1F` | The one main button per screen, badges | Graphite on it 6.9:1 |
+| page | `#F3F4F6` | Background, a cool concrete grey | Ink on it 16.0:1 |
+| ink | `#15191E` | Body text | 16.0:1 on page |
+| muted | `#58606A` | Secondary lines | 5.8:1 on page, 5.2:1 on tint |
+| tint | `#E6E9ED` | Second button, quiet panels | Graphite on it 13.0:1 |
 | Available pill | `#135C37` on `#DCEFE2` | Status | 6.7:1 |
 | Busy pill | `#7A4B00` on `#FCEBC7` | Status | 6.3:1 |
-| Other pills | `#4A524F` on `#ECEDEA` | Not confirmed, offline | 6.8:1 |
+| Other pills | `#4A4E52` on `#EAEBED` | Not confirmed, offline | 6.8:1 |
+
+Why these colours: a workshop, not a bank or a farm. Graphite is steel, tyres and the
+inside of a toolbox; safety orange is the colour of hazard tape, jacks and work vests, and
+it says "look here" on a dark or grey page. Green is kept only for what means good (in
+stock, available, fits, WhatsApp), so it never competes with the orange button. Orange is
+never used as text on white (2.3:1); on white it is a fill with graphite text.
+
+The mechanic's Available / Busy / Offline switch lights the chosen one in its own colour
+(green, amber, grey, with graphite text), so it reads the same way owners see it.
 
 The minimum for normal text is 4.5:1 (WCAG AA).
 

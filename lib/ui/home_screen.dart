@@ -653,7 +653,7 @@ class _Hero extends StatelessWidget {
                 const Text(
                   "You don't need to know what's wrong. A checked mechanic nearby will sort it out.",
                   style: TextStyle(
-                    color: Color(0xFFE4EBE6),
+                    color: Color(0xFFE4E7EB),
                     fontSize: 16,
                     height: 1.45,
                   ),
@@ -892,7 +892,7 @@ class _Footer extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Text(
             label,
-            style: const TextStyle(color: Color(0xFFDCE6E0), fontSize: 15),
+            style: const TextStyle(color: Color(0xFFDDE1E5), fontSize: 15),
           ),
         ),
       ),
@@ -912,7 +912,7 @@ class _Footer extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(color: Color(0xFFDCE6E0), fontSize: 14),
+              style: const TextStyle(color: Color(0xFFDDE1E5), fontSize: 14),
             ),
           ),
         ],
@@ -959,7 +959,7 @@ class _Footer extends StatelessWidget {
                     const Text(
                       'Checked mechanics and garages across Nairobi, '
                       'one call away.',
-                      style: TextStyle(color: Color(0xFFDCE6E0), fontSize: 15),
+                      style: TextStyle(color: Color(0xFFDDE1E5), fontSize: 15),
                     ),
                   ],
                 ),
@@ -1016,7 +1016,7 @@ class _Footer extends StatelessWidget {
           const SizedBox(height: 16),
           const Text(
             '© 2026 Fundi · No sign-up needed to call a mechanic',
-            style: TextStyle(color: Color(0xFFB9C8C0), fontSize: 13),
+            style: TextStyle(color: Color(0xFFB9C0C8), fontSize: 13),
           ),
         ],
       ),

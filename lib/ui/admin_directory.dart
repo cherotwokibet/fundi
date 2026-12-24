@@ -32,7 +32,7 @@ String _count(int n) {
 (Color, Color) _statusColors(ListingStatus s) => switch (s) {
   ListingStatus.pending => (warnFill, warnInk),
   ListingStatus.approved => (const Color(0xFFDCEFE2), const Color(0xFF135C37)),
-  ListingStatus.suspended => (const Color(0xFFECEDEA), const Color(0xFF4A524F)),
+  ListingStatus.suspended => (const Color(0xFFEAEBED), const Color(0xFF4A4E52)),
 };
 
 String _statusLabel(ListingStatus s) => switch (s) {
@@ -366,7 +366,7 @@ class _DirectoryState extends ConsumerState<AdminDirectory> {
         height: 40,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: on ? const Color(0xFFF1F6EC) : Colors.white,
+          color: on ? const Color(0xFFF6F1EC) : Colors.white,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: on ? forest : hairline),
         ),
@@ -411,7 +411,7 @@ class _DirectoryState extends ConsumerState<AdminDirectory> {
         key: const Key('dir-missing-id'),
         selected: filter.missingId,
         label: const Text('ID not checked'),
-        selectedColor: const Color(0xFFF1F6EC),
+        selectedColor: const Color(0xFFF6F1EC),
         side: BorderSide(color: filter.missingId ? forest : hairline),
         backgroundColor: Colors.white,
         onSelected: (v) => set(filter.copyWith(missingId: v)),
@@ -658,7 +658,7 @@ class _Table extends StatelessWidget {
                 final on = r.id == selectedId;
                 final (sf, si) = _statusColors(r.status);
                 return Material(
-                  color: on ? const Color(0xFFF1F6EC) : Colors.white,
+                  color: on ? const Color(0xFFF6F1EC) : Colors.white,
                   child: InkWell(
                     key: Key('listing-item-${r.id}'),
                     onTap: () => onTap(r),
@@ -670,7 +670,7 @@ class _Table extends StatelessWidget {
                             color: on ? forest : Colors.transparent,
                             width: 3,
                           ),
-                          bottom: const BorderSide(color: Color(0xFFEEF0EC)),
+                          bottom: const BorderSide(color: Color(0xFFECEEF0)),
                         ),
                       ),
                       child: Row(

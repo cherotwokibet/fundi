@@ -24,7 +24,7 @@ String _friendly(Object e) => e is AccountException
 /// From this width a shop sees a sidebar and its orders in columns.
 const shopBoardBreakpoint = 1000.0;
 
-const _onForest = Color(0xFFCFDCD4);
+const _onForest = Color(0xFFD0D5DB);
 const _column = Color(0xFFECEBE5);
 
 /// A part counts as running low at this many left.
@@ -792,7 +792,7 @@ class _OrdersPanelState extends State<_OrdersPanel> {
         'new',
         fresh,
         allNew,
-        const Color(0xFF8DB82E),
+        const Color(0xFFF0913A),
         Icons.notifications_active_outlined,
         'Confirm it, so the buyer knows you have the part. Oldest first.',
       ),
@@ -1367,7 +1367,7 @@ class _PhoneSummary extends StatelessWidget {
         Text(
           line,
           key: const Key('shop-orders-line'),
-          style: const TextStyle(color: Color(0xFFCFE0D6), fontSize: 13.5),
+          style: const TextStyle(color: Color(0xFFD2D7DD), fontSize: 13.5),
         ),
         const SizedBox(height: 14),
         Row(
@@ -1416,7 +1416,7 @@ class _PhoneSummary extends StatelessWidget {
                               fontSize: 12,
                               color: i == 0 && g.total > 0
                                   ? forest
-                                  : const Color(0xFFCFE0D6),
+                                  : const Color(0xFFD2D7DD),
                             ),
                           ),
                         ],
@@ -1680,7 +1680,7 @@ class _DoneListState extends State<_DoneList> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            color: const Color(0xFFF7F8F5),
+            color: const Color(0xFFF5F6F8),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: wide
                 ? const Row(
@@ -1719,7 +1719,7 @@ class _DoneListState extends State<_DoneList> {
                     vertical: 12,
                   ),
                   decoration: const BoxDecoration(
-                    border: Border(top: BorderSide(color: Color(0xFFEEF0EC))),
+                    border: Border(top: BorderSide(color: Color(0xFFECEEF0))),
                   ),
                   child: wide
                       ? Row(
@@ -1825,7 +1825,7 @@ class _DoneListState extends State<_DoneList> {
             ),
           if (wide)
             Container(
-              color: const Color(0xFFF7F8F5),
+              color: const Color(0xFFF5F6F8),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Text(
                 '${orders.length} ${orders.length == 1 ? 'order' : 'orders'} · '
@@ -2731,7 +2731,7 @@ class _ShowChip extends StatelessWidget {
               decoration: BoxDecoration(
                 color: selected
                     ? Colors.white.withValues(alpha: 0.16)
-                    : const Color(0xFFF1F2EE),
+                    : const Color(0xFFEEF0F2),
                 borderRadius: BorderRadius.circular(99),
               ),
               child: Text(
@@ -2841,8 +2841,8 @@ class _StockState extends StatelessWidget {
     final (fill, ink_) = switch (s) {
       _Show.low => (warnFill, warnInk),
       _Show.out => (alertFill, alertInk),
-      _Show.hidden => (const Color(0xFFEFEFEC), muted),
-      _ => (const Color(0xFFE6F2E7), const Color(0xFF2E7D32)),
+      _Show.hidden => (const Color(0xFFECEDEF), muted),
+      _ => (const Color(0xFFE9ECEF), const Color(0xFF2E7D32)),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -3013,7 +3013,7 @@ class _PartTable extends StatelessWidget {
       children: [
         bulk ??
             Container(
-              color: const Color(0xFFF7F8F5),
+              color: const Color(0xFFF5F6F8),
               padding: const EdgeInsets.fromLTRB(4, 2, 8, 2),
               child: Row(
                 children: [
@@ -3064,8 +3064,8 @@ class _PartTable extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.fromLTRB(4, 8, 8, 8),
               decoration: BoxDecoration(
-                color: picked.contains(p.id) ? const Color(0xFFF3F8EC) : null,
-                border: const Border(top: BorderSide(color: Color(0xFFEEF0EC))),
+                color: picked.contains(p.id) ? const Color(0xFFF8F2EC) : null,
+                border: const Border(top: BorderSide(color: Color(0xFFECEEF0))),
               ),
               child: Row(
                 children: [
@@ -3736,8 +3736,8 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
           child: Container(
             height: height,
             decoration: BoxDecoration(
-              color: const Color(0xFFF1F6EC),
-              border: Border.all(color: const Color(0xFFB9CFA9), width: 1.5),
+              color: const Color(0xFFF6F1EC),
+              border: Border.all(color: const Color(0xFFE1BA97), width: 1.5),
               borderRadius: BorderRadius.circular(16),
             ),
             child: const Column(
@@ -3878,9 +3878,9 @@ class _PartFormState extends ConsumerState<PartFormScreen> {
                     width: thumb,
                     height: thumb,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF1F6EC),
+                      color: const Color(0xFFF6F1EC),
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFB9CFA9)),
+                      border: Border.all(color: const Color(0xFFE1BA97)),
                     ),
                     child: const Icon(
                       Icons.add_a_photo_outlined,

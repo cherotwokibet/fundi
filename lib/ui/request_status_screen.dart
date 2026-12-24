@@ -348,7 +348,7 @@ class _Badge extends StatelessWidget {
       width: 112,
       height: 112,
       decoration: BoxDecoration(
-        color: const Color(0x59D8F27E),
+        color: const Color(0x59FF8F1F),
         shape: BoxShape.circle,
       ),
       alignment: Alignment.center,
@@ -377,7 +377,7 @@ class _Step extends StatelessWidget {
         children: [
           Icon(
             done ? Icons.check_circle : Icons.radio_button_unchecked,
-            color: done ? forest : const Color(0xFF7C8782),
+            color: done ? forest : const Color(0xFF7C8187),
             size: 24,
           ),
           const SizedBox(width: 12),

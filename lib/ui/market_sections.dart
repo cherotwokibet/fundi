@@ -10,7 +10,7 @@ import 'widgets.dart';
 /// part finder, aisles as a photo grid, part rows, buy again, car makes,
 /// how paying works and the footer. Laid out by StoreDirectory.
 
-const _night = Color(0xFF10241C);
+const _night = Color(0xFF161A1E);
 
 /// Aisles in the order buyers see them.
 List<PartCategory> get marketAisles => [
@@ -71,7 +71,7 @@ class MarketTitle extends StatelessWidget {
                 child: Text(
                   line!,
                   style: TextStyle(
-                    color: dark ? const Color(0xFFB9CBC1) : muted,
+                    color: dark ? const Color(0xFFB9C1CB) : muted,
                     fontSize: 13.5,
                   ),
                 ),
@@ -181,7 +181,7 @@ class _MarketHeroState extends State<MarketHero> {
           prefixIcon: Icon(icon, size: 20),
           isDense: true,
           filled: true,
-          fillColor: const Color(0xFFF6F8F4),
+          fillColor: const Color(0xFFF5F6F7),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
             borderSide: const BorderSide(color: hairline),
@@ -338,7 +338,7 @@ class _MarketHeroState extends State<MarketHero> {
                   gradient: LinearGradient(
                     begin: Alignment.centerLeft,
                     end: Alignment.centerRight,
-                    colors: [Color(0xF0102A20), Color(0x80102A20)],
+                    colors: [Color(0xF0191D21), Color(0x80191D21)],
                   ),
                 ),
               ),
@@ -364,7 +364,7 @@ class _MarketHeroState extends State<MarketHero> {
                         child: Text(
                           widget.line,
                           style: const TextStyle(
-                            color: Color(0xFFDCE8E0),
+                            color: Color(0xFFDEE2E6),
                             height: 1.4,
                             fontSize: 15,
                           ),
@@ -483,7 +483,7 @@ class AisleBento extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: Color(0xFFE4EDE7),
+                        color: Color(0xFFE5E8EC),
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
                       ),
@@ -1110,7 +1110,7 @@ class MarketFooter extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 5),
         child: Text(
           text,
-          style: const TextStyle(color: Color(0xFFC9D8CF), fontSize: 13.5),
+          style: const TextStyle(color: Color(0xFFCAD0D7), fontSize: 13.5),
         ),
       ),
     );
@@ -1186,7 +1186,7 @@ class MarketFooter extends StatelessWidget {
                           'checked, from Nairobi stores Fundi has visited. '
                           'Trade prices, pickup or delivery, pay the store.',
                           style: TextStyle(
-                            color: Color(0xFFC9D8CF),
+                            color: Color(0xFFCAD0D7),
                             height: 1.45,
                           ),
                         ),
@@ -1216,7 +1216,7 @@ class MarketFooter extends StatelessWidget {
                   const Expanded(
                     child: Text(
                       'Fundi Parts · Nairobi',
-                      style: TextStyle(color: Color(0xFF9DB3A7), fontSize: 13),
+                      style: TextStyle(color: Color(0xFF9DA7B3), fontSize: 13),
                     ),
                   ),
                   TextButton.icon(

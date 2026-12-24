@@ -183,7 +183,7 @@ class _Hit extends StatelessWidget {
     child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: Color(0xFFEEF0EC))),
+        border: Border(top: BorderSide(color: Color(0xFFECEEF0))),
       ),
       child: Row(
         children: [

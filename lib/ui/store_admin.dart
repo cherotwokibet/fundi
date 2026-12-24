@@ -595,7 +595,7 @@ class _PhoneSummary extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Color(0xFFCFE0D6), fontSize: 12),
+              style: const TextStyle(color: Color(0xFFD2D7DD), fontSize: 12),
             ),
           ],
         ),
@@ -613,7 +613,7 @@ class _PhoneSummary extends StatelessWidget {
         children: [
           const Text(
             'Sales, last 30 days',
-            style: TextStyle(color: Color(0xFFCFE0D6), fontSize: 13),
+            style: TextStyle(color: Color(0xFFD2D7DD), fontSize: 13),
           ),
           Text(
             kes(sum.sales30dKes),
@@ -685,7 +685,7 @@ class _GroupChip extends StatelessWidget {
                     ? Colors.white.withValues(alpha: 0.16)
                     : warn
                     ? warnFill
-                    : const Color(0xFFF1F2EE),
+                    : const Color(0xFFEEF0F2),
                 borderRadius: BorderRadius.circular(99),
               ),
               child: Text(
@@ -862,8 +862,8 @@ class _SpentBar extends StatelessWidget {
           child: LinearProgressIndicator(
             value: top == 0 ? 0 : (c.spentKes / top).clamp(0.03, 1),
             minHeight: 5,
-            backgroundColor: const Color(0xFFEFF1EC),
-            color: const Color(0xFF8DB82E),
+            backgroundColor: const Color(0xFFECEEF1),
+            color: const Color(0xFFF0913A),
           ),
         ),
       ),
@@ -914,7 +914,7 @@ class _CustomerTable extends StatelessWidget {
     child: Column(
       children: [
         Container(
-          color: const Color(0xFFF7F8F4),
+          color: const Color(0xFFF5F6F7),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: const Row(
             children: [
@@ -934,7 +934,7 @@ class _CustomerTable extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: const BoxDecoration(
-                border: Border(top: BorderSide(color: Color(0xFFEEF0EC))),
+                border: Border(top: BorderSide(color: Color(0xFFECEEF0))),
               ),
               child: Row(
                 children: [
@@ -1106,7 +1106,7 @@ class _CustomerCard extends StatelessWidget {
                   vertical: 10,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF7F8F4),
+                  color: const Color(0xFFF5F6F7),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
@@ -1435,7 +1435,7 @@ class _CustomerDetail extends StatelessWidget {
                         border: i == 0
                             ? null
                             : const Border(
-                                top: BorderSide(color: Color(0xFFEEF0EC)),
+                                top: BorderSide(color: Color(0xFFECEEF0)),
                               ),
                       ),
                       child: Row(
@@ -1827,7 +1827,7 @@ class _StorefrontState extends ConsumerState<StorefrontPanel> {
             hint: 'Optional. Buyers choose it at checkout.',
             children: [
               Material(
-                color: delivers ? tint : const Color(0xFFF6F7F3),
+                color: delivers ? tint : const Color(0xFFF4F5F6),
                 borderRadius: BorderRadius.circular(12),
                 child: SwitchListTile(
                   key: const Key('store-delivers'),
@@ -2125,7 +2125,7 @@ class _ShareCard extends StatelessWidget {
             SizedBox(width: 6),
             Text(
               'Your store\'s address',
-              style: TextStyle(color: Color(0xFFCFDCD4), fontSize: 13),
+              style: TextStyle(color: Color(0xFFD0D5DB), fontSize: 13),
             ),
           ],
         ),
@@ -2151,7 +2151,7 @@ class _ShareCard extends StatelessWidget {
         const Text(
           'Send it to garages and mechanics you already sell to. They order '
           'from your page, and you see every order here.',
-          style: TextStyle(color: Color(0xFFCFDCD4), fontSize: 12.5),
+          style: TextStyle(color: Color(0xFFD0D5DB), fontSize: 12.5),
         ),
         const SizedBox(height: 12),
         Wrap(
@@ -2296,7 +2296,7 @@ class _Checklist extends StatelessWidget {
             child: LinearProgressIndicator(
               value: done / checks.length,
               minHeight: 6,
-              backgroundColor: const Color(0xFFEFF1EC),
+              backgroundColor: const Color(0xFFECEEF1),
               color: done == checks.length ? const Color(0xFF2E7D32) : forest,
             ),
           ),
@@ -2434,7 +2434,7 @@ class _LivePreview extends StatelessWidget {
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [Color(0x22000000), Color(0xCC0E2219)],
+                      colors: [Color(0x22000000), Color(0xCC15181B)],
                     ),
                   ),
                 ),
@@ -2478,7 +2478,7 @@ class _LivePreview extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Color(0xFFE3ECE6),
+                          color: Color(0xFFE4E7EB),
                           fontSize: 12.5,
                         ),
                       ),

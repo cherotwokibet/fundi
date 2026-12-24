@@ -71,7 +71,7 @@ class _State extends ConsumerState<ProviderDetailScreen> {
                     Text(
                       '${p.isMobile ? 'Comes to you' : 'Garage'} · '
                       '${p.area} · ${p.distanceKm} km away',
-                      style: const TextStyle(color: Color(0xFFCFE0D6)),
+                      style: const TextStyle(color: Color(0xFFD2D7DD)),
                     ),
                   ],
                 ),

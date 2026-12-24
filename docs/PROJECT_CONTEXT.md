@@ -488,14 +488,27 @@ listing sites people already use.
   Compare prices. In Compare prices, the photo and name (`open-<part id>`) or a
   store's row (`offer-open-<part id>`) open that offer; adding there fills the
   Compare prices order list. Front-page cards now say "View details". Compare prices
-  shows its prices in the green heading type.
+  shows its prices in the heading type.
 - My orders and store owner pages, light pass (24 Dec 2026). A collected order shows
   only its "Collected" line, not the four-step bar (every step is done), so the Done
   tab is shorter to scan; open and cancelled orders are unchanged. Order totals use
-  the heading type, green (grey when cancelled), on the buyer's and the store's
+  the heading type, dark (grey when cancelled), on the buyer's and the store's
   cards. The store owner pages were already in good shape and kept their layout; the
   big numbers on their summary cards (Home, Orders, Our parts, Customers) now use the
   heading type like the buyer side.
+- Workshop colours (24 Dec 2026). The forest green and lime looked like a farm or a
+  bank, not mechanics. The whole app is now graphite (`#1E2329`: steel, tyres, the
+  inside of a toolbox) with safety orange (`#FF8F1F`: hazard tape, jacks, work vests)
+  for the one main button, on a cool concrete-grey page (`#F3F4F6`). Green stays only
+  for what means good: in stock, available, fits, WhatsApp. The names in
+  `lib/ui/theme.dart` did not change (`forest` is the graphite, `lime` the orange); the
+  hard-coded greenish greys and pale greens in the screens were moved to the same
+  steel greys and pale oranges, and the web app's bar colour matches. Every text pair
+  is still at least 4.5:1 (table in docs/DESIGN.md); orange is never text on white.
+  The mechanic's Available / Busy / Offline switch now lights the chosen one green,
+  amber or grey, so it no longer looks like an orange button. Checked in the browser
+  for every role: owner home, Find a mechanic, the mechanic's Today page (laptop and
+  phone), parts market, a store page and the admin overview. Layouts did not change.
 - Store owner pages (sample, 23 Dec 2026): Sample: Kirinyaga Road Spares now has 8
   weeks of invented orders (27 past orders from 9 sample garages and mechanics, one
   cancelled), so its home chart, numbers, customers (5 regulars, Ngong Road Garage gone

@@ -28,7 +28,7 @@ class QuoteLines extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(vertical: 10),
             decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: Color(0xFFEEF0EC))),
+              border: Border(top: BorderSide(color: Color(0xFFECEEF0))),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,

@@ -89,7 +89,7 @@ class ProviderAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     return CircleAvatar(
       radius: radius,
-      backgroundColor: const Color(0xFFE2EFEA),
+      backgroundColor: const Color(0xFFE5E8EC),
       foregroundImage: provider.photoUrl == null
           ? null
           : NetworkImage(provider.photoUrl!),
@@ -304,7 +304,7 @@ class _CardBand extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [Color(0xFF1F4A39), forest, Color(0xFF0F271E)],
+                  colors: [Color(0xFF2D343C), forest, Color(0xFF171B1F)],
                 ),
               ),
               child: Stack(

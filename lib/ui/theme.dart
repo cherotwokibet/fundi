@@ -2,15 +2,19 @@ import 'package:flutter/material.dart';
 
 import '../models/service_provider.dart';
 
-// Palette: two greens and a lime on a warm off-white page. Every text pair
-// below is at least 4.5:1 (see docs/DESIGN.md for the measured numbers).
-const forest = Color(0xFF17392C);
-const lime = Color(0xFFD8F27E);
-const page = Color(0xFFF8F6F1);
-const ink = Color(0xFF14211D);
-const muted = Color(0xFF55625D);
-const tint = Color(0xFFE6ECE4);
-const hairline = Color(0xFFDEE3DC);
+// Palette: the workshop. Graphite (steel, tyres, the inside of a toolbox) for
+// the brand and main buttons, safety orange for what to look at or tap next,
+// on a cool concrete-grey page. Green is kept for what means "good": in
+// stock, available, fits. Every text pair below is at least 4.5:1 (see
+// docs/DESIGN.md for the measured numbers). The names are older than the
+// colours: `forest` is the graphite and `lime` the orange.
+const forest = Color(0xFF1E2329);
+const lime = Color(0xFFFF8F1F);
+const page = Color(0xFFF3F4F6);
+const ink = Color(0xFF15191E);
+const muted = Color(0xFF58606A);
+const tint = Color(0xFFE6E9ED);
+const hairline = Color(0xFFDCE0E5);
 const danger = Color(0xFFB3261E);
 const warnInk = Color(0xFF7A4B00);
 const warnFill = Color(0xFFFFF8E8);
@@ -23,7 +27,7 @@ const infoFill = Color(0xFFE3ECF8);
 const alertInk = Color(0xFF9E2318);
 const alertFill = Color(0xFFFBE9E7);
 // Work consoles (admin, garage board, shop orders) sit on a slightly darker page.
-const consolePage = Color(0xFFF4F3EE);
+const consolePage = Color(0xFFEEF0F2);
 
 // Older names, still used by the mechanic and admin screens.
 const brandGreen = forest;
@@ -103,9 +107,9 @@ extension AvailabilityLook on Availability {
   /// Strong colour, for the mechanic's own availability buttons.
   Color get color => switch (this) {
     Availability.available => const Color(0xFF135C37),
-    Availability.unconfirmed => const Color(0xFF4A524F),
+    Availability.unconfirmed => const Color(0xFF4A4E52),
     Availability.busy => warnInk,
-    Availability.offline => const Color(0xFF4A524F),
+    Availability.offline => const Color(0xFF4A4E52),
   };
 
   /// Pill text and fill. Each pair is at least 6:1.
@@ -113,7 +117,7 @@ extension AvailabilityLook on Availability {
   Color get pillFill => switch (this) {
     Availability.available => const Color(0xFFDCEFE2),
     Availability.busy => const Color(0xFFFCEBC7),
-    _ => const Color(0xFFECEDEA),
+    _ => const Color(0xFFEAEBED),
   };
 }
 

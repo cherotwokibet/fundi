@@ -268,7 +268,7 @@ class _ActivityViewState extends ConsumerState<AdminActivityView> {
                               if (i > 0)
                                 const Divider(
                                   height: 1,
-                                  color: Color(0xFFEEF0EC),
+                                  color: Color(0xFFECEEF0),
                                 ),
                               ActivityTile(
                                 e,

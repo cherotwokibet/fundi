@@ -431,7 +431,7 @@ class _Header extends StatelessWidget {
               : '$waiting new orders are waiting for you to confirm.',
           key: const Key('home-line'),
           style: TextStyle(
-            color: waiting == 0 ? const Color(0xFFCFE0D6) : Colors.white,
+            color: waiting == 0 ? const Color(0xFFD2D7DD) : Colors.white,
             fontWeight: waiting == 0 ? FontWeight.w400 : FontWeight.w700,
           ),
         ),
@@ -650,7 +650,7 @@ class _Bars extends StatelessWidget {
                   left: 0,
                   right: 0,
                   top: f * (h - 1),
-                  child: Container(height: 1, color: const Color(0xFFEFF1EC)),
+                  child: Container(height: 1, color: const Color(0xFFECEEF1)),
                 ),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
@@ -670,8 +670,8 @@ class _Bars extends StatelessWidget {
                               color: i == values.length - 1
                                   ? forest
                                   : v == 0
-                                  ? const Color(0xFFE4E8E1)
-                                  : const Color(0xFF8DB82E),
+                                  ? const Color(0xFFE1E4E8)
+                                  : const Color(0xFFF0913A),
                               borderRadius: const BorderRadius.vertical(
                                 top: Radius.circular(5),
                               ),
@@ -910,7 +910,7 @@ class _TodoRow extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
     child: Material(
-      color: hot ? lime : const Color(0xFFF6F7F3),
+      color: hot ? lime : const Color(0xFFF4F5F6),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: warn
@@ -1131,8 +1131,8 @@ class _TopRow extends StatelessWidget {
                       child: LinearProgressIndicator(
                         value: share.clamp(0.04, 1),
                         minHeight: 6,
-                        backgroundColor: const Color(0xFFEFF1EC),
-                        color: rank == 1 ? forest : const Color(0xFF8DB82E),
+                        backgroundColor: const Color(0xFFECEEF1),
+                        color: rank == 1 ? forest : const Color(0xFFF0913A),
                       ),
                     ),
                   ),
