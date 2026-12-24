@@ -464,6 +464,20 @@ listing sites people already use.
   later; `stores-paying`); a dark footer with aisle and order links and Back to top
   (`market-footer`, `market-top`). The page scrolls as one column, so every section
   is built at once.
+- Store page, part details and checkout, second pass (24 Dec 2026): the app's own
+  stand-in photos are workshop scenes, so `PartPhoto` now fills the frame with them
+  everywhere (grid, Order again, part details, cart, receipt); a shop's own photo is
+  still shown whole on white, and the full-screen viewer always shows the whole photo
+  (`whole: true`). A part card leads with the price in large green type, then the name,
+  what it fits (car icon), a stock dot ("38 in stock", "Only 2 left") and Add to cart;
+  the aisle label is gone from the card. On a laptop (1100 px and wider) the store's
+  aisles sit in a column left of the grid, each with a small photo and its count, the
+  chosen one shaded (`store-cat-all`, `store-cat-<code>`), with the car bar under
+  them; narrower screens keep the photo aisle row. Part details: the price is 32 px
+  green, with three promises under it (checked store, the store confirms first, pay
+  the store, not the app; `detail-trust`), and the add button runs the full width of
+  its column on laptop and phone. Checkout step titles, Order summary and the total
+  use the heading font, the total in green.
 - Store owner pages (sample, 23 Dec 2026): Sample: Kirinyaga Road Spares now has 8
   weeks of invented orders (27 past orders from 9 sample garages and mechanics, one
   cancelled), so its home chart, numbers, customers (5 regulars, Ngong Road Garage gone

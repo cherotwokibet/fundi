@@ -1399,9 +1399,14 @@ class PartPhoto extends ConsumerWidget {
     this.background = tint,
     this.radius = 8,
     this.height,
+    this.whole = false,
   });
   final String path;
   final double size;
+
+  /// Keep the whole photo in view even when it is one of the app's own
+  /// stand-ins, as in the full-screen viewer.
+  final bool whole;
 
   /// Taller or shorter than [size] wide. Square when null.
   final double? height;
@@ -1417,6 +1422,11 @@ class PartPhoto extends ConsumerWidget {
       future: ref.read(partsProvider).photoUrl(path),
       builder: (_, snap) {
         final url = snap.data ?? '';
+        // The app's own stand-in photos are workshop scenes, not parts on
+        // white: they fill the frame. A shop's photo is kept whole.
+        final fit = url.startsWith('assets/') && !whole
+            ? BoxFit.cover
+            : this.fit;
         return ClipRRect(
           borderRadius: BorderRadius.circular(radius),
           child: Container(

@@ -1966,6 +1966,130 @@ class _StorePageState extends ConsumerState<StorePage> {
       body: LayoutBuilder(
         builder: (context, box) {
           final wide = box.maxWidth >= 860;
+          // A laptop: aisles and the car in a column beside the parts.
+          final rail = box.maxWidth >= 1100;
+          List<Widget> catalogue() => [
+            const SizedBox(height: 16),
+            Row(
+              key: _gridKey,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        heading,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(
+                        loading && rows.isEmpty
+                            ? 'Loading…'
+                            : total == 1
+                            ? '1 part'
+                            : '$total parts',
+                        key: const Key('store-count'),
+                        style: const TextStyle(color: muted),
+                      ),
+                    ],
+                  ),
+                ),
+                _SortButton(
+                  sort: sort,
+                  onPick: (v) {
+                    sort = v;
+                    _load();
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (!loading && rows.isEmpty)
+              _NoMatch(
+                title: car != null
+                    ? 'Nothing here fits the ${car!.label}'
+                    : search.trim().isNotEmpty
+                    ? 'No parts match "${search.trim()}"'
+                    : 'No parts here yet',
+                body:
+                    'The store may still have it. Ask them, '
+                    'or widen the search.',
+                phone: s.phone,
+                onClearSearch: search.trim().isEmpty ? null : _clearSearch,
+                onClearCar: car == null
+                    ? null
+                    : () {
+                        setState(() => car = null);
+                        widget.onCar(null);
+                        _load();
+                      },
+                onAllAisles: category == null
+                    ? null
+                    : () {
+                        category = null;
+                        _load();
+                      },
+              )
+            else
+              AnimatedOpacity(
+                opacity: loading ? 0.55 : 1,
+                duration: const Duration(milliseconds: 120),
+                child: LayoutBuilder(
+                  builder: (context, c) {
+                    final cols = c.maxWidth >= 1100
+                        ? 5
+                        : c.maxWidth >= 860
+                        ? 4
+                        : c.maxWidth >= 600
+                        ? 3
+                        : 2;
+                    final gap = wide ? 14.0 : 10.0;
+                    final w = (c.maxWidth - gap * (cols - 1)) / cols;
+                    return Wrap(
+                      spacing: gap,
+                      runSpacing: gap,
+                      children: [
+                        for (final p in rows)
+                          SizedBox(
+                            width: w,
+                            child: _PartTile(
+                              p,
+                              car: car,
+                              qty: widget.cart.qtyOf(p.id),
+                              onOpen: () => _details(p),
+                              onAdd: () => _add(p),
+                              onQty: (n) => widget.cart.setQty(p.id, n),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            if (rows.length < total) ...[
+              const SizedBox(height: 18),
+              Center(
+                child: OutlinedButton(
+                  key: const Key('store-more'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(220, 48),
+                  ),
+                  onPressed: loading
+                      ? null
+                      : () {
+                          page++;
+                          _load(more: true);
+                        },
+                  child: Text('Show more · ${rows.length} of $total'),
+                ),
+              ),
+            ],
+          ];
           return Column(
             children: [
               _TopBar(
@@ -2053,7 +2177,7 @@ class _StorePageState extends ConsumerState<StorePage> {
                                 const _SectionTitle('Order again'),
                                 const SizedBox(height: 10),
                                 SizedBox(
-                                  height: 84,
+                                  height: 96,
                                   child: ListView.separated(
                                     scrollDirection: Axis.horizontal,
                                     itemCount: again.length,
@@ -2132,184 +2256,98 @@ class _StorePageState extends ConsumerState<StorePage> {
                                   ),
                                 ),
                               ],
-                              const SizedBox(height: 22),
-                              const _SectionTitle('Shop by aisle'),
-                              const SizedBox(height: 10),
-                              SizedBox(
-                                key: _aislesKey,
-                                height: wide ? 150 : 128,
-                                child: ListView(
-                                  scrollDirection: Axis.horizontal,
-                                  children: [
-                                    _AisleTile(
-                                      key: const Key('store-cat-all'),
-                                      label: 'All',
-                                      count: aisles.values.fold<int>(
-                                        0,
-                                        (a, b) => a + b,
-                                      ),
-                                      category: null,
-                                      on: category == null,
-                                      big: wide,
-                                      onTap: () {
-                                        category = null;
-                                        _load();
-                                      },
-                                    ),
-                                    for (final c in PartCategory.values)
-                                      if ((aisles[c] ?? 0) > 0)
-                                        _AisleTile(
-                                          key: Key('store-cat-${c.code}'),
-                                          label: c.label,
-                                          count: aisles[c]!,
-                                          category: c,
-                                          on: category == c,
-                                          big: wide,
-                                          onTap: () {
+                              if (rail)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 22),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      SizedBox(
+                                        width: 264,
+                                        child: _StoreRail(
+                                          key: _aislesKey,
+                                          aisles: aisles,
+                                          category: category,
+                                          onAisle: (c) {
                                             category = c;
                                             _load();
                                           },
-                                        ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 22),
-                              _CarBar(
-                                car: car,
-                                onPick: _pickCar,
-                                onClear: () {
-                                  setState(() => car = null);
-                                  widget.onCar(null);
-                                  _load();
-                                },
-                              ),
-                              const SizedBox(height: 16),
-                              Row(
-                                key: _gridKey,
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          heading,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 20,
-                                            fontWeight: FontWeight.w800,
+                                          car: _CarBar(
+                                            car: car,
+                                            onPick: _pickCar,
+                                            onClear: () {
+                                              setState(() => car = null);
+                                              widget.onCar(null);
+                                              _load();
+                                            },
                                           ),
                                         ),
-                                        Text(
-                                          loading && rows.isEmpty
-                                              ? 'Loading…'
-                                              : total == 1
-                                              ? '1 part'
-                                              : '$total parts',
-                                          key: const Key('store-count'),
-                                          style: const TextStyle(color: muted),
+                                      ),
+                                      const SizedBox(width: 24),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: catalogue(),
                                         ),
-                                      ],
-                                    ),
+                                      ),
+                                    ],
                                   ),
-                                  _SortButton(
-                                    sort: sort,
-                                    onPick: (v) {
-                                      sort = v;
-                                      _load();
-                                    },
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              if (!loading && rows.isEmpty)
-                                _NoMatch(
-                                  title: car != null
-                                      ? 'Nothing here fits the ${car!.label}'
-                                      : search.trim().isNotEmpty
-                                      ? 'No parts match "${search.trim()}"'
-                                      : 'No parts here yet',
-                                  body:
-                                      'The store may still have it. Ask them, '
-                                      'or widen the search.',
-                                  phone: s.phone,
-                                  onClearSearch: search.trim().isEmpty
-                                      ? null
-                                      : _clearSearch,
-                                  onClearCar: car == null
-                                      ? null
-                                      : () {
-                                          setState(() => car = null);
-                                          widget.onCar(null);
-                                          _load();
-                                        },
-                                  onAllAisles: category == null
-                                      ? null
-                                      : () {
+                                )
+                              else ...[
+                                const SizedBox(height: 22),
+                                const _SectionTitle('Shop by aisle'),
+                                const SizedBox(height: 10),
+                                SizedBox(
+                                  key: _aislesKey,
+                                  height: wide ? 150 : 128,
+                                  child: ListView(
+                                    scrollDirection: Axis.horizontal,
+                                    children: [
+                                      _AisleTile(
+                                        key: const Key('store-cat-all'),
+                                        label: 'All',
+                                        count: aisles.values.fold<int>(
+                                          0,
+                                          (a, b) => a + b,
+                                        ),
+                                        category: null,
+                                        on: category == null,
+                                        big: wide,
+                                        onTap: () {
                                           category = null;
                                           _load();
                                         },
-                                )
-                              else
-                                AnimatedOpacity(
-                                  opacity: loading ? 0.55 : 1,
-                                  duration: const Duration(milliseconds: 120),
-                                  child: LayoutBuilder(
-                                    builder: (context, c) {
-                                      final cols = c.maxWidth >= 1100
-                                          ? 5
-                                          : c.maxWidth >= 860
-                                          ? 4
-                                          : c.maxWidth >= 600
-                                          ? 3
-                                          : 2;
-                                      final gap = wide ? 14.0 : 10.0;
-                                      final w =
-                                          (c.maxWidth - gap * (cols - 1)) /
-                                          cols;
-                                      return Wrap(
-                                        spacing: gap,
-                                        runSpacing: gap,
-                                        children: [
-                                          for (final p in rows)
-                                            SizedBox(
-                                              width: w,
-                                              child: _PartTile(
-                                                p,
-                                                car: car,
-                                                qty: widget.cart.qtyOf(p.id),
-                                                onOpen: () => _details(p),
-                                                onAdd: () => _add(p),
-                                                onQty: (n) =>
-                                                    widget.cart.setQty(p.id, n),
-                                              ),
-                                            ),
-                                        ],
-                                      );
-                                    },
+                                      ),
+                                      for (final c in PartCategory.values)
+                                        if ((aisles[c] ?? 0) > 0)
+                                          _AisleTile(
+                                            key: Key('store-cat-${c.code}'),
+                                            label: c.label,
+                                            count: aisles[c]!,
+                                            category: c,
+                                            on: category == c,
+                                            big: wide,
+                                            onTap: () {
+                                              category = c;
+                                              _load();
+                                            },
+                                          ),
+                                    ],
                                   ),
                                 ),
-                              if (rows.length < total) ...[
-                                const SizedBox(height: 18),
-                                Center(
-                                  child: OutlinedButton(
-                                    key: const Key('store-more'),
-                                    style: OutlinedButton.styleFrom(
-                                      minimumSize: const Size(220, 48),
-                                    ),
-                                    onPressed: loading
-                                        ? null
-                                        : () {
-                                            page++;
-                                            _load(more: true);
-                                          },
-                                    child: Text(
-                                      'Show more · ${rows.length} of $total',
-                                    ),
-                                  ),
+                                const SizedBox(height: 22),
+                                _CarBar(
+                                  car: car,
+                                  onPick: _pickCar,
+                                  onClear: () {
+                                    setState(() => car = null);
+                                    widget.onCar(null);
+                                    _load();
+                                  },
                                 ),
+                                ...catalogue(),
                               ],
                               const SizedBox(height: 32),
                               _StoreFooter(s, wide: wide),
@@ -2333,6 +2371,117 @@ class _StorePageState extends ConsumerState<StorePage> {
         onOpen: _checkout,
         label: 'Review order',
       ),
+    );
+  }
+}
+
+/// On a laptop, beside the parts: every aisle with its count, then the car.
+class _StoreRail extends StatelessWidget {
+  const _StoreRail({
+    super.key,
+    required this.aisles,
+    required this.category,
+    required this.onAisle,
+    required this.car,
+  });
+  final Map<PartCategory, int> aisles;
+  final PartCategory? category;
+  final ValueChanged<PartCategory?> onAisle;
+  final Widget car;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget row(Key key, String label, int count, PartCategory? c) {
+      final on = category == c;
+      return Material(
+        color: on ? const Color(0xFFEAF2E4) : Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          key: key,
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => onAisle(c),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 7, 10, 7),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 36,
+                  height: 36,
+                  child: c == null
+                      ? Container(
+                          decoration: BoxDecoration(
+                            color: lime,
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: const Icon(
+                            Icons.grid_view_rounded,
+                            size: 18,
+                            color: forest,
+                          ),
+                        )
+                      : AislePhoto(c, radius: 9),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: on ? FontWeight.w800 : FontWeight.w600,
+                      color: on ? forest : ink,
+                    ),
+                  ),
+                ),
+                Text(
+                  '$count',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: on ? forest : muted,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.fromLTRB(8, 14, 8, 8),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: hairline),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                child: Text('Shop by aisle', style: heading(17)),
+              ),
+              row(
+                const Key('store-cat-all'),
+                'All parts',
+                aisles.values.fold<int>(0, (a, b) => a + b),
+                null,
+              ),
+              for (final c in PartCategory.values)
+                if ((aisles[c] ?? 0) > 0)
+                  row(Key('store-cat-${c.code}'), c.label, aisles[c]!, c),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        car,
+      ],
     );
   }
 }
@@ -3056,7 +3205,7 @@ class _StoreFooter extends StatelessWidget {
       children: [
         Text(
           'About ${s.name.replaceFirst('Sample: ', '')}',
-          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          style: heading(18),
         ),
         if (s.about != null)
           Padding(
@@ -3320,7 +3469,7 @@ String _stockText(PartListing p) => p.stockQty <= 0
     ? 'Out of stock'
     : p.stockQty <= 2
     ? 'Only ${p.stockQty} left'
-    : 'In stock · ${p.stockQty}';
+    : '${p.stockQty} in stock';
 
 Color _stockInk(PartListing p) => p.stockQty <= 0
     ? muted
@@ -3359,11 +3508,24 @@ class _PartTile extends StatelessWidget {
       fontWeight: FontWeight.w700,
       height: 1.3,
     );
-    const fitStyle = TextStyle(fontSize: 12.5, color: muted, height: 1.3);
+    Widget line(IconData icon, String text, {Color color = muted}) => Row(
+      children: [
+        Icon(icon, size: 15, color: color),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12.5, color: color, height: 1.3),
+          ),
+        ),
+      ],
+    );
     return Material(
       color: Colors.white,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         side: BorderSide(
           color: qty > 0 ? forest : hairline,
           width: qty > 0 ? 1.5 : 1,
@@ -3380,25 +3542,20 @@ class _PartTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 AspectRatio(
-                  aspectRatio: 1.1,
+                  aspectRatio: 1.25,
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      Container(
-                        color: p.photoPath == null ? forest : Colors.white,
-                        padding: p.photoPath == null
-                            ? EdgeInsets.zero
-                            : const EdgeInsets.all(10),
-                        child: p.photoPath == null
-                            ? AislePhoto(p.category, radius: 0)
-                            : PartPhoto(
-                                p.photoPath!,
-                                size: c.maxWidth,
-                                fit: BoxFit.contain,
-                                background: Colors.white,
-                                radius: 0,
-                              ),
-                      ),
+                      p.photoPath == null
+                          ? AislePhoto(p.category, radius: 0)
+                          : PartPhoto(
+                              p.photoPath!,
+                              size: c.maxWidth,
+                              height: c.maxWidth / 1.25,
+                              fit: BoxFit.contain,
+                              background: Colors.white,
+                              radius: 0,
+                            ),
                       Positioned(
                         left: 8,
                         top: 8,
@@ -3452,18 +3609,16 @@ class _PartTile extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        p.category.label.toUpperCase(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 10.5,
-                          letterSpacing: 0.6,
-                          fontWeight: FontWeight.w700,
-                          color: muted,
-                        ),
+                        kes(p.priceKes),
+                        style: heading(narrow ? 18 : 20, color: forest)
+                            .copyWith(
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
                       ),
-                      const SizedBox(height: 3),
-                      // Two lines kept for every name, so prices line up.
+                      const SizedBox(height: 2),
+                      // Two lines kept for every name, so the cards line up.
                       SizedBox(
                         height: scale.scale(14.5) * 1.3 * 2 + 2,
                         child: Text(
@@ -3473,38 +3628,42 @@ class _PartTile extends StatelessWidget {
                           style: titleStyle,
                         ),
                       ),
-                      SizedBox(
-                        height: scale.scale(12.5) * 1.3 + 2,
-                        child: Text(
-                          [
-                            p.fitment,
-                            if (p.partNumber != null) 'No. ${p.partNumber}',
-                          ].join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: fitStyle,
-                        ),
+                      const SizedBox(height: 6),
+                      line(
+                        Icons.directions_car_outlined,
+                        [
+                          p.fitment,
+                          if (p.partNumber != null) 'No. ${p.partNumber}',
+                        ].join(' · '),
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        kes(p.priceKes),
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          fontFeatures: [FontFeature.tabularFigures()],
-                        ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Container(
+                            width: 8,
+                            height: 8,
+                            margin: const EdgeInsets.symmetric(horizontal: 3.5),
+                            decoration: BoxDecoration(
+                              color: _stockInk(p),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              _stockText(p),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: _stockInk(p),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      Text(
-                        _stockText(p),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: _stockInk(p),
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 12),
                       if (out)
                         const SizedBox(
                           height: 42,
@@ -3547,6 +3706,30 @@ class _PartTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A small promise under a part's price.
+class _Trust extends StatelessWidget {
+  const _Trust(this.icon, this.text);
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(icon, size: 16, color: forest),
+      const SizedBox(width: 5),
+      Text(
+        text,
+        style: const TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          color: forest,
+        ),
+      ),
+    ],
+  );
 }
 
 class _Tag extends StatelessWidget {
@@ -3669,10 +3852,8 @@ class _AgainCard extends StatelessWidget {
                   fontSize: 13.5,
                 ),
               ),
-              Text(
-                kes(p.priceKes),
-                style: const TextStyle(fontSize: 13, color: muted),
-              ),
+              const SizedBox(height: 2),
+              Text(kes(p.priceKes), style: heading(15, color: forest)),
             ],
           ),
         ),
@@ -4148,7 +4329,10 @@ class _PartDetails extends ConsumerWidget {
             Text(
               kes(p.priceKes),
               key: const Key('detail-price'),
-              style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
+              style: heading(
+                32,
+                color: forest,
+              ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
             ),
             Padding(
               padding: const EdgeInsets.only(bottom: 5),
@@ -4171,7 +4355,20 @@ class _PartDetails extends ConsumerWidget {
               style: const TextStyle(color: muted, fontSize: 13),
             ),
           ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
+        // What a buyer checks before trusting a part from a store: true for
+        // every part here.
+        const Wrap(
+          key: Key('detail-trust'),
+          spacing: 14,
+          runSpacing: 6,
+          children: [
+            _Trust(Icons.verified_outlined, 'Checked store'),
+            _Trust(Icons.task_alt_rounded, 'The store confirms first'),
+            _Trust(Icons.payments_outlined, 'Pay the store, not the app'),
+          ],
+        ),
+        const SizedBox(height: 14),
         fitBox,
         if (p.description != null && p.description!.trim().isNotEmpty) ...[
           const SizedBox(height: 18),
@@ -4257,6 +4454,7 @@ class _PartDetails extends ConsumerWidget {
             const SizedBox(width: 28),
             Expanded(
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Expanded(
                     child: SingleChildScrollView(
@@ -4275,6 +4473,7 @@ class _PartDetails extends ConsumerWidget {
     }
     return SafeArea(
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
             child: SingleChildScrollView(
@@ -4582,6 +4781,7 @@ class _PhotoViewerState extends State<_PhotoViewer> {
                   size: c.maxWidth,
                   height: c.maxHeight,
                   fit: BoxFit.contain,
+                  whole: true,
                   background: Colors.black,
                   radius: 0,
                 ),
@@ -5593,10 +5793,7 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Order summary',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-              ),
+              Text('Order summary', style: heading(19)),
               const SizedBox(height: 4),
               Text(
                 'From ${s.name}',
@@ -6258,15 +6455,7 @@ class _Step extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
+            Expanded(child: Text(title, style: heading(19))),
             ?trailing,
           ],
         ),
@@ -6299,10 +6488,9 @@ class _Sum extends StatelessWidget {
         ),
         Text(
           v,
-          style: TextStyle(
-            fontWeight: bold ? FontWeight.w800 : FontWeight.w600,
-            fontSize: bold ? 17 : 14,
-          ),
+          style: bold
+              ? heading(22, color: forest)
+              : const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
         ),
       ],
     ),
