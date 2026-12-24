@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/provider_repository.dart';
 import '../state/app_state.dart';
-import 'theme.dart';
+import 'owner_theme.dart';
 
 /// On the home screen after a finished job: "How did they do?" One tap on a
 /// star, an optional comment, Send. Easy to skip; it never blocks anything.

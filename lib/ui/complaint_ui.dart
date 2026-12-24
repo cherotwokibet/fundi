@@ -5,7 +5,7 @@ import '../data/provider_repository.dart';
 import '../models/complaint.dart';
 import '../models/trade.dart';
 import '../state/app_state.dart';
-import 'theme.dart';
+import 'owner_theme.dart';
 import 'widgets.dart';
 
 /// "Report a problem": the owner says what went wrong in their own words and
@@ -115,7 +115,7 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
   Widget build(BuildContext context) {
     final field = OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
-      borderSide: const BorderSide(color: Color(0xFFC9CCD0)),
+      borderSide: const BorderSide(color: Color(0xFFC9D0CA)),
     );
     InputDecoration deco(String label, {String? hint, String? helper}) =>
         InputDecoration(

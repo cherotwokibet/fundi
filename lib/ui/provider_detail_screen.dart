@@ -5,7 +5,7 @@ import '../data/provider_repository.dart';
 import '../models/service_provider.dart';
 import '../state/app_state.dart';
 import 'provider_card.dart';
-import 'theme.dart';
+import 'owner_theme.dart';
 import 'widgets.dart';
 
 /// Profile: who they are, what it costs, exactly what "checked" covers,
@@ -71,7 +71,7 @@ class _State extends ConsumerState<ProviderDetailScreen> {
                     Text(
                       '${p.isMobile ? 'Comes to you' : 'Garage'} · '
                       '${p.area} · ${p.distanceKm} km away',
-                      style: const TextStyle(color: Color(0xFFD2D7DD)),
+                      style: const TextStyle(color: Color(0xFFCFE0D6)),
                     ),
                   ],
                 ),

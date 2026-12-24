@@ -5,7 +5,7 @@ import '../models/service_provider.dart';
 import '../state/app_state.dart';
 import 'location_bar.dart';
 import 'provider_card.dart';
-import 'theme.dart';
+import 'owner_theme.dart';
 import 'widgets.dart';
 
 enum _Filter { all, free, mobile, garage }

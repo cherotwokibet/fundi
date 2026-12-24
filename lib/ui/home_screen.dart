@@ -10,7 +10,7 @@ import 'request_status_screen.dart';
 import 'safety_sheet.dart';
 import 'photos.dart';
 import 'provider_card.dart';
-import 'theme.dart';
+import 'owner_theme.dart';
 import 'widgets.dart';
 import 'complaint_ui.dart';
 import 'rate_card.dart';
@@ -18,8 +18,16 @@ import 'rate_card.dart';
 /// The whole product on one screen: two actions, no login, no categories.
 /// Phone: one column, with the main button low, in thumb reach.
 /// Wide window (desktop, tablet on its side): two columns.
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
+
+  // The owner look (forest and lime) covers this screen and its sheets.
+  @override
+  Widget build(BuildContext context) => const OwnerTheme(child: _Home());
+}
+
+class _Home extends ConsumerWidget {
+  const _Home();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -28,8 +36,7 @@ class HomeScreen extends ConsumerWidget {
     final sample = ref.watch(sampleModeProvider);
     final open = ref.watch(openRequestProvider).value;
     void go(Widget screen) =>
-        Navigator.of(context)
-            .push(MaterialPageRoute<void>(builder: (_) => screen));
+        Navigator.of(context).push(ownerRoute<void>(screen));
 
     final header = _Header(
       hasOpenRequest: open != null,
@@ -653,7 +660,7 @@ class _Hero extends StatelessWidget {
                 const Text(
                   "You don't need to know what's wrong. A checked mechanic nearby will sort it out.",
                   style: TextStyle(
-                    color: Color(0xFFE4E7EB),
+                    color: Color(0xFFE4EBE6),
                     fontSize: 16,
                     height: 1.45,
                   ),
@@ -892,7 +899,7 @@ class _Footer extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Text(
             label,
-            style: const TextStyle(color: Color(0xFFDDE1E5), fontSize: 15),
+            style: const TextStyle(color: Color(0xFFDCE6E0), fontSize: 15),
           ),
         ),
       ),
@@ -912,7 +919,7 @@ class _Footer extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(color: Color(0xFFDDE1E5), fontSize: 14),
+              style: const TextStyle(color: Color(0xFFDCE6E0), fontSize: 14),
             ),
           ),
         ],
@@ -959,7 +966,7 @@ class _Footer extends StatelessWidget {
                     const Text(
                       'Checked mechanics and garages across Nairobi, '
                       'one call away.',
-                      style: TextStyle(color: Color(0xFFDDE1E5), fontSize: 15),
+                      style: TextStyle(color: Color(0xFFDCE6E0), fontSize: 15),
                     ),
                   ],
                 ),
@@ -1016,7 +1023,7 @@ class _Footer extends StatelessWidget {
           const SizedBox(height: 16),
           const Text(
             '© 2026 Fundi · No sign-up needed to call a mechanic',
-            style: TextStyle(color: Color(0xFFB9C0C8), fontSize: 13),
+            style: TextStyle(color: Color(0xFFB9C8C0), fontSize: 13),
           ),
         ],
       ),

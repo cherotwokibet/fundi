@@ -5,7 +5,7 @@ import '../data/provider_repository.dart';
 import '../models/service_provider.dart';
 import '../state/app_state.dart';
 import 'provider_detail_screen.dart';
-import 'theme.dart';
+import 'owner_theme.dart';
 import 'widgets.dart';
 
 /// Logs the tap, opens the phone dialer, then asks one question afterwards.
@@ -89,7 +89,7 @@ class ProviderAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     return CircleAvatar(
       radius: radius,
-      backgroundColor: const Color(0xFFE5E8EC),
+      backgroundColor: const Color(0xFFE2EFEA),
       foregroundImage: provider.photoUrl == null
           ? null
           : NetworkImage(provider.photoUrl!),
@@ -151,9 +151,9 @@ class ProviderCard extends ConsumerWidget {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => ProviderDetailScreen(p)),
-        ),
+        onTap: () =>
+            Navigator.of(context)
+                .push(ownerRoute<void>(ProviderDetailScreen(p))),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -304,7 +304,7 @@ class _CardBand extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [Color(0xFF2D343C), forest, Color(0xFF171B1F)],
+                  colors: [Color(0xFF1F4A39), forest, Color(0xFF0F271E)],
                 ),
               ),
               child: Stack(

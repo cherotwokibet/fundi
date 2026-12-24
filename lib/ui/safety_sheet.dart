@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../state/app_state.dart';
-import 'theme.dart';
+import 'owner_theme.dart';
 import 'widgets.dart';
 
 /// Emergency numbers in Kenya. 999 and 112 reach police and general

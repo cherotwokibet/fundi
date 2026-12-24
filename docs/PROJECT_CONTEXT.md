@@ -509,6 +509,16 @@ listing sites people already use.
   amber or grey, so it no longer looks like an orange button. Checked in the browser
   for every role: owner home, Find a mechanic, the mechanic's Today page (laptop and
   phone), parts market, a store page and the admin overview. Layouts did not change.
+- Car owners back on forest and lime (24 Dec 2026). The owner said the workshop colours
+  looked wrong for car owners, so the owner side (home, Find a mechanic, Mechanics
+  nearby, mechanic details, waiting and quote, safety, complaint and rating sheets,
+  location) is exactly as before the change. Mechanics, garages, parts shops and the
+  admin keep graphite and orange. How: owner screens import `lib/ui/owner_theme.dart`
+  (the old colours under the usual names, `OwnerTheme`, `ownerRoute`); `HomeScreen`
+  wraps itself in `OwnerTheme`, and owner screens open each other with `ownerRoute`, so
+  pages and sheets opened from them keep the owner look. `BigButton` and `ActionTile`
+  take their colours from the `Brand` theme extension. A new owner screen must import
+  owner_theme.dart and be opened with `ownerRoute`.
 - Store owner pages (sample, 23 Dec 2026): Sample: Kirinyaga Road Spares now has 8
   weeks of invented orders (27 past orders from 9 sample garages and mechanics, one
   cancelled), so its home chart, numbers, customers (5 regulars, Ngong Road Garage gone

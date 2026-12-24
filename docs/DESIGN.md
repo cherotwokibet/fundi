@@ -28,6 +28,14 @@ Full reasoning and before/after screens: https://claude.ai/artifact/SngcAzUst8vE
 
 ## Palette (`lib/ui/theme.dart`)
 
+Two looks (24 Dec 2026). **Car owners** keep the forest green and lime on the warm
+off-white page (`#17392C`, `#D8F27E`, `#F8F6F1`): owners preferred it, and it reads as
+calm and safe. **Mechanics, garages, parts shops and the admin** use the workshop look
+below (graphite and safety orange). Owner screens import `owner_theme.dart`, which gives
+the owner colours the usual names (`forest`, `lime`, `page`...), and open in
+`OwnerTheme` / `ownerRoute`. Shared widgets (BigButton, ActionTile) read `Brand.of(context)`,
+so they follow whichever look they are in. The table is the workshop look.
+
 | Name | Colour | Used for | Contrast |
 | --- | --- | --- | --- |
 | forest (graphite) | `#1E2329` | Hero card, dark buttons, text on orange | White on it 15.8:1 |

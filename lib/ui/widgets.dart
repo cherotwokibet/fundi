@@ -54,14 +54,15 @@ class BigButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final b = Brand.of(context);
     final (bg, fg, side) = switch (kind) {
-      ButtonKind.lime => (lime, forest, BorderSide.none),
-      ButtonKind.forest => (forest, Colors.white, BorderSide.none),
-      ButtonKind.tint => (tint, ink, const BorderSide(color: hairline)),
+      ButtonKind.lime => (b.accent, b.dark, BorderSide.none),
+      ButtonKind.forest => (b.dark, Colors.white, BorderSide.none),
+      ButtonKind.tint => (b.tint, b.ink, BorderSide(color: b.hairline)),
       ButtonKind.outline => (
         Colors.white,
-        forest,
-        const BorderSide(color: forest, width: 1.5),
+        b.dark,
+        BorderSide(color: b.dark, width: 1.5),
       ),
     };
     return FilledButton(
@@ -123,11 +124,13 @@ class ActionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final b = Brand.of(context);
+    final forest = b.dark, lime = b.accent;
     return Material(
-      color: primary ? lime : tint,
+      color: primary ? lime : b.tint,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: primary ? BorderSide.none : const BorderSide(color: hairline),
+        side: primary ? BorderSide.none : BorderSide(color: b.hairline),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
@@ -155,7 +158,7 @@ class ActionTile extends StatelessWidget {
                     children: [
                       Text(
                         title,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: forest,
                           fontSize: 18,
                           fontWeight: FontWeight.w700,
@@ -164,7 +167,7 @@ class ActionTile extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         subtitle,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: forest,
                           fontSize: 14,
                           height: 1.3,
@@ -174,7 +177,7 @@ class ActionTile extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                const Icon(Icons.arrow_forward_rounded, color: forest),
+                Icon(Icons.arrow_forward_rounded, color: forest),
               ],
             ),
           ),

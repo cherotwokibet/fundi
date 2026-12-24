@@ -10,7 +10,7 @@ import 'browse_screen.dart';
 import 'location_bar.dart';
 import 'provider_card.dart';
 import 'request_status_screen.dart';
-import 'theme.dart';
+import 'owner_theme.dart';
 import 'widgets.dart';
 
 /// "Find Me a Mechanic": one choice, an optional note, then the best match.
@@ -172,9 +172,7 @@ class _State extends ConsumerState<FindScreen> {
             providerId: p.id,
           );
       ref.read(requestVersionProvider.notifier).bump();
-      navigator.pushReplacement(
-        MaterialPageRoute<void>(builder: (_) => const RequestStatusScreen()),
-      );
+      navigator.pushReplacement(ownerRoute<void>(const RequestStatusScreen()));
     } on RequestLimitException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     } catch (_) {
@@ -330,11 +328,11 @@ class _State extends ConsumerState<FindScreen> {
               fillColor: Colors.white,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
-                borderSide: const BorderSide(color: Color(0xFFC9CCD0)),
+                borderSide: const BorderSide(color: Color(0xFFC9D0CA)),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
-                borderSide: const BorderSide(color: Color(0xFFC9CCD0)),
+                borderSide: const BorderSide(color: Color(0xFFC9D0CA)),
               ),
             ),
           ),
@@ -454,9 +452,9 @@ class _State extends ConsumerState<FindScreen> {
             const SizedBox(height: 20),
             BigButton(
               label: 'See all mechanics nearby',
-              onPressed: () => Navigator.of(context).pushReplacement(
-                MaterialPageRoute<void>(builder: (_) => const BrowseScreen()),
-              ),
+              onPressed: () =>
+                  Navigator.of(context)
+                      .pushReplacement(ownerRoute<void>(const BrowseScreen())),
             ),
             TextButton(
               onPressed: () => setState(() => matches = null),
@@ -534,9 +532,9 @@ class _State extends ConsumerState<FindScreen> {
           const SizedBox(height: 4),
           TextButton(
             key: const Key('see-others'),
-            onPressed: () => Navigator.of(context).pushReplacement(
-              MaterialPageRoute<void>(builder: (_) => const BrowseScreen()),
-            ),
+            onPressed: () =>
+                Navigator.of(context)
+                    .pushReplacement(ownerRoute<void>(const BrowseScreen())),
             child: Text(
               others > 0
                   ? 'Not this one? See $others more free nearby'
@@ -768,7 +766,7 @@ class _ModeTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? const Color(0xFFF0F2F4) : Colors.white,
+      color: selected ? const Color(0xFFF1F5EF) : Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
         side: BorderSide(
@@ -802,7 +800,7 @@ class _ModeTile extends StatelessWidget {
               ),
               Icon(
                 selected ? Icons.radio_button_checked : Icons.radio_button_off,
-                color: selected ? brandGreen : const Color(0xFF9A9FA5),
+                color: selected ? brandGreen : const Color(0xFF9AA5A0),
               ),
             ],
           ),

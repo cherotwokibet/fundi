@@ -10,7 +10,7 @@ import '../state/app_state.dart';
 import 'browse_screen.dart';
 import 'complaint_ui.dart';
 import 'quote_screen.dart';
-import 'theme.dart';
+import 'owner_theme.dart';
 import 'widgets.dart';
 
 /// "My repair": what happened to the owner's request. Every state has a way
@@ -100,8 +100,7 @@ class _State extends ConsumerState<RequestStatusScreen> {
   }
 
   void _others() =>
-      Navigator.of(context)
-          .push(MaterialPageRoute<void>(builder: (_) => const BrowseScreen()));
+      Navigator.of(context).push(ownerRoute<void>(const BrowseScreen()));
 
   Future<void> _done(OwnerRequest r) async {
     final navigator = Navigator.of(context);
@@ -348,7 +347,7 @@ class _Badge extends StatelessWidget {
       width: 112,
       height: 112,
       decoration: BoxDecoration(
-        color: const Color(0x59FF8F1F),
+        color: const Color(0x59D8F27E),
         shape: BoxShape.circle,
       ),
       alignment: Alignment.center,
@@ -377,7 +376,7 @@ class _Step extends StatelessWidget {
         children: [
           Icon(
             done ? Icons.check_circle : Icons.radio_button_unchecked,
-            color: done ? forest : const Color(0xFF7C8187),
+            color: done ? forest : const Color(0xFF7C8782),
             size: 24,
           ),
           const SizedBox(width: 12),

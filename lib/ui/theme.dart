@@ -29,6 +29,58 @@ const alertFill = Color(0xFFFBE9E7);
 // Work consoles (admin, garage board, shop orders) sit on a slightly darker page.
 const consolePage = Color(0xFFEEF0F2);
 
+// The car owner side keeps its own look: forest green and lime on a warm
+// off-white page (owners preferred it). Owner screens import
+// owner_theme.dart, which gives these the usual names.
+const ownerForest = Color(0xFF17392C);
+const ownerLime = Color(0xFFD8F27E);
+const ownerPage = Color(0xFFF8F6F1);
+const ownerInk = Color(0xFF14211D);
+const ownerMuted = Color(0xFF55625D);
+const ownerTint = Color(0xFFE6ECE4);
+const ownerHairline = Color(0xFFDEE3DC);
+
+/// The brand colours shared widgets (BigButton, ActionTile) read, so the
+/// same widget is orange in the workshop and lime on the owner side.
+class Brand extends ThemeExtension<Brand> {
+  const Brand({
+    required this.dark,
+    required this.accent,
+    required this.tint,
+    required this.hairline,
+    required this.ink,
+    required this.muted,
+  });
+  final Color dark, accent, tint, hairline, ink, muted;
+
+  // The same values as forest, lime, tint, hairline, ink and muted above.
+  static const workshop = Brand(
+    dark: Color(0xFF1E2329),
+    accent: Color(0xFFFF8F1F),
+    tint: Color(0xFFE6E9ED),
+    hairline: Color(0xFFDCE0E5),
+    ink: Color(0xFF15191E),
+    muted: Color(0xFF58606A),
+  );
+  static const owner = Brand(
+    dark: ownerForest,
+    accent: ownerLime,
+    tint: ownerTint,
+    hairline: ownerHairline,
+    ink: ownerInk,
+    muted: ownerMuted,
+  );
+
+  static Brand of(BuildContext context) =>
+      Theme.of(context).extension<Brand>() ?? workshop;
+
+  @override
+  Brand copyWith() => this;
+
+  @override
+  Brand lerp(Brand? other, double t) => t < 0.5 ? this : (other ?? this);
+}
+
 // Older names, still used by the mechanic and admin screens.
 const brandGreen = forest;
 const callGreen = forest;
@@ -43,22 +95,25 @@ TextStyle heading(double size, {Color color = ink}) => TextStyle(
   color: color,
 );
 
-ThemeData buildTheme() {
+/// [brand] and [page] default to the workshop look; owner screens pass
+/// [Brand.owner] and [ownerPage].
+ThemeData buildTheme({Brand brand = Brand.workshop, Color page = page}) {
   final scheme = ColorScheme.fromSeed(
-    seedColor: forest,
-    primary: forest,
+    seedColor: brand.dark,
+    primary: brand.dark,
     surface: page,
-    onSurface: ink,
-    onSurfaceVariant: muted,
+    onSurface: brand.ink,
+    onSurfaceVariant: brand.muted,
     error: danger,
   );
   return ThemeData(
     colorScheme: scheme,
     scaffoldBackgroundColor: page,
     useMaterial3: true,
-    appBarTheme: const AppBarTheme(
+    extensions: [brand],
+    appBarTheme: AppBarTheme(
       backgroundColor: page,
-      foregroundColor: ink,
+      foregroundColor: brand.ink,
       elevation: 0,
       scrolledUnderElevation: 1,
     ),
@@ -68,7 +123,7 @@ ThemeData buildTheme() {
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: const BorderSide(color: hairline),
+        side: BorderSide(color: brand.hairline),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
@@ -81,14 +136,14 @@ ThemeData buildTheme() {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(0, 48),
-        foregroundColor: forest,
+        foregroundColor: brand.dark,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         minimumSize: const Size(48, 48),
-        foregroundColor: forest,
+        foregroundColor: brand.dark,
         textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
       ),
     ),
