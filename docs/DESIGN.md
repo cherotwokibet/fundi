@@ -46,6 +46,14 @@ it says "look here" on a dark or grey page. Green is kept only for what means go
 stock, available, fits, WhatsApp), so it never competes with the orange button. Orange is
 never used as text on white (2.3:1); on white it is a fill with graphite text.
 
+Orange, not yellow (decided 24 Dec 2026): in the safety-colour standards (ANSI Z535.1,
+ISO 3864) yellow means "caution", and in this app amber already means warnings and
+"Busy", so a yellow main button would look like a warning. Yellow is also unreadable
+on white and is MTN's colour in East Africa. Orange is the colour people pick most for
+speed, which fits "my car broke down, help now". Orange can read as cheap on its own;
+the graphite (grey reads as quality) carries most of the page, so orange stays small:
+one button, badges, a dot.
+
 The mechanic's Available / Busy / Offline switch lights the chosen one in its own colour
 (green, amber, grey, with graphite text), so it reads the same way owners see it.
 
