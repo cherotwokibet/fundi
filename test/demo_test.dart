@@ -665,7 +665,7 @@ void main() {
     });
 
     testWidgets('UAT: a mechanic shopping in the parts stores', (tester) async {
-      await pump(tester);
+      final w = await pump(tester);
       await asRole(tester, DemoRole.buyer);
       expect(find.textContaining('Sample: Ngara Tyres & Wheels'), findsWidgets);
       expect(find.textContaining('Sample: Westlands Euro Parts'), findsWidgets);
@@ -676,11 +676,25 @@ void main() {
         of: row,
         matching: find.byWidgetPredicate(
           (w) =>
+              w is InkWell &&
               w.key is ValueKey<String> &&
               (w.key! as ValueKey<String>).value.startsWith('in-stock-'),
         ),
       );
-      expect(first, findsNWidgets(4));
+      // A row that scrolls: four or more cards built, the first four from
+      // four different stores, each saying what it fits and how many are left.
+      expect(first, findsAtLeastNWidgets(4));
+      final ids = [
+        for (final e in first.evaluate().take(4))
+          ((e.widget.key! as ValueKey<String>).value.substring(9)),
+      ];
+      final shops = {
+        for (final id in ids)
+          w.directory.parts.firstWhere((p) => p.id == id).shopId,
+      };
+      expect(shops, hasLength(4));
+      expect(find.byKey(Key('in-stock-fits-${ids.first}')), findsOneWidget);
+      expect(find.byKey(Key('in-stock-qty-${ids.first}')), findsOneWidget);
       await tester.ensureVisible(first.first);
       await tester.tap(first.first);
       await tester.pumpAndSettle();

@@ -23,8 +23,12 @@ class PartsMarketScreen extends ConsumerStatefulWidget {
     required this.access,
     this.aisle,
     this.query,
+    this.make,
   });
   final TradeAccess access;
+
+  /// Open already showing parts for this car make (from the stores page).
+  final String? make;
 
   /// Open already searching for this (from a part on the stores page).
   final String? query;
@@ -38,7 +42,7 @@ class PartsMarketScreen extends ConsumerStatefulWidget {
 
 class _MarketState extends ConsumerState<PartsMarketScreen> {
   late final query = TextEditingController(text: widget.query);
-  final make = TextEditingController();
+  late final make = TextEditingController(text: widget.make);
   late Future<List<PartListing>> results = _load();
 
   /// The garage or mechanic listing orders are placed for.
@@ -2971,6 +2975,31 @@ class InStockCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = part;
+    final low = p.stockQty <= 2;
+    Widget chip(String text, {IconData? icon}) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 13, color: forest),
+            const SizedBox(width: 4),
+          ],
+          Text(
+            text,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: forest,
+            ),
+          ),
+        ],
+      ),
+    );
     return Material(
       color: Colors.white,
       shape: RoundedRectangleBorder(
@@ -2986,65 +3015,101 @@ class InStockCard extends StatelessWidget {
           children: [
             _CardPhoto(
               p,
-              badge: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(99),
-                ),
-                child: Text(
-                  p.condition.label,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: forest,
-                  ),
-                ),
+              badge: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  chip('Checked store', icon: Icons.verified_outlined),
+                  chip(p.condition.label),
+                ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'KES ${_money(p.priceKes)}',
-                    style: heading(21, color: forest),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    p.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      height: 1.25,
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'KES ${_money(p.priceKes)}',
+                      style: heading(21, color: forest),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.storefront_outlined,
-                        size: 16,
-                        color: muted,
+                    const SizedBox(height: 4),
+                    Text(
+                      p.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        height: 1.25,
                       ),
-                      const SizedBox(width: 5),
-                      Expanded(
-                        child: Text(
-                          [
-                            p.shopName,
-                            if (p.shopArea.isNotEmpty) p.shopArea,
-                          ].join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: muted, fontSize: 13),
+                    ),
+                    const SizedBox(height: 8),
+                    _CardLine(
+                      Icons.directions_car_outlined,
+                      p.fitment,
+                      key: Key('in-stock-fits-${p.id}'),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          margin: const EdgeInsets.symmetric(horizontal: 4),
+                          decoration: BoxDecoration(
+                            color: low
+                                ? const Color(0xFFC77700)
+                                : const Color(0xFF2E8B57),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          low
+                              ? 'Only ${p.stockQty} left'
+                              : '${p.stockQty} in stock',
+                          key: Key('in-stock-qty-${p.id}'),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: low ? warnInk : const Color(0xFF1E6B43),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    _CardLine(
+                      Icons.storefront_outlined,
+                      [
+                        p.shopName,
+                        if (p.shopArea.isNotEmpty) p.shopArea,
+                      ].join(' · '),
+                    ),
+                    const Spacer(),
+                    const SizedBox(height: 10),
+                    // The whole card opens Compare prices; the button says so.
+                    IgnorePointer(
+                      child: Container(
+                        height: 38,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: hairline),
+                          color: const Color(0xFFF6F8F4),
+                        ),
+                        child: const Text(
+                          'Compare prices',
+                          style: TextStyle(
+                            color: forest,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
@@ -3062,4 +3127,27 @@ class InStockCard extends StatelessWidget {
     }
     return '$b';
   }
+}
+
+/// One muted line with an icon, cut to fit.
+class _CardLine extends StatelessWidget {
+  const _CardLine(this.icon, this.text, {super.key});
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Icon(icon, size: 16, color: muted),
+      const SizedBox(width: 6),
+      Expanded(
+        child: Text(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: muted, fontSize: 13),
+        ),
+      ),
+    ],
+  );
 }

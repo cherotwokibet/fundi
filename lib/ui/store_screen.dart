@@ -10,6 +10,7 @@ import '../models/trade.dart';
 import '../state/app_state.dart';
 import 'admin_activity.dart' show whenText;
 import 'admin_screen.dart' show PhoneActions, AdminEmpty;
+import 'market_sections.dart';
 import 'parts_screen.dart';
 import 'photos.dart';
 import 'theme.dart';
@@ -333,7 +334,42 @@ class _DirectoryState extends ConsumerState<StoreDirectory> {
   void dispose() {
     debounce?.cancel();
     findText.dispose();
+    scroll.dispose();
     super.dispose();
+  }
+
+  final scroll = ScrollController();
+
+  /// Compare prices for a part, a make, or both.
+  void _findParts(String part, String make) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => PartsMarketScreen(
+        access: widget.access,
+        query: part.isEmpty ? null : part,
+        make: make.isEmpty ? null : make,
+      ),
+    ),
+  );
+
+  /// Parts for the row: one per store and aisle first, so the row shows the
+  /// spread of what is on offer, then the rest.
+  static List<PartListing> _spread(List<PartListing> parts) {
+    final stores = <String>{};
+    final aisles = <PartCategory>{};
+    final first = <PartListing>[];
+    for (final p in parts) {
+      if (p.stockQty <= 0) continue;
+      if (!stores.contains(p.shopId) && !aisles.contains(p.category)) {
+        first.add(p);
+        stores.add(p.shopId);
+        aisles.add(p.category);
+      }
+    }
+    return [
+      ...first,
+      for (final p in parts)
+        if (p.stockQty > 0 && !first.contains(p)) p,
+    ].take(12).toList();
   }
 
   void _searchAll([PartCategory? aisle]) => Navigator.of(context).push(
@@ -493,7 +529,7 @@ class _DirectoryState extends ConsumerState<StoreDirectory> {
                       wide ? 16 : 4,
                       8,
                       wide ? 24 : 8,
-                      10,
+                      4,
                     ),
                     child: Column(
                       children: [
@@ -511,6 +547,43 @@ class _DirectoryState extends ConsumerState<StoreDirectory> {
                             ] else
                               const Spacer(),
                             ?orders,
+                            const SizedBox(width: 4),
+                            ListenableBuilder(
+                              listenable: widget.cart,
+                              builder: (context, _) {
+                                final n = widget.cart.count;
+                                return IconButton(
+                                  key: const Key('store-cart'),
+                                  tooltip: n == 0
+                                      ? 'Cart is empty'
+                                      : 'Open cart',
+                                  onPressed: () {
+                                    final st = widget.cart.store;
+                                    if (st != null && n > 0) {
+                                      widget.onOpen(st.slug);
+                                      return;
+                                    }
+                                    ScaffoldMessenger.of(context)
+                                      ..hideCurrentSnackBar()
+                                      ..showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Your cart is empty. Add a part from a store.',
+                                          ),
+                                        ),
+                                      );
+                                  },
+                                  icon: Badge(
+                                    isLabelVisible: n > 0,
+                                    label: Text('$n'),
+                                    backgroundColor: forest,
+                                    child: const Icon(
+                                      Icons.shopping_cart_outlined,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
                           ],
                         ),
                         if (!wide)
@@ -518,386 +591,365 @@ class _DirectoryState extends ConsumerState<StoreDirectory> {
                             padding: const EdgeInsets.fromLTRB(6, 8, 0, 0),
                             child: searchAll,
                           ),
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(wide ? 0 : 2, 6, 0, 0),
+                          child: MarketNav(
+                            onAisle: _searchAll,
+                            onAll: _searchAll,
+                          ),
+                        ),
                       ],
                     ),
                   ),
                 ),
               ),
               Expanded(
-                child: ListView(
-                  padding: EdgeInsets.zero,
-                  children: [
-                    ContentWidth(
-                      max: 1240,
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(pad, pad, pad, 32),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            PhotoBanner(
-                              photo: Photos.partsShelves,
-                              height: wide ? 230 : 180,
-                              radius: 22,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    'Spare parts from\nchecked Nairobi stores',
-                                    style: heading(
-                                      wide ? 36 : 24,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    buyer == null
-                                        ? 'Admins can look around. Orders are placed by garages and mechanics.'
-                                        : 'Shopping for ${buyer.orgName}. Only checked garages and mechanics can see these stores.',
-                                    style: const TextStyle(
-                                      color: Color(0xFFDCE8E0),
-                                      height: 1.4,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 14),
-                                  Wrap(
-                                    spacing: 10,
-                                    runSpacing: 10,
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    children: [
-                                      FilledButton.icon(
-                                        style: FilledButton.styleFrom(
-                                          backgroundColor: lime,
-                                          foregroundColor: forest,
-                                          minimumSize: const Size(0, 46),
-                                        ),
-                                        onPressed: _searchAll,
-                                        icon: const Icon(Icons.compare_arrows),
-                                        label: const Text('Compare prices'),
-                                      ),
-                                      FutureBuilder<List<Store>>(
-                                        future: stores,
-                                        builder: (context, snap) {
-                                          final l = snap.data;
-                                          if (l == null || l.isEmpty) {
-                                            return const SizedBox.shrink();
-                                          }
-                                          final parts = l.fold(
-                                            0,
-                                            (a, s) => a + s.partsCount,
-                                          );
-                                          final deliver = l
-                                              .where((s) => s.delivers)
-                                              .length;
-                                          return Text(
-                                            '${l.length} ${l.length == 1 ? 'store' : 'stores'}'
-                                            ' · $parts parts in stock'
-                                            ' · $deliver with delivery',
-                                            key: const Key('stores-facts'),
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          );
-                                        },
-                                      ),
-                                    ],
-                                  ),
-                                ],
+                child: SingleChildScrollView(
+                  controller: scroll,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      MarketHero(
+                        wide: wide,
+                        line: buyer == null
+                            ? 'Admins can look around. Orders are placed by garages and mechanics.'
+                            : 'Shopping for ${buyer.orgName}. Only checked garages and mechanics can see these stores.',
+                        facts: FutureBuilder<List<Store>>(
+                          future: stores,
+                          builder: (context, snap) {
+                            final l = snap.data;
+                            if (l == null || l.isEmpty) {
+                              return const SizedBox.shrink();
+                            }
+                            final parts = l.fold(0, (a, s) => a + s.partsCount);
+                            final deliver = l.where((s) => s.delivers).length;
+                            return Text(
+                              '${l.length} ${l.length == 1 ? 'store' : 'stores'}'
+                              ' · $parts parts in stock'
+                              ' · $deliver with delivery',
+                              key: const Key('stores-facts'),
+                              style: const TextStyle(
+                                color: muted,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
                               ),
-                            ),
-                            if (mine.any((o) => o.status.isOpen)) ...[
-                              const SizedBox(height: 12),
-                              _OrdersStrip(mine, onOpen: openOrders),
-                            ],
-                            const SizedBox(height: 26),
-                            FutureBuilder<List<PartListing>>(
-                              future: inStock,
-                              builder: (context, snap) => _InStockRow(
-                                parts: snap.data ?? const [],
-                                wide: wide,
-                                onPart: (p) => Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => PartsMarketScreen(
-                                      access: widget.access,
-                                      query: p.title,
-                                    ),
-                                  ),
+                            );
+                          },
+                        ),
+                        onFind: _findParts,
+                      ),
+                      ContentWidth(
+                        max: 1240,
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(pad, 22, pad, 0),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (mine.any((o) => o.status.isOpen)) ...[
+                                _OrdersStrip(mine, onOpen: openOrders),
+                                const SizedBox(height: 28),
+                              ],
+                              if (mine.any(
+                                (o) => o.status == OrderStatus.collected,
+                              )) ...[
+                                BuyAgainRow(
+                                  orders: mine,
+                                  onAgain: (o) => _orderAgain(context, o),
                                 ),
-                                onSeeAll: _searchAll,
-                              ),
-                            ),
-                            const _SectionTitle(
-                              'Shop by aisle',
-                              icon: Icons.category_outlined,
-                              line: 'Every store at once, one aisle at a time.',
-                            ),
-                            const SizedBox(height: 14),
-                            // Wide: every aisle in view, on as many rows as
-                            // it takes. Phones: one row that swipes.
-                            if (wide)
-                              LayoutBuilder(
-                                builder: (context, c) {
-                                  final aisles = [
-                                    for (final a in PartCategory.values)
-                                      if (a != PartCategory.other) a,
-                                  ];
-                                  // Each tile takes its width plus a 10 gap.
-                                  final room = c.maxWidth + 10;
-                                  final fit = (room / 120).floor().clamp(
-                                    1,
-                                    aisles.length,
-                                  );
-                                  final rows = (aisles.length / fit).ceil();
-                                  final perRow = (aisles.length / rows).ceil();
-                                  // The last tile keeps its gap too.
-                                  final w = (c.maxWidth / perRow - 10.5).clamp(
-                                    96.0,
-                                    170.0,
-                                  );
-                                  return Wrap(
-                                    key: const Key('stores-aisles'),
-                                    runSpacing: 14,
+                                const SizedBox(height: 34),
+                              ],
+                              FutureBuilder<List<PartListing>>(
+                                future: inStock,
+                                builder: (context, snap) {
+                                  final parts =
+                                      snap.data ?? const <PartListing>[];
+                                  return Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
                                     children: [
-                                      for (final a in aisles)
-                                        _AisleTile(
-                                          key: Key('stores-aisle-${a.code}'),
-                                          label: a.label,
-                                          count: null,
-                                          category: a,
-                                          on: false,
-                                          big: true,
-                                          width: w,
-                                          onTap: () => _searchAll(a),
+                                      if (parts.isNotEmpty) ...[
+                                        PartCarousel(
+                                          key: const Key('stores-in-stock'),
+                                          id: 'stores-in-stock',
+                                          title: 'Parts in stock',
+                                          icon: Icons
+                                              .local_fire_department_outlined,
+                                          line: 'Tap one to compare its price in every store.',
+                                          parts: _spread(parts),
+                                          wide: wide,
+                                          onPart: (p) =>
+                                              _findParts(p.title, ''),
+                                          onSeeAll: _searchAll,
                                         ),
+                                        const SizedBox(height: 38),
+                                      ],
+                                      MarketTitle(
+                                        'Shop by aisle',
+                                        icon: Icons.category_outlined,
+                                        line: 'Every store at once, one aisle at a time.',
+                                        action: TextButton(
+                                          key: const Key('stores-aisles-all'),
+                                          onPressed: _searchAll,
+                                          child: const Text(
+                                            'Every part',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 14),
+                                      AisleBento(
+                                        stats: aisleStats(parts),
+                                        wide: wide,
+                                        onAisle: _searchAll,
+                                      ),
                                     ],
                                   );
                                 },
-                              )
-                            else
-                              SizedBox(
-                                height: 112,
-                                child: ListView(
-                                  key: const Key('stores-aisles'),
-                                  scrollDirection: Axis.horizontal,
-                                  children: [
-                                    for (final c in PartCategory.values)
-                                      if (c != PartCategory.other)
-                                        _AisleTile(
-                                          key: Key('stores-aisle-${c.code}'),
-                                          label: c.label,
-                                          count: null,
-                                          category: c,
-                                          on: false,
-                                          big: false,
-                                          onTap: () => _searchAll(c),
-                                        ),
-                                  ],
-                                ),
                               ),
-                            const SizedBox(height: 22),
-                            if (wide)
-                              Row(
-                                children: [
-                                  const Expanded(
-                                    child: _SectionTitle(
-                                      'Stores',
-                                      icon: Icons.storefront_outlined,
-                                      line: 'Checked stores with trade prices.',
-                                    ),
-                                  ),
-                                  SizedBox(width: 360, child: findBox),
-                                ],
-                              )
-                            else ...[
-                              const _SectionTitle(
-                                'Stores',
-                                icon: Icons.storefront_outlined,
-                                line: 'Checked stores with trade prices.',
-                              ),
-                              const SizedBox(height: 10),
-                              findBox,
+                              const SizedBox(height: 44),
                             ],
-                            const SizedBox(height: 12),
-                            _StoreFilters(
-                              show: show,
-                              sort: sort,
-                              hasMine: mine.isNotEmpty,
-                              onShow: (v) => setState(() => show = v),
-                              onSort: (v) => setState(() => sort = v),
-                            ),
-                            const SizedBox(height: 14),
-                            FutureBuilder<List<Store>>(
-                              future: stores,
-                              builder: (context, snap) {
-                                if (snap.hasError) {
-                                  return Text(
-                                    _friendly(snap.error!),
-                                    style: const TextStyle(color: danger),
-                                  );
-                                }
-                                final list = snap.data;
-                                if (list == null) {
-                                  return const Padding(
-                                    padding: EdgeInsets.all(40),
-                                    child: Center(
-                                      child: CircularProgressIndicator(),
-                                    ),
-                                  );
-                                }
-                                if (list.isEmpty && findQuery.isNotEmpty) {
-                                  return Container(
-                                    key: const Key('stores-no-match'),
-                                    width: double.infinity,
-                                    padding: const EdgeInsets.all(24),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.circular(16),
-                                      border: Border.all(color: hairline),
-                                    ),
-                                    child: Column(
-                                      children: [
-                                        Text(
-                                          'No store matches "$findQuery"',
-                                          textAlign: TextAlign.center,
-                                          style: const TextStyle(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        const Text(
-                                          'This box looks at store names and '
-                                          'areas. Looking for a part? Search '
-                                          'every store for it.',
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(color: muted),
-                                        ),
-                                        const SizedBox(height: 14),
-                                        Wrap(
-                                          alignment: WrapAlignment.center,
-                                          spacing: 8,
-                                          runSpacing: 8,
-                                          children: [
-                                            OutlinedButton.icon(
-                                              key: const Key(
-                                                'stores-no-match-clear',
-                                              ),
-                                              style: OutlinedButton.styleFrom(
-                                                foregroundColor: forest,
-                                                side: const BorderSide(
-                                                  color: hairline,
-                                                ),
-                                              ),
-                                              onPressed: _clearFind,
-                                              icon: const Icon(
-                                                Icons.close,
-                                                size: 18,
-                                              ),
-                                              label: const Text(
-                                                'Show every store',
-                                              ),
-                                            ),
-                                            FilledButton.icon(
-                                              key: const Key(
-                                                'stores-no-match-parts',
-                                              ),
-                                              style: FilledButton.styleFrom(
-                                                backgroundColor: forest,
-                                              ),
-                                              onPressed: () => _searchAll(),
-                                              icon: const Icon(
-                                                Icons.search,
-                                                size: 18,
-                                              ),
-                                              label: const Text(
-                                                'Search every store for a part',
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                }
-                                if (list.isEmpty) {
-                                  return const AdminEmpty(
-                                    icon: Icons.storefront_outlined,
-                                    title: 'No stores yet',
-                                    body: 'Fundi adds parts shops after checking them.',
-                                  );
-                                }
-                                final shown = _arrange(list);
-                                final ordered = <String, int>{};
-                                for (final o in mine) {
-                                  ordered[o.shopId] =
-                                      (ordered[o.shopId] ?? 0) + 1;
-                                }
-                                if (shown.isEmpty) {
-                                  return Container(
-                                    key: const Key('stores-none'),
-                                    padding: const EdgeInsets.all(24),
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(16),
-                                      border: Border.all(color: hairline),
-                                    ),
-                                    child: Column(
-                                      children: [
-                                        Text(
-                                          show == _StoreShow.delivers
-                                              ? 'None of these stores delivers yet.'
-                                              : 'You have not ordered from any of these stores yet.',
-                                          textAlign: TextAlign.center,
-                                          style: const TextStyle(color: muted),
-                                        ),
-                                        TextButton(
-                                          onPressed: () => setState(
-                                            () => show = _StoreShow.all,
-                                          ),
-                                          child: const Text('Show all stores'),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                }
-                                return LayoutBuilder(
-                                  builder: (context, c) {
-                                    final cols = c.maxWidth >= 1000
-                                        ? 3
-                                        : c.maxWidth >= 600
-                                        ? 2
-                                        : 1;
-                                    final gap = wide ? 14.0 : 12.0;
-                                    final w =
-                                        (c.maxWidth - gap * (cols - 1)) / cols;
-                                    return Wrap(
-                                      spacing: gap,
-                                      runSpacing: gap,
-                                      children: [
-                                        for (final s in shown)
-                                          SizedBox(
-                                            width: w,
-                                            child: _StoreCard(
-                                              s,
-                                              orders: ordered[s.id] ?? 0,
-                                              onOpen: () =>
-                                                  widget.onOpen(s.slug),
-                                            ),
-                                          ),
-                                      ],
-                                    );
-                                  },
-                                );
-                              },
-                            ),
-                            const SizedBox(height: 28),
-                            const _HowItWorks(),
-                          ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                      FutureBuilder<List<PartListing>>(
+                        future: inStock,
+                        builder: (context, snap) => MakesBand(
+                          makes: makeCounts(snap.data ?? const []),
+                          wide: wide,
+                          onMake: (m) => _findParts('', m),
+                          onAll: _searchAll,
+                        ),
+                      ),
+                      ContentWidth(
+                        max: 1240,
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(pad, 40, pad, 44),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (wide)
+                                Row(
+                                  children: [
+                                    const Expanded(
+                                      child: _SectionTitle(
+                                        'Stores',
+                                        icon: Icons.storefront_outlined,
+                                        line:
+                                            'Checked stores with trade prices.',
+                                      ),
+                                    ),
+                                    SizedBox(width: 360, child: findBox),
+                                  ],
+                                )
+                              else ...[
+                                const _SectionTitle(
+                                  'Stores',
+                                  icon: Icons.storefront_outlined,
+                                  line: 'Checked stores with trade prices.',
+                                ),
+                                const SizedBox(height: 10),
+                                findBox,
+                              ],
+                              const SizedBox(height: 12),
+                              _StoreFilters(
+                                show: show,
+                                sort: sort,
+                                hasMine: mine.isNotEmpty,
+                                onShow: (v) => setState(() => show = v),
+                                onSort: (v) => setState(() => sort = v),
+                              ),
+                              const SizedBox(height: 14),
+                              FutureBuilder<List<Store>>(
+                                future: stores,
+                                builder: (context, snap) {
+                                  if (snap.hasError) {
+                                    return Text(
+                                      _friendly(snap.error!),
+                                      style: const TextStyle(color: danger),
+                                    );
+                                  }
+                                  final list = snap.data;
+                                  if (list == null) {
+                                    return const Padding(
+                                      padding: EdgeInsets.all(40),
+                                      child: Center(
+                                        child: CircularProgressIndicator(),
+                                      ),
+                                    );
+                                  }
+                                  if (list.isEmpty && findQuery.isNotEmpty) {
+                                    return Container(
+                                      key: const Key('stores-no-match'),
+                                      width: double.infinity,
+                                      padding: const EdgeInsets.all(24),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(16),
+                                        border: Border.all(color: hairline),
+                                      ),
+                                      child: Column(
+                                        children: [
+                                          Text(
+                                            'No store matches "$findQuery"',
+                                            textAlign: TextAlign.center,
+                                            style: const TextStyle(
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          const Text(
+                                            'This box looks at store names and '
+                                            'areas. Looking for a part? Search '
+                                            'every store for it.',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(color: muted),
+                                          ),
+                                          const SizedBox(height: 14),
+                                          Wrap(
+                                            alignment: WrapAlignment.center,
+                                            spacing: 8,
+                                            runSpacing: 8,
+                                            children: [
+                                              OutlinedButton.icon(
+                                                key: const Key(
+                                                  'stores-no-match-clear',
+                                                ),
+                                                style: OutlinedButton.styleFrom(
+                                                  foregroundColor: forest,
+                                                  side: const BorderSide(
+                                                    color: hairline,
+                                                  ),
+                                                ),
+                                                onPressed: _clearFind,
+                                                icon: const Icon(
+                                                  Icons.close,
+                                                  size: 18,
+                                                ),
+                                                label: const Text(
+                                                  'Show every store',
+                                                ),
+                                              ),
+                                              FilledButton.icon(
+                                                key: const Key(
+                                                  'stores-no-match-parts',
+                                                ),
+                                                style: FilledButton.styleFrom(
+                                                  backgroundColor: forest,
+                                                ),
+                                                onPressed: () => _searchAll(),
+                                                icon: const Icon(
+                                                  Icons.search,
+                                                  size: 18,
+                                                ),
+                                                label: const Text(
+                                                  'Search every store for a part',
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  }
+                                  if (list.isEmpty) {
+                                    return const AdminEmpty(
+                                      icon: Icons.storefront_outlined,
+                                      title: 'No stores yet',
+                                      body: 'Fundi adds parts shops after checking them.',
+                                    );
+                                  }
+                                  final shown = _arrange(list);
+                                  final ordered = <String, int>{};
+                                  for (final o in mine) {
+                                    ordered[o.shopId] =
+                                        (ordered[o.shopId] ?? 0) + 1;
+                                  }
+                                  if (shown.isEmpty) {
+                                    return Container(
+                                      key: const Key('stores-none'),
+                                      padding: const EdgeInsets.all(24),
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(16),
+                                        border: Border.all(color: hairline),
+                                      ),
+                                      child: Column(
+                                        children: [
+                                          Text(
+                                            show == _StoreShow.delivers
+                                                ? 'None of these stores delivers yet.'
+                                                : 'You have not ordered from any of these stores yet.',
+                                            textAlign: TextAlign.center,
+                                            style: const TextStyle(
+                                              color: muted,
+                                            ),
+                                          ),
+                                          TextButton(
+                                            onPressed: () => setState(
+                                              () => show = _StoreShow.all,
+                                            ),
+                                            child: const Text(
+                                              'Show all stores',
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  }
+                                  return LayoutBuilder(
+                                    builder: (context, c) {
+                                      final cols = c.maxWidth >= 1000
+                                          ? 3
+                                          : c.maxWidth >= 600
+                                          ? 2
+                                          : 1;
+                                      final gap = wide ? 14.0 : 12.0;
+                                      final w =
+                                          (c.maxWidth - gap * (cols - 1)) /
+                                          cols;
+                                      return Wrap(
+                                        spacing: gap,
+                                        runSpacing: gap,
+                                        children: [
+                                          for (final s in shown)
+                                            SizedBox(
+                                              width: w,
+                                              child: _StoreCard(
+                                                s,
+                                                orders: ordered[s.id] ?? 0,
+                                                onOpen: () =>
+                                                    widget.onOpen(s.slug),
+                                              ),
+                                            ),
+                                        ],
+                                      );
+                                    },
+                                  );
+                                },
+                              ),
+                              const SizedBox(height: 40),
+                              const _HowItWorks(),
+                              const SizedBox(height: 40),
+                              const PayingSteps(),
+                            ],
+                          ),
+                        ),
+                      ),
+                      MarketFooter(
+                        wide: wide,
+                        onAisle: _searchAll,
+                        onAll: _searchAll,
+                        onOrders: buyer == null ? null : openOrders,
+                        onTop: () => scroll.animateTo(
+                          0,
+                          duration: const Duration(milliseconds: 500),
+                          curve: Curves.easeOutCubic,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -2586,11 +2638,10 @@ class _TopBar extends StatelessWidget {
 
 /// A section heading: an icon in a lime square, the title, and a short line.
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text, {this.icon, this.line, this.action});
+  const _SectionTitle(this.text, {this.icon, this.line});
   final String text;
   final IconData? icon;
   final String? line;
-  final Widget? action;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -2617,7 +2668,6 @@ class _SectionTitle extends StatelessWidget {
           ],
         ),
       ),
-      ?action,
     ],
   );
 }
@@ -2866,12 +2916,8 @@ class _AisleTile extends StatelessWidget {
     required this.on,
     required this.big,
     required this.onTap,
-    this.width,
   });
   final String label;
-
-  /// A set width, to fill a row; otherwise by [big].
-  final double? width;
 
   /// How many parts; null where not known.
   final int? count;
@@ -2884,8 +2930,8 @@ class _AisleTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final w = width ?? (big ? 132.0 : 108.0);
-    final h = width == null ? (big ? 92.0 : 76.0) : w * 0.7;
+    final w = big ? 132.0 : 108.0;
+    final h = big ? 92.0 : 76.0;
     return Padding(
       padding: const EdgeInsets.only(right: 10),
       child: Semantics(
@@ -7207,91 +7253,3 @@ class _Receipt extends StatelessWidget {
 
 /// "Parts in stock": four from across the stores (a row that swipes on a
 /// phone), each with its price. A tap compares that part in every store.
-class _InStockRow extends StatelessWidget {
-  const _InStockRow({
-    required this.parts,
-    required this.wide,
-    required this.onPart,
-    required this.onSeeAll,
-  });
-  final List<PartListing> parts;
-  final bool wide;
-  final ValueChanged<PartListing> onPart;
-  final VoidCallback onSeeAll;
-
-  @override
-  Widget build(BuildContext context) {
-    if (parts.isEmpty) return const SizedBox.shrink();
-    // Each from a different store and a different aisle where it can be,
-    // so the row shows the spread of what is on offer.
-    final stores = <String>{};
-    final aisles = <PartCategory>{};
-    final first = <PartListing>[];
-    for (final p in parts) {
-      if (!stores.contains(p.shopId) && !aisles.contains(p.category)) {
-        first.add(p);
-        stores.add(p.shopId);
-        aisles.add(p.category);
-      }
-    }
-    final pick = [
-      ...first,
-      for (final p in parts)
-        if (!first.contains(p)) p,
-    ].take(wide ? 4 : 6).toList();
-    return Column(
-      key: const Key('stores-in-stock'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _SectionTitle(
-          'Parts in stock',
-          icon: Icons.local_fire_department_outlined,
-          line: 'Tap one to compare its price in every store.',
-          action: TextButton(
-            key: const Key('stores-in-stock-all'),
-            onPressed: onSeeAll,
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('See all', style: TextStyle(fontWeight: FontWeight.w700)),
-                SizedBox(width: 4),
-                Icon(Icons.arrow_forward_rounded, size: 18),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        if (wide)
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (i, p) in pick.indexed) ...[
-                  if (i > 0) const SizedBox(width: 14),
-                  Expanded(child: InStockCard(p, onTap: () => onPart(p))),
-                ],
-                for (var i = pick.length; i < 4; i++) ...[
-                  const SizedBox(width: 14),
-                  const Expanded(child: SizedBox()),
-                ],
-              ],
-            ),
-          )
-        else
-          SizedBox(
-            height: 292,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: pick.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 12),
-              itemBuilder: (_, i) => SizedBox(
-                width: 220,
-                child: InStockCard(pick[i], onTap: () => onPart(pick[i])),
-              ),
-            ),
-          ),
-        const SizedBox(height: 28),
-      ],
-    );
-  }
-}

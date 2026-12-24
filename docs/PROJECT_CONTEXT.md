@@ -444,6 +444,26 @@ listing sites people already use.
   Compare prices already searching for that part (`PartsMarketScreen(query:)`); See
   all opens it empty. Section headings (Parts in stock, Shop by aisle, Stores, How it
   works) have an icon in a lime square and a short line under them.
+- Parts stores front page, redesigned (24 Dec 2026), in `lib/ui/market_sections.dart`,
+  after Baymard's product-list and category research. From the top: every aisle as a
+  link under the header (keys `nav-all`, `nav-aisle-<code>`; it scrolls sideways on a
+  phone) and a cart button with a count (`store-cart`; empty says so); a full-width
+  photo hero with three promises (checked stores, trade prices, pay when you collect)
+  and a white finder card over its edge: Part, Car make, Find parts (`finder-part`,
+  `finder-make`, `finder-go`) and four often-wanted chips (`finder-quick-<i>`), which
+  open Compare prices with the part and make filled in (`PartsMarketScreen(make:)` is
+  new); open orders; Buy again, the buyer's collected orders newest first with Order
+  again (`stores-buy-again`, `buy-again-<order id>`); Parts in stock as a row that
+  scrolls, four in view on a laptop with arrows, the first four from four different
+  stores (`stores-in-stock`, `stores-in-stock-all`, `-prev`, `-next`); each card shows
+  the price, what it fits, the stock ("Only 2 left" when low) and the store; Shop by
+  aisle as a photo grid, busiest aisle large, each with "From KES x · n parts"; a dark
+  Shop by car make band with part counts (`stores-makes`, `make-<make>`); the stores
+  list as before; How it works; How paying works in four cards (nothing to pay now,
+  the store confirms, collect then pay, delivered then pay; paying in the app comes
+  later; `stores-paying`); a dark footer with aisle and order links and Back to top
+  (`market-footer`, `market-top`). The page scrolls as one column, so every section
+  is built at once.
 - Store owner pages (sample, 23 Dec 2026): Sample: Kirinyaga Road Spares now has 8
   weeks of invented orders (27 past orders from 9 sample garages and mechanics, one
   cancelled), so its home chart, numbers, customers (5 regulars, Ngong Road Garage gone
