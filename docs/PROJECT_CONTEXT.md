@@ -489,6 +489,13 @@ listing sites people already use.
   store's row (`offer-open-<part id>`) open that offer; adding there fills the
   Compare prices order list. Front-page cards now say "View details". Compare prices
   shows its prices in the green heading type.
+- My orders and store owner pages, light pass (24 Dec 2026). A collected order shows
+  only its "Collected" line, not the four-step bar (every step is done), so the Done
+  tab is shorter to scan; open and cancelled orders are unchanged. Order totals use
+  the heading type, green (grey when cancelled), on the buyer's and the store's
+  cards. The store owner pages were already in good shape and kept their layout; the
+  big numbers on their summary cards (Home, Orders, Our parts, Customers) now use the
+  heading type like the buyer side.
 - Store owner pages (sample, 23 Dec 2026): Sample: Kirinyaga Road Spares now has 8
   weeks of invented orders (27 past orders from 9 sample garages and mechanics, one
   cancelled), so its home chart, numbers, customers (5 regulars, Ngong Road Garage gone

@@ -538,12 +538,9 @@ class _Figure extends StatelessWidget {
               alignment: Alignment.centerLeft,
               child: Text(
                 value,
-                style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w800,
-                  color: ink,
-                  fontFeatures: [FontFeature.tabularFigures()],
-                ),
+                style: heading(
+                  26,
+                ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
               ),
             ),
             const SizedBox(height: 2),

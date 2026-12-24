@@ -2623,10 +2623,15 @@ class OrderCard extends ConsumerWidget {
                     ),
                     Text(
                       kes(o.totalKes),
-                      style: money.copyWith(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 17,
-                      ),
+                      style:
+                          heading(
+                            19,
+                            color: o.status == OrderStatus.cancelled
+                                ? muted
+                                : forest,
+                          ).copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
                     ),
                   ],
                 ),
@@ -2785,7 +2790,8 @@ class OrderProgress extends StatelessWidget {
             ),
           ],
         ),
-        if (!cancelled) ...[
+        // Collected: every step is done, and the line above says so.
+        if (!cancelled && o.status != OrderStatus.collected) ...[
           const SizedBox(height: 8),
           Row(
             children: [
