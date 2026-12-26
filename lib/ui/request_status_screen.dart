@@ -9,6 +9,7 @@ import '../models/service_provider.dart';
 import '../state/app_state.dart';
 import 'browse_screen.dart';
 import 'complaint_ui.dart';
+import 'provider_card.dart' show personInitials;
 import 'quote_screen.dart';
 import 'owner_theme.dart';
 import 'widgets.dart';
@@ -203,7 +204,9 @@ class _State extends ConsumerState<RequestStatusScreen> {
       final quote = ref.watch(quoteProvider(r.id)).value;
       return _layout(
         title: '$name took your request',
-        subtitle: 'Accepted$at. Call to agree where to meet.',
+        subtitle: quote != null && quote.waiting
+            ? 'Accepted$at. Their price is below: approve it or decline.'
+            : 'Accepted$at. Call to agree where to meet.',
         badge: _MechanicCard(name: name, status: 'Accepted'),
         children: [
           _Step(
@@ -567,12 +570,7 @@ class _MechanicCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final initials = name
-        .split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty)
-        .take(2)
-        .map((w) => w[0].toUpperCase())
-        .join();
+    final initials = personInitials(name);
     return Container(
       key: const Key('status-mechanic'),
       padding: const EdgeInsets.all(14),

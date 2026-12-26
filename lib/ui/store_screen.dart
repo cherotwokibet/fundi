@@ -7193,7 +7193,7 @@ class _Hero extends StatelessWidget {
               ),
               fact(
                 Icons.inventory_2_outlined,
-                '${o.items.fold(0, (a, i) => a + i.qty)} parts',
+                partCount(o.items.fold(0, (a, i) => a + i.qty)),
               ),
               fact(Icons.schedule, whenText(o.createdAt)),
             ],
@@ -7658,3 +7658,6 @@ class _Receipt extends StatelessWidget {
 
 /// "Parts in stock": four from across the stores (a row that swipes on a
 /// phone), each with its price. A tap compares that part in every store.
+
+/// "1 part", "3 parts".
+String partCount(int n) => '$n ${n == 1 ? 'part' : 'parts'}';

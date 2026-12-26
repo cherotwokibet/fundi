@@ -509,6 +509,23 @@ listing sites people already use.
   amber or grey, so it no longer looks like an orange button. Checked in the browser
   for every role: owner home, Find a mechanic, the mechanic's Today page (laptop and
   phone), parts market, a store page and the admin overview. Layouts did not change.
+- UAT round (26 Dec 2026), every role in the browser on the demo link, laptop and phone,
+  plus the connected story: owner asks → Baraka takes it → sends a price → owner
+  approves → job done → owner rates; and Baraka orders a part → it arrives at Kirinyaga
+  Road Spares' Orders board. No page errors anywhere. Fixed:
+  - Owner home said "<mechanic> said yes, they are on the way" while a price was
+    waiting. The repair card now reads the quote: "<mechanic> sent a price: KES 800 /
+    approve or decline", then "You approved KES 800". The My repair subtitle also says
+    "Their price is below: approve it or decline" while one is waiting. (New test.)
+  - The mechanic's circle on My repair showed "SB" (from "Sample: Baraka"); it now uses
+    the same initials as the cards ("BM"), `personInitials` in provider_card.dart.
+  - "Order sent" said "1 parts"; now "1 part" (`partCount`).
+  - Garage staff, and a garage's or mechanic's Spare parts link, opened the older
+    Compare prices screen; they now open the parts front page (the same one "Mechanic
+    buying parts" sees), where search and Find parts open Compare prices. Tests that
+    check the Compare prices basket now go Spare parts → Find parts.
+  Left as is, for the owner to decide: parts shop counter staff (Peter) see the same
+  menu as the shop owner, including Customers, Storefront and sales totals.
 - Car owners back on forest and lime (24 Dec 2026). The owner said the workshop colours
   looked wrong for car owners, so the owner side (home, Find a mechanic, Mechanics
   nearby, mechanic details, waiting and quote, safety, complaint and rating sheets,
@@ -539,7 +556,7 @@ listing sites people already use.
   20261223020000, admins only, every shop listed with zeros if quiet, applied live
   23 Dec 2026). The list still shows without the strip if the numbers fail.
 
-141 Flutter tests, 22 SQL test files.
+142 Flutter tests, 22 SQL test files.
 
 ## Admin: overview, live requests and activity, second look (9 Dec 2026)
 

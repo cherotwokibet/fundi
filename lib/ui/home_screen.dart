@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/quote.dart';
 import '../models/service_provider.dart';
 import '../state/app_state.dart';
 import 'browse_screen.dart';
@@ -247,22 +248,38 @@ class _Home extends ConsumerWidget {
 
 /// Shown while this phone has a repair under way, so the owner never has to
 /// hunt for it: who has it and what happens now, one tap from the full page.
-class _RepairCard extends StatelessWidget {
+class _RepairCard extends ConsumerWidget {
   const _RepairCard(this.request, {required this.onTap});
   final OwnerRequest request;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final r = request;
     final who = r.providerName ?? 'the next free mechanic';
     final accepted = r.status == OwnerRequestStatus.accepted;
-    final title = accepted ? '$who said yes' : 'Waiting for $who';
-    final body = accepted
-        ? (r.providerIsMobile
-              ? 'They are on the way to you. Tap to call or see the price.'
-              : 'Drive to their garage. Tap to call or see the price.')
-        : 'Sent ${agoText(r.createdAt)}. Most answer within 5 minutes.';
+    // Once they took it, the price decides what the owner should do next.
+    final quote = accepted ? ref.watch(quoteProvider(r.id)).value : null;
+    final (title, body) = switch (quote?.status) {
+      QuoteStatus.sent => (
+        '$who sent a price: ${quote!.totalText}',
+        'Tap to see every line, then approve or decline. Nothing is done until you approve.',
+      ),
+      QuoteStatus.approved => (
+        'You approved ${quote!.totalText}',
+        'The work can start. Pay the mechanic directly when it is done.',
+      ),
+      _ when accepted => (
+        '$who said yes',
+        r.providerIsMobile
+            ? 'They are on the way to you. Tap to call or see the price.'
+            : 'Drive to their garage. Tap to call or see the price.',
+      ),
+      _ => (
+        'Waiting for $who',
+        'Sent ${agoText(r.createdAt)}. Most answer within 5 minutes.',
+      ),
+    };
     return Material(
       color: Colors.white,
       shape: RoundedRectangleBorder(

@@ -639,6 +639,8 @@ void main() {
         find.textContaining('Sample: brakes squeal when stopping.'),
         findsNothing,
       );
+      // They land on the parts front page, the one mechanics shop from.
+      expect(find.byKey(const Key('finder-go')), findsOneWidget);
       // Their earlier order for the garage is there.
       final orders = w.directory.orders
           .where((o) => o.buyerId == w.idOf('kasarani'))

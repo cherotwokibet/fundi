@@ -331,7 +331,7 @@ class _CardBand extends StatelessWidget {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
-                          _initials(p.name),
+                          personInitials(p.name),
                           style: heading(17, color: forest),
                         ),
                       ),
@@ -387,16 +387,6 @@ class _CardBand extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  static String _initials(String name) {
-    final words = name
-        .replaceFirst(RegExp(r'^Sample:\s*'), '')
-        .split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty && RegExp(r'[A-Za-z]').hasMatch(w[0]))
-        .toList();
-    if (words.isEmpty) return '?';
-    return words.take(2).map((w) => w[0].toUpperCase()).join();
   }
 }
 
@@ -476,4 +466,16 @@ class RatingLabel extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "Sample: Baraka Mobile Mechanic" → "BM": the first two words, leaving out
+/// the sample marker and anything that does not start with a letter.
+String personInitials(String name) {
+  final words = name
+      .replaceFirst(RegExp(r'^Sample:\s*'), '')
+      .split(RegExp(r'\s+'))
+      .where((w) => w.isNotEmpty && RegExp(r'[A-Za-z]').hasMatch(w[0]))
+      .toList();
+  if (words.isEmpty) return '?';
+  return words.take(2).map((w) => w[0].toUpperCase()).join();
 }

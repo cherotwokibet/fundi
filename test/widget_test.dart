@@ -455,6 +455,48 @@ void main() {
       );
     });
 
+    testWidgets(
+      'home: the repair card says a price is waiting, then approved',
+      (tester) async {
+        await pumpApp(tester);
+        await findMatch(tester);
+        await tester.tap(find.byKey(const Key('request-mechanic')));
+        await tester.pumpAndSettle();
+        repo.mechanicAccepts();
+        repo.mechanicSendsQuote(const [
+          QuoteLine(
+            kind: QuoteLineKind.labour,
+            description: 'Fix the puncture',
+            unitPriceKes: 800,
+          ),
+        ]);
+        await tester.pump(RequestStatusScreen.checkEvery);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Their price is below'), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        Finder onCard(String text) => find.descendant(
+          of: find.byKey(const Key('home-repair-card')),
+          matching: find.text(text),
+        );
+        // Not "on the way": the owner has a price to answer.
+        expect(
+          onCard('Otieno Mobile Mechanic sent a price: KES 800'),
+          findsOne,
+        );
+
+        await tester.tap(find.byKey(const Key('home-repair-card')));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.byKey(const Key('quote-approve')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('quote-approve')));
+        await tester.pumpAndSettle();
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(onCard('You approved KES 800'), findsOne);
+      },
+    );
+
     testWidgets('job done: the owner rates the mechanic from the home screen', (
       tester,
     ) async {
@@ -1137,6 +1179,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('open-parts')));
       await tester.pumpAndSettle();
+      await openCompare(tester);
       expect(find.text('Front brake pads'), findsOneWidget);
 
       await tester.enterText(
@@ -1222,6 +1265,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('open-parts')));
       await tester.pumpAndSettle();
+      await openCompare(tester);
 
       await tester.ensureVisible(
         find.byKey(const Key('add-part1'), skipOffstage: false),
@@ -1847,6 +1891,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('open-parts')));
       await tester.pumpAndSettle();
+      await openCompare(tester);
       expect(find.text('Compare prices'), findsOneWidget);
       expect(find.byKey(const Key('compare-part9')), findsOneWidget);
       expect(find.text('2 stores have it'), findsOneWidget);
@@ -1889,6 +1934,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('open-parts')));
       await tester.pumpAndSettle();
+      await openCompare(tester);
       expect(find.textContaining('Engine oil'), findsOneWidget);
       await tester.ensureVisible(find.byKey(const Key('parts-aisle-brakes')));
       await tester.pumpAndSettle();
@@ -4842,5 +4888,14 @@ Future<void> signIn(WidgetTester tester, String phone) async {
     SampleAccountRepository.sampleCode,
   );
   // A full code signs in by itself.
+  await tester.pumpAndSettle();
+}
+
+/// Spare parts opens the parts front page; its Find parts button opens
+/// Compare prices with every part.
+Future<void> openCompare(WidgetTester tester) async {
+  await tester.ensureVisible(find.byKey(const Key('finder-go')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('finder-go')));
   await tester.pumpAndSettle();
 }

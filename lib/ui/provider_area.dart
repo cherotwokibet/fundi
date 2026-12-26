@@ -140,8 +140,10 @@ Widget _destination(TradeAccess access, Membership m) {
           );
   }
   if (m.role == MemberRole.owner) return const _ListingFlow();
+  // Staff who order for the garage land on the parts front page, the same one
+  // mechanics shop from; Compare prices is its search.
   return m.isLive
-      ? PartsMarketScreen(access: access)
+      ? StoreApp(access: access)
       : _PausedScreen(
           title: m.orgStatus == 'pending'
               ? '${m.orgName} is still being checked'
@@ -1159,7 +1161,7 @@ class _ManageScreen extends ConsumerWidget {
             : GaragePartsLinks(
                 onShop: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
-                    builder: (_) => PartsMarketScreen(access: access),
+                    builder: (_) => StoreApp(access: access),
                   ),
                 ),
                 onOrders: () => Navigator.of(context).push(
