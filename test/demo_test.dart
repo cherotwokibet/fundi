@@ -657,12 +657,28 @@ void main() {
         find.textContaining('Sample: Kirinyaga Road Spares'),
         findsWidgets,
       );
+      // The owner sees customers, storefront and sales.
+      expect(find.byKey(const Key('shop-tab-customers')), findsOneWidget);
+      expect(find.byKey(const Key('shop-tab-storefront')), findsOneWidget);
+      expect(find.byKey(const Key('home-kpi-collected')), findsOneWidget);
       await back(tester);
       await asRole(tester, DemoRole.shopStaff);
       expect(
         find.textContaining('Sample: Kirinyaga Road Spares'),
         findsWidgets,
       );
+      // Counter staff work orders and stock: no customers, storefront or
+      // sales figures; the to-do list and latest orders are there.
+      expect(find.byKey(const Key('shop-tab-customers')), findsNothing);
+      expect(find.byKey(const Key('shop-tab-storefront')), findsNothing);
+      expect(find.byKey(const Key('home-kpi-collected')), findsNothing);
+      expect(find.byKey(const Key('home-chart')), findsNothing);
+      expect(find.byKey(const Key('home-top')), findsNothing);
+      expect(find.byKey(const Key('home-recent')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('shop-tab-orders')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('kpi-new')), findsOneWidget);
+      expect(find.byKey(const Key('kpi-sold')), findsNothing);
       expect(tester.takeException(), isNull);
     });
 

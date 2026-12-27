@@ -524,8 +524,17 @@ listing sites people already use.
     Compare prices screen; they now open the parts front page (the same one "Mechanic
     buying parts" sees), where search and Find parts open Compare prices. Tests that
     check the Compare prices basket now go Spare parts → Find parts.
-  Left as is, for the owner to decide: parts shop counter staff (Peter) see the same
-  menu as the shop owner, including Customers, Storefront and sales totals.
+- Parts shop counter staff see only the work (27 Dec 2026, owner's decision). Staff
+  (role worker, e.g. Peter) get Home, Orders and Our parts: no Customers or
+  Storefront tabs; Home has the to-do list and latest orders but no sales tiles,
+  14-day chart, buyer count or top sellers; Orders has no "Collected, last 7 days"
+  tile and Done shows "28 done" without the KES total. Order cards keep their totals
+  (staff take the money at collection). Enforced in the database by migration
+  20261227000000_shop_staff_limits (`is_shop_owner`; `my_store_summary` returns null
+  sales and buyer figures to staff; `my_store_customers` refuses staff), SQL test
+  `shop_staff_limits_test.sql`, applied live 27 Dec 2026. The Sample repository
+  does the same. Also fixed: the Open/Done switch on Orders overflowed by 1.5 px at
+  800 px wide.
 - Car owners back on forest and lime (24 Dec 2026). The owner said the workshop colours
   looked wrong for car owners, so the owner side (home, Find a mechanic, Mechanics
   nearby, mechanic details, waiting and quote, safety, complaint and rating sheets,
@@ -556,7 +565,7 @@ listing sites people already use.
   20261223020000, admins only, every shop listed with zeros if quiet, applied live
   23 Dec 2026). The list still shows without the strip if the numbers fail.
 
-142 Flutter tests, 22 SQL test files.
+142 Flutter tests, 23 SQL test files.
 
 ## Admin: overview, live requests and activity, second look (9 Dec 2026)
 

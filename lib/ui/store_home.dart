@@ -24,7 +24,12 @@ class StoreHomePanel extends StatelessWidget {
     required this.onPreview,
     this.orderActions,
     this.now,
+    this.showSales = true,
   });
+
+  /// False for counter staff: no sales figures, chart, buyers or top sellers;
+  /// they get the to-do list and the latest orders.
+  final bool showSales;
   final String shopName;
   final List<PartsOrder> orders;
   final List<PartListing> parts;
@@ -245,6 +250,33 @@ class StoreHomePanel extends StatelessWidget {
               ],
             ),
     );
+
+    if (!showSales) {
+      return ListView(
+        key: const Key('store-home'),
+        padding: wide
+            ? const EdgeInsets.fromLTRB(24, 20, 24, 32)
+            : const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        children: [
+          header,
+          const SizedBox(height: 14),
+          if (wide)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 3, child: recentCard),
+                const SizedBox(width: 16),
+                Expanded(flex: 2, child: todo),
+              ],
+            )
+          else ...[
+            todo,
+            const SizedBox(height: 14),
+            recentCard,
+          ],
+        ],
+      );
+    }
 
     if (!wide) {
       return ListView(

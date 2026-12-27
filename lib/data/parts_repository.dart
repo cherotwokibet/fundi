@@ -449,6 +449,20 @@ class SamplePartsRepository implements PartsRepository {
   bool _isStaff(String shopId) =>
       _isAdmin || directory.isMember(phone(), OrgKind.shop, shopId);
 
+  /// The shop's owner (or an admin): the only ones who see sales totals and
+  /// customers, as in the database.
+  bool _isOwner(String shopId) =>
+      _isAdmin ||
+      directory.members.any(
+        (m) =>
+            m.kind == OrgKind.shop &&
+            m.orgId == shopId &&
+            m.role == MemberRole.owner &&
+            m.active &&
+            m.signedIn &&
+            m.phone == phone(),
+      );
+
   SampleShopRecord _shop(String id) =>
       directory.shops.firstWhere((s) => s.id == id);
 
@@ -798,16 +812,7 @@ class SamplePartsRepository implements PartsRepository {
 
   @override
   Future<void> updateMyStore(String shopId, StoreSettings v) async {
-    final owner = directory.members.any(
-      (m) =>
-          m.kind == OrgKind.shop &&
-          m.orgId == shopId &&
-          m.role == MemberRole.owner &&
-          m.active &&
-          m.signedIn &&
-          m.phone == phone(),
-    );
-    if (!_isAdmin && !owner) {
+    if (!_isOwner(shopId)) {
       throw AccountException('Only the store\'s owner can change its details');
     }
     if (v.deliveryFeeKes < 0 || v.deliveryFeeKes > 5000) {
@@ -850,6 +855,16 @@ class SamplePartsRepository implements PartsRepository {
           now.difference(o.order.createdAt).inDays < 30,
     );
     final parts = directory.parts.where((l) => l.shopId == shopId && l.active);
+    // Counter staff get the work counts only, as in the database.
+    if (!_isOwner(shopId)) {
+      return StoreSummary(
+        newOrders: count(OrderStatus.placed),
+        toPrepare: count(OrderStatus.confirmed),
+        waitingPickup: count(OrderStatus.ready),
+        lowStock: parts.where((l) => l.stockQty <= 2).length,
+        partsLive: parts.where((l) => l.stockQty > 0).length,
+      );
+    }
     return StoreSummary(
       newOrders: count(OrderStatus.placed),
       toPrepare: count(OrderStatus.confirmed),
@@ -865,8 +880,8 @@ class SamplePartsRepository implements PartsRepository {
 
   @override
   Future<List<StoreCustomer>> storeCustomers(String shopId) async {
-    if (!_isStaff(shopId)) {
-      throw AccountException('Only the store\'s people can see this');
+    if (!_isOwner(shopId)) {
+      throw AccountException('Only the store\'s owner can see its customers');
     }
     final by = <String, List<SampleOrderRecord>>{};
     for (final o in directory.orders) {

@@ -263,6 +263,7 @@ class _ShopState extends ConsumerState<ShopScreen> {
   }
 
   Widget _body({required bool wide}) {
+    if (!widget.isOwner && tab > 2) tab = 0;
     if (tab == 0) {
       return _Loaded<List<PartsOrder>>(
         future: orders,
@@ -278,6 +279,7 @@ class _ShopState extends ConsumerState<ShopScreen> {
             onEditPart: _edit,
             onPreview: _previewMine,
             orderActions: _actions,
+            showSales: widget.isOwner,
           ),
         ),
       );
@@ -334,7 +336,10 @@ class _ShopState extends ConsumerState<ShopScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      _OwnerView(owner: widget.isOwner, child: _layout());
+
+  Widget _layout() {
     return LayoutBuilder(
       builder: (context, c) {
         if (c.maxWidth >= shopBoardBreakpoint) {
@@ -398,16 +403,18 @@ class _ShopState extends ConsumerState<ShopScreen> {
                 icon: Icon(Icons.inventory_2_outlined),
                 label: 'Parts',
               ),
-              const NavigationDestination(
-                key: Key('shop-tab-customers'),
-                icon: Icon(Icons.groups_outlined),
-                label: 'Customers',
-              ),
-              const NavigationDestination(
-                key: Key('shop-tab-storefront'),
-                icon: Icon(Icons.storefront_outlined),
-                label: 'Store',
-              ),
+              if (widget.isOwner) ...const [
+                NavigationDestination(
+                  key: Key('shop-tab-customers'),
+                  icon: Icon(Icons.groups_outlined),
+                  label: 'Customers',
+                ),
+                NavigationDestination(
+                  key: Key('shop-tab-storefront'),
+                  icon: Icon(Icons.storefront_outlined),
+                  label: 'Store',
+                ),
+              ],
             ],
           ),
           body: ContentWidth(max: 760, child: _body(wide: false)),
@@ -415,6 +422,20 @@ class _ShopState extends ConsumerState<ShopScreen> {
       },
     );
   }
+}
+
+/// Whether the person is the shop's owner. Counter staff do the work (orders,
+/// stock) but do not see sales totals, customers or the storefront settings;
+/// the database holds the same line (my_store_summary, my_store_customers).
+class _OwnerView extends InheritedWidget {
+  const _OwnerView({required this.owner, required super.child});
+  final bool owner;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_OwnerView>()?.owner ?? true;
+
+  @override
+  bool updateShouldNotify(_OwnerView old) => old.owner != owner;
 }
 
 /// Waits for a list once; a background refresh keeps showing the last one.
@@ -563,14 +584,16 @@ class _Sidebar extends StatelessWidget {
             'shop-tab-orders',
           ),
           (2, 'Our parts', Icons.inventory_2_outlined, 0, 'shop-tab-parts'),
-          (3, 'Customers', Icons.groups_outlined, 0, 'shop-tab-customers'),
-          (
-            4,
-            'Storefront',
-            Icons.storefront_outlined,
-            0,
-            'shop-tab-storefront',
-          ),
+          if (_OwnerView.of(context)) ...[
+            (3, 'Customers', Icons.groups_outlined, 0, 'shop-tab-customers'),
+            (
+              4,
+              'Storefront',
+              Icons.storefront_outlined,
+              0,
+              'shop-tab-storefront',
+            ),
+          ],
         ])
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
@@ -1031,13 +1054,14 @@ class _OrdersPanelState extends State<_OrdersPanel> {
                   Icons.storefront_outlined,
                   false,
                 ),
-                (
-                  'Collected, last 7 days',
-                  kes(collected),
-                  'kpi-sold',
-                  Icons.payments_outlined,
-                  false,
-                ),
+                if (_OwnerView.of(context))
+                  (
+                    'Collected, last 7 days',
+                    kes(collected),
+                    'kpi-sold',
+                    Icons.payments_outlined,
+                    false,
+                  ),
               ].indexed) ...[
                 if (i > 0) const SizedBox(width: 12),
                 Expanded(
@@ -1148,15 +1172,20 @@ class _ViewSwitch extends StatelessWidget {
             borderRadius: BorderRadius.circular(10),
             onTap: () => onChanged(value),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(
-                    label,
-                    style: TextStyle(
-                      color: on ? Colors.white : ink,
-                      fontWeight: FontWeight.w700,
+                  // Shrinks before it spills, with large text or a big count.
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: on ? Colors.white : ink,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 6),
@@ -1703,7 +1732,9 @@ class _DoneListState extends State<_DoneList> {
                     ],
                   )
                 : Text(
-                    '${orders.length} done · ${kes(total)} collected',
+                    _OwnerView.of(context)
+                        ? '${orders.length} done · ${kes(total)} collected'
+                        : '${orders.length} done',
                     style: _head,
                   ),
           ),
@@ -1823,7 +1854,7 @@ class _DoneListState extends State<_DoneList> {
                 ),
               ),
             ),
-          if (wide)
+          if (wide && _OwnerView.of(context))
             Container(
               color: const Color(0xFFF5F6F8),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
